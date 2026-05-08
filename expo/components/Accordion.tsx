@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, Animated, LayoutAnimation, Platform, UIManager } from "react-native";
 import { ChevronDown } from "lucide-react-native";
+import colors from "@/constants/colors";
 
 if (Platform.OS === "android" && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -19,7 +20,7 @@ export default function Accordion({
   children,
   icon,
   defaultExpanded = false,
-  accentColor = "#FF6B9D",
+  accentColor = colors.primary,
 }: AccordionProps) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const rotateAnim = useRef(new Animated.Value(defaultExpanded ? 1 : 0)).current;
@@ -27,7 +28,7 @@ export default function Accordion({
   useEffect(() => {
     Animated.timing(rotateAnim, {
       toValue: expanded ? 1 : 0,
-      duration: 300,
+      duration: 250,
       useNativeDriver: true,
     }).start();
   }, [expanded, rotateAnim]);
@@ -45,20 +46,20 @@ export default function Accordion({
   return (
     <View style={styles.container}>
       <TouchableOpacity
-        style={[styles.header, expanded && styles.headerExpanded, { borderColor: accentColor }]}
+        style={[styles.header, expanded && { borderBottomLeftRadius: 0, borderBottomRightRadius: 0, borderBottomColor: colors.separator }]}
         onPress={toggleAccordion}
-        activeOpacity={0.7}
+        activeOpacity={0.75}
       >
         <View style={styles.headerLeft}>
-          {icon && <View style={styles.iconContainer}>{icon}</View>}
+          {icon && <View style={[styles.iconBubble, { backgroundColor: accentColor + "22" }]}>{icon}</View>}
           <Text style={styles.title}>{title}</Text>
         </View>
-        <Animated.View style={{ transform: [{ rotate }] }}>
-          <ChevronDown size={24} color={accentColor} strokeWidth={2.5} />
+        <Animated.View style={[styles.chevronWrap, { transform: [{ rotate }] }]}>
+          <ChevronDown size={18} color={accentColor} strokeWidth={2.5} />
         </Animated.View>
       </TouchableOpacity>
       {expanded && (
-        <View style={[styles.content, { borderColor: accentColor }]}>
+        <View style={styles.content}>
           {children}
         </View>
       )}
@@ -68,27 +69,21 @@ export default function Accordion({
 
 const styles = StyleSheet.create({
   container: {
-    marginBottom: 12,
+    marginBottom: 10,
+    borderRadius: 14,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
   },
   header: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#FFFFFF",
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderRadius: 16,
-    borderWidth: 2,
-    borderColor: "transparent",
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  headerExpanded: {
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
+    backgroundColor: colors.card,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: "transparent",
   },
   headerLeft: {
     flexDirection: "row",
@@ -96,30 +91,28 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 12,
   },
-  iconContainer: {
+  iconBubble: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  chevronWrap: {
     width: 28,
     height: 28,
     alignItems: "center",
     justifyContent: "center",
   },
   title: {
-    fontSize: 18,
+    fontSize: 15,
     fontWeight: "700" as const,
-    color: "#1A1A1A",
+    color: colors.textPrimary,
     flex: 1,
   },
   content: {
-    backgroundColor: "#FFFFFF",
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderBottomLeftRadius: 16,
-    borderBottomRightRadius: 16,
-    borderWidth: 2,
-    borderTopWidth: 0,
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
+    backgroundColor: colors.surface,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
   },
 });

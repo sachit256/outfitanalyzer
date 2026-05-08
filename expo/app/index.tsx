@@ -7,15 +7,19 @@ import {
   SafeAreaView,
   Animated,
   StatusBar,
+  Dimensions,
 } from "react-native";
 import { useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
-import { Camera, Image as ImageIcon, Sparkles, Zap, Star, TrendingUp } from "lucide-react-native";
+import { Camera, Image as ImageIcon, Sparkles, Zap, Star, TrendingUp, ChevronRight } from "lucide-react-native";
 import { useMutation } from "@tanstack/react-query";
 import { generateObject } from "@rork-ai/toolkit-sdk";
 import { z } from "zod";
 import MagicalLoader from "@/components/MagicalLoader";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import colors from "@/constants/colors";
+
+const { width, height } = Dimensions.get("window");
 
 const analysisSchema = z.object({
   overall_rating: z.number().min(1).max(10),
@@ -51,12 +55,12 @@ const analysisSchema = z.object({
   ),
 });
 
-
-
 export default function HomeScreen() {
   const router = useRouter();
   const [scaleAnim] = useState(new Animated.Value(1));
   const floatAnim = useRef(new Animated.Value(0)).current;
+  const fadeIn = useRef(new Animated.Value(0)).current;
+  const shimmer = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     const checkOnboarding = async () => {
@@ -68,32 +72,55 @@ export default function HomeScreen() {
     };
     checkOnboarding();
 
+    Animated.timing(fadeIn, {
+      toValue: 1,
+      duration: 900,
+      useNativeDriver: true,
+    }).start();
+
     Animated.loop(
       Animated.sequence([
         Animated.timing(floatAnim, {
           toValue: 1,
-          duration: 2000,
+          duration: 2800,
           useNativeDriver: true,
         }),
         Animated.timing(floatAnim, {
+          toValue: 0,
+          duration: 2800,
+          useNativeDriver: true,
+        }),
+      ])
+    ).start();
+
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(shimmer, {
+          toValue: 1,
+          duration: 2000,
+          useNativeDriver: true,
+        }),
+        Animated.timing(shimmer, {
           toValue: 0,
           duration: 2000,
           useNativeDriver: true,
         }),
       ])
     ).start();
-  }, [floatAnim, router]);
+  }, [floatAnim, router, fadeIn, shimmer]);
 
   const floatY = floatAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [0, -10],
+    outputRange: [0, -12],
+  });
+
+  const shimmerOpacity = shimmer.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.5, 1],
   });
 
   const analysisMutation = useMutation({
     mutationFn: async (imageUri: string) => {
-      console.log('[Performance] Starting image analysis...');
-      const startTime = Date.now();
-      
       const response = await fetch(imageUri);
       const blob = await response.blob();
       const base64 = await new Promise<string>((resolve) => {
@@ -101,31 +128,22 @@ export default function HomeScreen() {
         reader.onloadend = () => resolve(reader.result as string);
         reader.readAsDataURL(blob);
       });
-      
-      console.log(`[Performance] Image converted to base64 in ${Date.now() - startTime}ms`);
-      const analysisStartTime = Date.now();
 
       const analysis = await generateObject({
         messages: [
           {
             role: "user",
             content: [
-              {
-                type: "image",
-                image: base64,
-              },
+              { type: "image", image: base64 },
               {
                 type: "text",
-                text: "Analyze this outfit: 1) Rate 1-10, 2) Style category, 3) 3-4 strengths, 4) 3-4 improvements, 5) Color analysis, 6) Fit analysis, 7) Hairstyle assessment + 3-4 suggestions, 8) 3 alternative looks, 9) 3 style enhancements with title, description, items to add, and 2-3 shopping_items (name, type, search_query). Be specific and constructive.",
+                text: "Analyze this outfit in detail: 1) Rate 1-10, 2) Style category, 3) 3-4 strengths, 4) 3-4 improvements, 5) Color analysis, 6) Fit analysis, 7) Hairstyle assessment + 3-4 suggestions, 8) 3 alternative looks, 9) 3 style enhancements with title, description, items to add, and 2-3 shopping_items (name, type, search_query for finding online). Be specific and constructive with fashion-forward market trend insights.",
               },
             ],
           },
         ],
         schema: analysisSchema,
       });
-      
-      console.log(`[Performance] AI analysis completed in ${Date.now() - analysisStartTime}ms`);
-      console.log(`[Performance] Total time: ${Date.now() - startTime}ms`);
 
       return { analysis, imageUri, base64 };
     },
@@ -155,12 +173,12 @@ export default function HomeScreen() {
       ? await ImagePicker.launchCameraAsync({
           allowsEditing: true,
           aspect: [3, 4],
-          quality: 0.5,
+          quality: 0.6,
         })
       : await ImagePicker.launchImageLibraryAsync({
           allowsEditing: true,
           aspect: [3, 4],
-          quality: 0.5,
+          quality: 0.6,
         });
 
     if (!result.canceled) {
@@ -171,13 +189,13 @@ export default function HomeScreen() {
   const animateButton = (callback: () => void) => {
     Animated.sequence([
       Animated.timing(scaleAnim, {
-        toValue: 0.95,
-        duration: 100,
+        toValue: 0.96,
+        duration: 80,
         useNativeDriver: true,
       }),
       Animated.timing(scaleAnim, {
         toValue: 1,
-        duration: 100,
+        duration: 80,
         useNativeDriver: true,
       }),
     ]).start(() => callback());
@@ -185,82 +203,80 @@ export default function HomeScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#FAFAFA" />
-      <View style={styles.gradientBackground}>
-        <View style={styles.circle1} />
-        <View style={styles.circle2} />
-        <View style={styles.circle3} />
-      </View>
-      
-      <View style={styles.content}>
-        <Animated.View style={[styles.header, { transform: [{ translateY: floatY }] }]}>
-          <View style={styles.iconContainer}>
-            <Sparkles size={56} color="#FF6B9D" strokeWidth={2.5} fill="#FF6B9D" />
-          </View>
-          <Text style={styles.title}>StyleSense AI</Text>
+      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
+
+      <View style={styles.bgGlow1} />
+      <View style={styles.bgGlow2} />
+
+      <Animated.View style={[styles.content, { opacity: fadeIn }]}>
+        <View style={styles.topBadge}>
+          <View style={styles.liveDot} />
+          <Text style={styles.topBadgeText}>AI POWERED STYLIST</Text>
+        </View>
+
+        <Animated.View style={[styles.logoArea, { transform: [{ translateY: floatY }] }]}>
+          <Animated.View style={[styles.iconRing, { opacity: shimmerOpacity }]}>
+            <View style={styles.iconInner}>
+              <Sparkles size={44} color={colors.primary} strokeWidth={1.5} />
+            </View>
+          </Animated.View>
+          <Text style={styles.title}>StyleSense</Text>
+          <Text style={styles.titleAccent}>AI</Text>
           <Text style={styles.subtitle}>
-            Your personal AI stylist powered by advanced analysis
+            Upload your outfit. Get expert AI analysis{"\n"}and on-trend style recommendations.
           </Text>
         </Animated.View>
 
-        <View style={styles.statsContainer}>
-          <View style={styles.statCard}>
-            <Star size={24} color="#FFD700" fill="#FFD700" strokeWidth={2} />
-            <Text style={styles.statNumber}>10/10</Text>
-            <Text style={styles.statLabel}>Style Rating</Text>
-          </View>
-          <View style={styles.statCard}>
-            <Zap size={24} color="#FF6B9D" strokeWidth={2} />
-            <Text style={styles.statNumber}>Instant</Text>
-            <Text style={styles.statLabel}>Analysis</Text>
-          </View>
-          <View style={styles.statCard}>
-            <TrendingUp size={24} color="#4CAF50" strokeWidth={2} />
-            <Text style={styles.statNumber}>AI</Text>
-            <Text style={styles.statLabel}>Enhanced</Text>
-          </View>
+        <View style={styles.statsRow}>
+          {[
+            { icon: <Star size={18} color={colors.primary} fill={colors.primary} strokeWidth={1.5} />, value: "10/10", label: "Style Score" },
+            { icon: <Zap size={18} color={colors.accent} strokeWidth={1.5} />, value: "Instant", label: "Analysis" },
+            { icon: <TrendingUp size={18} color={colors.success} strokeWidth={1.5} />, value: "2025", label: "Trend-Ready" },
+          ].map((stat, i) => (
+            <View key={i} style={styles.statCard}>
+              {stat.icon}
+              <Text style={styles.statValue}>{stat.value}</Text>
+              <Text style={styles.statLabel}>{stat.label}</Text>
+            </View>
+          ))}
         </View>
 
-        <View style={styles.actions}>
+        <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
           <TouchableOpacity
-            style={[
-              styles.primaryButton,
-              analysisMutation.isPending && styles.buttonDisabled,
-            ]}
+            style={[styles.primaryBtn, analysisMutation.isPending && styles.btnDisabled]}
             onPress={() => animateButton(() => handleImagePick(true))}
             disabled={analysisMutation.isPending}
+            activeOpacity={0.85}
           >
-            <Camera size={24} color="#FFFFFF" strokeWidth={2} />
-            <Text style={styles.primaryButtonText}>Take Photo</Text>
+            <View style={styles.primaryBtnGlow} />
+            <Camera size={22} color={colors.bg} strokeWidth={2} />
+            <Text style={styles.primaryBtnText}>Take Photo</Text>
+            <ChevronRight size={18} color={colors.bg} strokeWidth={2.5} />
           </TouchableOpacity>
+        </Animated.View>
 
-          <TouchableOpacity
-            style={[
-              styles.secondaryButton,
-              analysisMutation.isPending && styles.buttonDisabled,
-            ]}
-            onPress={() => animateButton(() => handleImagePick(false))}
-            disabled={analysisMutation.isPending}
-          >
-            <ImageIcon size={24} color="#1A1A1A" strokeWidth={2} />
-            <Text style={styles.secondaryButtonText}>Choose from Gallery</Text>
-          </TouchableOpacity>
-        </View>
-
-        <MagicalLoader
-          text="Analyzing your outfit..."
-          fullScreen
-          visible={analysisMutation.isPending}
-        />
+        <TouchableOpacity
+          style={[styles.secondaryBtn, analysisMutation.isPending && styles.btnDisabled]}
+          onPress={() => animateButton(() => handleImagePick(false))}
+          disabled={analysisMutation.isPending}
+          activeOpacity={0.8}
+        >
+          <ImageIcon size={22} color={colors.primary} strokeWidth={2} />
+          <Text style={styles.secondaryBtnText}>Choose from Gallery</Text>
+        </TouchableOpacity>
 
         {analysisMutation.isError && (
-          <View style={styles.errorContainer}>
-            <Text style={styles.errorText}>
-              Failed to analyze. Please try again.
-            </Text>
+          <View style={styles.errorBox}>
+            <Text style={styles.errorText}>Analysis failed. Please try again.</Text>
           </View>
         )}
-      </View>
+      </Animated.View>
+
+      <MagicalLoader
+        text="Reading your style DNA..."
+        fullScreen
+        visible={analysisMutation.isPending}
+      />
     </SafeAreaView>
   );
 }
@@ -268,173 +284,187 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#FAFAFA",
+    backgroundColor: colors.bg,
   },
-  gradientBackground: {
-    position: "absolute" as const,
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    overflow: "hidden",
+  bgGlow1: {
+    position: "absolute",
+    width: 320,
+    height: 320,
+    borderRadius: 160,
+    backgroundColor: colors.primary,
+    opacity: 0.04,
+    top: -80,
+    left: -80,
   },
-  circle1: {
-    position: "absolute" as const,
-    width: 300,
-    height: 300,
-    borderRadius: 150,
-    backgroundColor: "#FFE5F0",
-    opacity: 0.3,
-    top: -100,
-    left: -50,
-  },
-  circle2: {
-    position: "absolute" as const,
-    width: 250,
-    height: 250,
-    borderRadius: 125,
-    backgroundColor: "#F3E5F5",
-    opacity: 0.3,
-    top: 100,
-    right: -80,
-  },
-  circle3: {
-    position: "absolute" as const,
-    width: 200,
-    height: 200,
-    borderRadius: 100,
-    backgroundColor: "#E8F5E9",
-    opacity: 0.3,
-    bottom: 150,
-    left: "30%",
+  bgGlow2: {
+    position: "absolute",
+    width: 280,
+    height: 280,
+    borderRadius: 140,
+    backgroundColor: colors.accent,
+    opacity: 0.05,
+    bottom: 60,
+    right: -60,
   },
   content: {
     flex: 1,
     paddingHorizontal: 24,
     justifyContent: "center",
+    gap: 28,
   },
-  header: {
+  topBadge: {
+    flexDirection: "row",
     alignItems: "center",
-    marginBottom: 40,
+    alignSelf: "center",
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    gap: 8,
   },
-  iconContainer: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: "#FFFFFF",
+  liveDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: colors.success,
+  },
+  topBadgeText: {
+    fontSize: 11,
+    fontWeight: "700" as const,
+    color: colors.textSecondary,
+    letterSpacing: 1.5,
+  },
+  logoArea: {
+    alignItems: "center",
+    gap: 12,
+  },
+  iconRing: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    borderWidth: 1.5,
+    borderColor: colors.primary,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 24,
-    shadowColor: "#FF6B9D",
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.25,
-    shadowRadius: 20,
-    elevation: 10,
+    marginBottom: 4,
+  },
+  iconInner: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    backgroundColor: colors.card,
+    alignItems: "center",
+    justifyContent: "center",
   },
   title: {
-    fontSize: 48,
+    fontSize: 44,
     fontWeight: "800" as const,
-    color: "#1A1A1A",
-    marginBottom: 12,
-    letterSpacing: -1.5,
+    color: colors.textPrimary,
+    letterSpacing: -2,
+    lineHeight: 46,
+  },
+  titleAccent: {
+    fontSize: 44,
+    fontWeight: "800" as const,
+    color: colors.primary,
+    letterSpacing: -2,
+    marginTop: -8,
+    lineHeight: 46,
   },
   subtitle: {
-    fontSize: 17,
-    color: "#666666",
+    fontSize: 15,
+    color: colors.textSecondary,
     textAlign: "center",
-    paddingHorizontal: 40,
-    lineHeight: 26,
-    fontWeight: "500" as const,
+    lineHeight: 23,
+    marginTop: 4,
   },
-  statsContainer: {
+  statsRow: {
     flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 40,
-    gap: 12,
+    gap: 10,
   },
   statCard: {
     flex: 1,
-    backgroundColor: "#FFFFFF",
-    borderRadius: 20,
-    paddingVertical: 20,
-    paddingHorizontal: 12,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    borderRadius: 16,
+    paddingVertical: 16,
+    paddingHorizontal: 8,
     alignItems: "center",
-    gap: 8,
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    elevation: 4,
+    gap: 6,
   },
-  statNumber: {
-    fontSize: 20,
+  statValue: {
+    fontSize: 16,
     fontWeight: "800" as const,
-    color: "#1A1A1A",
+    color: colors.textPrimary,
   },
   statLabel: {
-    fontSize: 12,
-    fontWeight: "600" as const,
-    color: "#999999",
+    fontSize: 11,
+    fontWeight: "500" as const,
+    color: colors.textMuted,
     textAlign: "center",
   },
-  actions: {
-    gap: 16,
-  },
-  primaryButton: {
-    backgroundColor: "#FF6B9D",
+  primaryBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 20,
-    borderRadius: 18,
-    gap: 12,
-    shadowColor: "#FF6B9D",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.4,
-    shadowRadius: 12,
-    elevation: 6,
+    backgroundColor: colors.primary,
+    paddingVertical: 18,
+    borderRadius: 16,
+    gap: 10,
+    overflow: "hidden",
+    position: "relative",
   },
-  primaryButtonText: {
-    fontSize: 19,
+  primaryBtnGlow: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: "50%",
+    backgroundColor: "rgba(255,255,255,0.08)",
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+  },
+  primaryBtnText: {
+    fontSize: 17,
     fontWeight: "800" as const,
-    color: "#FFFFFF",
-    letterSpacing: 0.3,
+    color: colors.bg,
+    letterSpacing: 0.2,
+    flex: 1,
+    textAlign: "center",
   },
-  secondaryButton: {
-    backgroundColor: "#FFFFFF",
+  secondaryBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 20,
-    borderRadius: 18,
-    gap: 12,
-    borderWidth: 2.5,
-    borderColor: "#FF6B9D",
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
+    backgroundColor: "transparent",
+    paddingVertical: 18,
+    borderRadius: 16,
+    gap: 10,
+    borderWidth: 1.5,
+    borderColor: colors.primary,
   },
-  secondaryButtonText: {
-    fontSize: 19,
-    fontWeight: "800" as const,
-    color: "#FF6B9D",
-    letterSpacing: 0.3,
+  secondaryBtnText: {
+    fontSize: 17,
+    fontWeight: "700" as const,
+    color: colors.primary,
+    letterSpacing: 0.2,
   },
-  buttonDisabled: {
-    opacity: 0.5,
+  btnDisabled: {
+    opacity: 0.4,
   },
-
-  errorContainer: {
-    marginTop: 24,
-    padding: 16,
-    backgroundColor: "#FFE5E5",
+  errorBox: {
+    backgroundColor: "#2A0A0A",
     borderRadius: 12,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: "#5C1A1A",
   },
   errorText: {
     fontSize: 14,
-    color: "#D32F2F",
+    color: colors.accent,
     textAlign: "center",
   },
 });
