@@ -7,6 +7,8 @@ if (Platform.OS === "android" && UIManager.setLayoutAnimationEnabledExperimental
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
+const nativeDriver = Platform.OS !== "web";
+
 type AccordionProps = {
   title: string;
   children: React.ReactNode;
@@ -29,7 +31,7 @@ export default function Accordion({
     Animated.timing(rotateAnim, {
       toValue: expanded ? 1 : 0,
       duration: 250,
-      useNativeDriver: true,
+      useNativeDriver: nativeDriver,
     }).start();
   }, [expanded, rotateAnim]);
 
@@ -39,7 +41,9 @@ export default function Accordion({
   });
 
   const toggleAccordion = () => {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    if (Platform.OS !== "web") {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    }
     setExpanded(!expanded);
   };
 

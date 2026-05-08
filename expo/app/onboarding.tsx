@@ -7,13 +7,13 @@ import {
   Animated,
   SafeAreaView,
   StatusBar,
-  Dimensions,
+  Platform,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { Camera, Wand2, Sparkles, ShoppingBag, ArrowRight } from "lucide-react-native";
 import colors from "@/constants/colors";
 
-const { width } = Dimensions.get("window");
+const nativeDriver = Platform.OS !== "web";
 
 type OnboardingStep = {
   id: number;
@@ -62,18 +62,18 @@ const steps: OnboardingStep[] = [
 export default function OnboardingScreen() {
   const router = useRouter();
   const [currentStep, setCurrentStep] = useState(0);
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const slideAnim = useRef(new Animated.Value(30)).current;
-  const scaleAnim = useRef(new Animated.Value(0.85)).current;
+  const fadeAnim = useRef(new Animated.Value(1)).current;
+  const slideAnim = useRef(new Animated.Value(0)).current;
+  const scaleAnim = useRef(new Animated.Value(1)).current;
 
   const animate = () => {
     fadeAnim.setValue(0);
     slideAnim.setValue(30);
-    scaleAnim.setValue(0.85);
+    scaleAnim.setValue(0.9);
     Animated.parallel([
-      Animated.timing(fadeAnim, { toValue: 1, duration: 500, useNativeDriver: true }),
-      Animated.timing(slideAnim, { toValue: 0, duration: 500, useNativeDriver: true }),
-      Animated.spring(scaleAnim, { toValue: 1, tension: 60, friction: 8, useNativeDriver: true }),
+      Animated.timing(fadeAnim, { toValue: 1, duration: 400, useNativeDriver: nativeDriver }),
+      Animated.timing(slideAnim, { toValue: 0, duration: 400, useNativeDriver: nativeDriver }),
+      Animated.timing(scaleAnim, { toValue: 1, duration: 400, useNativeDriver: nativeDriver }),
     ]).start();
   };
 
@@ -135,7 +135,7 @@ export default function OnboardingScreen() {
       <View style={styles.footer}>
         <View style={styles.dots}>
           {steps.map((_, i) => (
-            <Animated.View
+            <View
               key={i}
               style={[
                 styles.dot,

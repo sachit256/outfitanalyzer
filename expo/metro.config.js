@@ -4,20 +4,15 @@ const path = require("path");
 
 const config = getDefaultConfig(__dirname);
 
-const BLOCKLIST_PATTERNS = [
-  /\.cache\/.*/,
-  /node_modules\/.*\/node_modules\/.*\/node_modules\/.*/,
-  /node_modules\/resolve\/test\/.*/,
-  /node_modules\/.*\/android\/.*/,
-  /node_modules\/.*\/ios\/.*/,
-  /node_modules\/.*\/cpp\/.*/,
-  /node_modules\/.*\/\.git\/.*/,
-  /node_modules\/@opentelemetry\/.*/,
-];
-
 config.resolver = {
   ...config.resolver,
-  blockList: BLOCKLIST_PATTERNS,
+  blockList: [
+    /\.cache\/.*/,
+    /node_modules\/resolve\/test\/.*/,
+  ],
+  extraNodeModules: {
+    "@opentelemetry/api": path.resolve(__dirname, "stubs/opentelemetry-api.js"),
+  },
 };
 
 config.watchFolders = [__dirname];

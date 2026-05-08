@@ -7,7 +7,7 @@ import {
   SafeAreaView,
   Animated,
   StatusBar,
-  Dimensions,
+  Platform,
 } from "react-native";
 import { useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
@@ -19,7 +19,7 @@ import MagicalLoader from "@/components/MagicalLoader";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import colors from "@/constants/colors";
 
-const { width, height } = Dimensions.get("window");
+const nativeDriver = Platform.OS !== "web";
 
 const analysisSchema = z.object({
   overall_rating: z.number().min(1).max(10),
@@ -75,7 +75,7 @@ export default function HomeScreen() {
     Animated.timing(fadeIn, {
       toValue: 1,
       duration: 900,
-      useNativeDriver: true,
+      useNativeDriver: nativeDriver,
     }).start();
 
     Animated.loop(
@@ -83,12 +83,12 @@ export default function HomeScreen() {
         Animated.timing(floatAnim, {
           toValue: 1,
           duration: 2800,
-          useNativeDriver: true,
+          useNativeDriver: nativeDriver,
         }),
         Animated.timing(floatAnim, {
           toValue: 0,
           duration: 2800,
-          useNativeDriver: true,
+          useNativeDriver: nativeDriver,
         }),
       ])
     ).start();
@@ -98,12 +98,12 @@ export default function HomeScreen() {
         Animated.timing(shimmer, {
           toValue: 1,
           duration: 2000,
-          useNativeDriver: true,
+          useNativeDriver: nativeDriver,
         }),
         Animated.timing(shimmer, {
           toValue: 0,
           duration: 2000,
-          useNativeDriver: true,
+          useNativeDriver: nativeDriver,
         }),
       ])
     ).start();
@@ -191,12 +191,12 @@ export default function HomeScreen() {
       Animated.timing(scaleAnim, {
         toValue: 0.96,
         duration: 80,
-        useNativeDriver: true,
+        useNativeDriver: nativeDriver,
       }),
       Animated.timing(scaleAnim, {
         toValue: 1,
         duration: 80,
-        useNativeDriver: true,
+        useNativeDriver: nativeDriver,
       }),
     ]).start(() => callback());
   };

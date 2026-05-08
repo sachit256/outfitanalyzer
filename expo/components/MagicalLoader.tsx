@@ -1,7 +1,9 @@
 import React, { useEffect, useRef } from "react";
-import { View, Text, StyleSheet, Animated, Modal } from "react-native";
+import { View, Text, StyleSheet, Animated, Modal, Platform } from "react-native";
 import { Sparkles, Wand2 } from "lucide-react-native";
 import colors from "@/constants/colors";
+
+const nativeDriver = Platform.OS !== "web";
 
 type MagicalLoaderProps = {
   text?: string;
@@ -18,51 +20,54 @@ export default function MagicalLoader({
   const pulse = useRef(new Animated.Value(1)).current;
   const ring1 = useRef(new Animated.Value(0)).current;
   const ring2 = useRef(new Animated.Value(0)).current;
-  const dot1 = useRef(new Animated.Value(0)).current;
-  const dot2 = useRef(new Animated.Value(0)).current;
-  const dot3 = useRef(new Animated.Value(0)).current;
+  const dot1 = useRef(new Animated.Value(0.3)).current;
+  const dot2 = useRef(new Animated.Value(0.3)).current;
+  const dot3 = useRef(new Animated.Value(0.3)).current;
 
   useEffect(() => {
     if (!visible) return;
 
-    Animated.loop(
-      Animated.timing(rotation, { toValue: 1, duration: 2400, useNativeDriver: true })
-    ).start();
-
-    Animated.loop(
+    const r1 = Animated.loop(
+      Animated.timing(rotation, { toValue: 1, duration: 2400, useNativeDriver: nativeDriver })
+    );
+    const r2 = Animated.loop(
       Animated.sequence([
-        Animated.timing(pulse, { toValue: 1.15, duration: 900, useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 1, duration: 900, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 1.15, duration: 900, useNativeDriver: nativeDriver }),
+        Animated.timing(pulse, { toValue: 1, duration: 900, useNativeDriver: nativeDriver }),
       ])
-    ).start();
-
-    Animated.loop(
+    );
+    const r3 = Animated.loop(
       Animated.sequence([
-        Animated.timing(ring1, { toValue: 1, duration: 1200, useNativeDriver: true }),
-        Animated.timing(ring1, { toValue: 0, duration: 0, useNativeDriver: true }),
+        Animated.timing(ring1, { toValue: 1, duration: 1200, useNativeDriver: nativeDriver }),
+        Animated.timing(ring1, { toValue: 0, duration: 0, useNativeDriver: nativeDriver }),
       ])
-    ).start();
-
-    Animated.loop(
+    );
+    const r4 = Animated.loop(
       Animated.sequence([
         Animated.delay(400),
-        Animated.timing(ring2, { toValue: 1, duration: 1200, useNativeDriver: true }),
-        Animated.timing(ring2, { toValue: 0, duration: 0, useNativeDriver: true }),
+        Animated.timing(ring2, { toValue: 1, duration: 1200, useNativeDriver: nativeDriver }),
+        Animated.timing(ring2, { toValue: 0, duration: 0, useNativeDriver: nativeDriver }),
       ])
-    ).start();
+    );
 
     const dotAnim = (anim: Animated.Value, delay: number) =>
       Animated.loop(
         Animated.sequence([
           Animated.delay(delay),
-          Animated.timing(anim, { toValue: 1, duration: 400, useNativeDriver: true }),
-          Animated.timing(anim, { toValue: 0.3, duration: 400, useNativeDriver: true }),
+          Animated.timing(anim, { toValue: 1, duration: 400, useNativeDriver: nativeDriver }),
+          Animated.timing(anim, { toValue: 0.3, duration: 400, useNativeDriver: nativeDriver }),
         ])
-      ).start();
+      );
 
-    dotAnim(dot1, 0);
-    dotAnim(dot2, 200);
-    dotAnim(dot3, 400);
+    const d1 = dotAnim(dot1, 0);
+    const d2 = dotAnim(dot2, 200);
+    const d3 = dotAnim(dot3, 400);
+
+    r1.start(); r2.start(); r3.start(); r4.start(); d1.start(); d2.start(); d3.start();
+
+    return () => {
+      r1.stop(); r2.stop(); r3.stop(); r4.stop(); d1.stop(); d2.stop(); d3.stop();
+    };
   }, [visible]);
 
   const rotate = rotation.interpolate({
