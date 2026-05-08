@@ -87,11 +87,11 @@ const ratingColor = (r: number) => {
 };
 
 const STYLE_TABS = [
-  { key: "strengths", label: "Works", icon: CheckCircle2, color: colors.success },
-  { key: "improvements", label: "Improve", icon: TrendingUp, color: colors.warning },
-  { key: "color", label: "Color", icon: Palette, color: colors.purple },
-  { key: "fit", label: "Fit", icon: Ruler, color: colors.primary },
-  { key: "hair", label: "Hair", icon: Scissors, color: colors.accent },
+  { key: "strengths", label: "Works", icon: CheckCircle2 },
+  { key: "improvements", label: "Improve", icon: TrendingUp },
+  { key: "color", label: "Color", icon: Palette },
+  { key: "fit", label: "Fit", icon: Ruler },
+  { key: "hair", label: "Hair", icon: Scissors },
 ];
 
 export default function ResultsScreen() {
@@ -214,7 +214,7 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
           <View style={styles.tabContent}>
             {analysis.strengths.map((s, i) => (
               <View key={i} style={styles.insightRow}>
-                <CheckCircle2 size={14} color={colors.success} strokeWidth={2} style={{ marginTop: 2 }} />
+                <CheckCircle2 size={14} color={colors.primary} strokeWidth={2} style={{ marginTop: 2 }} />
                 <Text style={styles.insightText}>{s}</Text>
               </View>
             ))}
@@ -225,7 +225,7 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
           <View style={styles.tabContent}>
             {analysis.improvements.map((s, i) => (
               <View key={i} style={styles.insightRow}>
-                <TrendingUp size={14} color={colors.warning} strokeWidth={2} style={{ marginTop: 2 }} />
+                <TrendingUp size={14} color={colors.primary} strokeWidth={2} style={{ marginTop: 2 }} />
                 <Text style={styles.insightText}>{s}</Text>
               </View>
             ))}
@@ -251,7 +251,7 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
             <Text style={styles.hairSubLabel}>STYLE IDEAS</Text>
             {analysis.hairstyle_suggestions.suggestions.map((s, i) => (
               <View key={i} style={styles.insightRow}>
-                <Scissors size={13} color={colors.accent} strokeWidth={2} style={{ marginTop: 2 }} />
+                <Scissors size={13} color={colors.primary} strokeWidth={2} style={{ marginTop: 2 }} />
                 <Text style={styles.insightText}>{s}</Text>
               </View>
             ))}
@@ -268,10 +268,7 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
           <ArrowLeft size={20} color={colors.textPrimary} strokeWidth={2} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Style Analysis</Text>
-        <View style={[styles.scorePill, { borderColor: scoreColor + "55", backgroundColor: scoreColor + "18" }]}>
-          <Star size={12} color={scoreColor} fill={scoreColor} strokeWidth={1.5} />
-          <Text style={[styles.scorePillText, { color: scoreColor }]}>{analysis.overall_rating}/10</Text>
-        </View>
+        <View style={styles.headerRight} />
       </View>
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
@@ -283,10 +280,6 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
             <View style={styles.imageOverlay}>
               <View style={styles.categoryChip}>
                 <Text style={styles.categoryText}>{analysis.style_category}</Text>
-              </View>
-              <View style={[styles.ratingChip, { backgroundColor: scoreColor }]}>
-                <Star size={13} color={colors.bg} fill={colors.bg} strokeWidth={2} />
-                <Text style={styles.ratingChipText}>{analysis.overall_rating}/10</Text>
               </View>
             </View>
             {activeImage !== imageUri && (
@@ -301,13 +294,13 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
             {/* Outfit Editor */}
             <View style={styles.section}>
               <View style={styles.sectionLabel}>
-                <View style={[styles.labelDot, { backgroundColor: colors.accent }]} />
+                <View style={styles.labelDot} />
                 <Text style={styles.sectionLabelText}>OUTFIT EDITOR</Text>
               </View>
 
               <View style={styles.promptCard}>
                 <View style={styles.promptHeader}>
-                  <MessageSquare size={16} color={colors.accent} strokeWidth={1.5} />
+                  <MessageSquare size={16} color={colors.primary} strokeWidth={1.5} />
                   <Text style={styles.promptTitle}>Restyle with AI</Text>
                 </View>
                 <View style={styles.promptInputRow}>
@@ -364,20 +357,20 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
             {/* Style Report — Compact Tabs */}
             <View style={styles.section}>
               <View style={styles.sectionLabel}>
-                <View style={[styles.labelDot, { backgroundColor: colors.primary }]} />
+                <View style={styles.labelDot} />
                 <Text style={styles.sectionLabelText}>STYLE REPORT</Text>
               </View>
 
               <View style={styles.reportCard}>
                 {/* Metric Row */}
                 <View style={styles.metricRow}>
-                  <View style={[styles.metricBox, { borderColor: scoreColor + "44", backgroundColor: scoreColor + "10" }]}>
-                    <Text style={[styles.metricValue, { color: scoreColor }]}>{analysis.overall_rating}<Text style={styles.metricSuffix}>/10</Text></Text>
+                  <View style={styles.metricBox}>
+                    <Text style={styles.metricValue}>{analysis.overall_rating}<Text style={styles.metricSuffix}>/10</Text></Text>
                     <Text style={styles.metricLabel}>Score</Text>
                   </View>
                   <View style={[styles.metricBox, { flex: 2 }]}>
                     <Text style={styles.metricCategory} numberOfLines={2}>{analysis.style_category}</Text>
-                    <Text style={styles.metricLabel}>Style</Text>
+                    <Text style={styles.metricLabel}>Style Category</Text>
                   </View>
                 </View>
 
@@ -389,12 +382,12 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
                     return (
                       <TouchableOpacity
                         key={tab.key}
-                        style={[styles.tab, isActive && { backgroundColor: tab.color + "20", borderColor: tab.color + "55" }]}
+                        style={[styles.tab, isActive && styles.tabActive]}
                         onPress={() => setActiveTab(tab.key)}
                         activeOpacity={0.75}
                       >
-                        <IconComp size={13} color={isActive ? tab.color : colors.textMuted} strokeWidth={2} />
-                        <Text style={[styles.tabLabel, isActive && { color: tab.color }]}>{tab.label}</Text>
+                        <IconComp size={13} color={isActive ? colors.primary : colors.textMuted} strokeWidth={2} />
+                        <Text style={[styles.tabLabel, isActive && styles.tabLabelActive]}>{tab.label}</Text>
                       </TouchableOpacity>
                     );
                   })}
@@ -408,7 +401,7 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
             {/* AI Enhancements CTA */}
             <View style={styles.section}>
               <View style={styles.sectionLabel}>
-                <View style={[styles.labelDot, { backgroundColor: colors.purple }]} />
+                <View style={styles.labelDot} />
                 <Text style={styles.sectionLabelText}>AI ENHANCEMENTS</Text>
               </View>
 
@@ -417,15 +410,14 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
                 onPress={() => router.push({ pathname: "/enhancements" as any, params: { analysis: JSON.stringify(analysis), imageBase64: cachedBase64 || "", imageUri } })}
                 activeOpacity={0.85}
               >
-                <View style={styles.enhCtaGlow} />
                 <View style={styles.enhCtaLeft}>
-                  <Sparkles size={28} color={colors.purple} strokeWidth={1.5} />
+                  <Sparkles size={24} color={colors.primary} strokeWidth={1.5} />
                   <View>
                     <Text style={styles.enhCtaTitle}>Explore AI Looks</Text>
                     <Text style={styles.enhCtaSubtitle}>{analysis.style_enhancements.length} enhancement ideas ready</Text>
                   </View>
                 </View>
-                <ArrowRight size={20} color={colors.purple} strokeWidth={2} />
+                <ArrowRight size={18} color={colors.primary} strokeWidth={2} />
               </TouchableOpacity>
 
               {/* Alternative looks preview */}
@@ -467,11 +459,11 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
                   <View style={styles.beforeAfterLabel}><Text style={styles.beforeAfterLabelText}>Before</Text></View>
                 </View>
                 <View style={styles.beforeAfterArrow}>
-                  <Wand2 size={20} color={colors.purple} strokeWidth={1.5} />
+                  <Wand2 size={16} color={colors.primary} strokeWidth={1.5} />
                 </View>
                 <View style={styles.beforeAfterItem}>
                   {selectedLook && <Image source={{ uri: selectedLook.uri }} style={styles.beforeAfterImage} resizeMode="cover" />}
-                  <View style={[styles.beforeAfterLabel, { backgroundColor: colors.purple }]}><Text style={[styles.beforeAfterLabelText, { color: "#fff" }]}>After</Text></View>
+                  <View style={[styles.beforeAfterLabel, { backgroundColor: colors.primary }]}><Text style={[styles.beforeAfterLabelText, { color: colors.bg }]}>After</Text></View>
                 </View>
               </View>
 
@@ -567,11 +559,7 @@ const styles = StyleSheet.create({
     alignItems: "center", justifyContent: "center",
   },
   headerTitle: { fontSize: 16, fontWeight: "700" as const, color: colors.textPrimary },
-  scorePill: {
-    flexDirection: "row", alignItems: "center", gap: 4,
-    borderWidth: 1, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 5,
-  },
-  scorePillText: { fontSize: 13, fontWeight: "800" as const },
+  headerRight: { width: 36 },
 
   scroll: { flex: 1 },
   scrollContent: { paddingBottom: 48 },
@@ -603,13 +591,13 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: 16, paddingTop: 20, gap: 24 },
   section: { gap: 12 },
   sectionLabel: { flexDirection: "row", alignItems: "center", gap: 8 },
-  labelDot: { width: 6, height: 6, borderRadius: 3 },
+  labelDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.primary },
   sectionLabelText: { fontSize: 11, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2 },
 
   // Prompt
   promptCard: {
     backgroundColor: colors.card, borderRadius: 16,
-    borderWidth: 1, borderColor: colors.accent + "33", padding: 14, gap: 10,
+    borderWidth: 1, borderColor: colors.cardBorder, padding: 14, gap: 10,
   },
   promptHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
   promptTitle: { fontSize: 14, fontWeight: "700" as const, color: colors.textPrimary },
@@ -621,7 +609,7 @@ const styles = StyleSheet.create({
   },
   sendBtn: {
     width: 44, height: 44, borderRadius: 11,
-    backgroundColor: colors.accent, alignItems: "center", justifyContent: "center",
+    backgroundColor: colors.primary, alignItems: "center", justifyContent: "center",
   },
   disabled: { opacity: 0.38 },
 
@@ -632,7 +620,7 @@ const styles = StyleSheet.create({
   lookCardImage: { width: 120, height: 154, backgroundColor: colors.surface },
   lookCardBadge: {
     position: "absolute", top: 8, right: 8,
-    backgroundColor: colors.purple, borderRadius: 8,
+    backgroundColor: colors.primary, borderRadius: 8,
     width: 22, height: 22, alignItems: "center", justifyContent: "center",
   },
   lookCardFooter: { padding: 8, gap: 4 },
@@ -652,8 +640,8 @@ const styles = StyleSheet.create({
     flex: 1, padding: 14, alignItems: "center",
     borderWidth: 0, borderRightWidth: 1, borderColor: colors.separator,
   },
-  metricValue: { fontSize: 26, fontWeight: "800" as const, lineHeight: 30 },
-  metricSuffix: { fontSize: 14, fontWeight: "600" as const },
+  metricValue: { fontSize: 26, fontWeight: "800" as const, lineHeight: 30, color: colors.primary },
+  metricSuffix: { fontSize: 14, fontWeight: "600" as const, color: colors.primary },
   metricCategory: { fontSize: 14, fontWeight: "700" as const, color: colors.textPrimary, textAlign: "center", lineHeight: 18 },
   metricLabel: { fontSize: 10, color: colors.textMuted, fontWeight: "600" as const, letterSpacing: 1, marginTop: 2 },
 
@@ -664,7 +652,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20,
     borderWidth: 1, borderColor: colors.separator, backgroundColor: "transparent",
   },
+  tabActive: { backgroundColor: colors.primary + "18", borderColor: colors.primary + "44" },
   tabLabel: { fontSize: 12, fontWeight: "700" as const, color: colors.textMuted },
+  tabLabelActive: { color: colors.primary },
 
   tabContent: { padding: 14, gap: 8 },
   insightRow: { flexDirection: "row", gap: 8, alignItems: "flex-start" },
@@ -676,13 +666,8 @@ const styles = StyleSheet.create({
   // Enhancements CTA
   enhCta: {
     backgroundColor: colors.card, borderRadius: 16,
-    borderWidth: 1, borderColor: colors.purple + "44",
+    borderWidth: 1, borderColor: colors.primary + "33",
     padding: 18, flexDirection: "row", alignItems: "center", justifyContent: "space-between",
-    overflow: "hidden", position: "relative",
-  },
-  enhCtaGlow: {
-    position: "absolute", top: 0, left: 0, right: 0, bottom: 0,
-    backgroundColor: colors.purple, opacity: 0.04,
   },
   enhCtaLeft: { flexDirection: "row", alignItems: "center", gap: 14 },
   enhCtaTitle: { fontSize: 16, fontWeight: "800" as const, color: colors.textPrimary },
@@ -718,7 +703,7 @@ const styles = StyleSheet.create({
   beforeAfterRow: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, gap: 8, marginBottom: 16 },
   beforeAfterItem: { flex: 1, position: "relative", borderRadius: 14, overflow: "hidden" },
   beforeAfterImage: { width: "100%", height: 200, backgroundColor: colors.card },
-  beforeAfterArrow: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.purple + "22", alignItems: "center", justifyContent: "center" },
+  beforeAfterArrow: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, alignItems: "center", justifyContent: "center" },
   beforeAfterLabel: {
     position: "absolute", bottom: 8, left: 8,
     backgroundColor: "rgba(0,0,0,0.65)", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8,
@@ -731,7 +716,7 @@ const styles = StyleSheet.create({
   addedItem: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
   addedPin: {
     width: 22, height: 22, borderRadius: 11,
-    backgroundColor: colors.accent, alignItems: "center", justifyContent: "center", flexShrink: 0,
+    backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", flexShrink: 0,
   },
   addedPinText: { fontSize: 11, fontWeight: "800" as const, color: "#fff" },
   addedItemText: { fontSize: 13, color: colors.textSecondary, flex: 1, lineHeight: 20 },

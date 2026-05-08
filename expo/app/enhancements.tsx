@@ -44,7 +44,7 @@ const RETAILERS = [
   { name: "Amazon", url: (q: string) => `https://www.amazon.com/s?k=${encodeURIComponent(q)}+fashion` },
 ];
 
-const ENH_COLORS = [colors.purple, colors.primary, colors.accent, colors.success, colors.warning];
+const ENH_COLORS = [colors.primary, colors.primary, colors.primary, colors.primary, colors.primary];
 
 type Enhancement = {
   title: string;
@@ -206,7 +206,7 @@ Combine all accessories and styling changes harmoniously into one complete look.
         </TouchableOpacity>
         <Text style={styles.headerTitle}>AI Enhancements</Text>
         <View style={styles.headerBadge}>
-          <Sparkles size={12} color={colors.purple} strokeWidth={2} />
+          <Sparkles size={12} color={colors.primary} strokeWidth={2} />
           <Text style={styles.headerBadgeText}>{enhancements.length}</Text>
         </View>
       </View>
@@ -220,17 +220,16 @@ Combine all accessories and styling changes harmoniously into one complete look.
           disabled={isGenerating}
           activeOpacity={0.85}
         >
-          <View style={styles.mergeBannerGlow} />
           <View style={styles.mergeBannerLeft}>
             <View style={styles.mergeIcon}>
-              <Sparkles size={22} color="#fff" strokeWidth={1.5} />
+              <Sparkles size={20} color={colors.primary} strokeWidth={1.5} />
             </View>
             <View>
               <Text style={styles.mergeBannerTitle}>Merge All Styles</Text>
               <Text style={styles.mergeBannerSub}>Apply every enhancement at once</Text>
             </View>
           </View>
-          <Zap size={20} color="#fff" strokeWidth={1.5} />
+          <Wand2 size={18} color={colors.primary} strokeWidth={1.5} />
         </TouchableOpacity>
 
         {/* Merge Result Preview */}
@@ -239,7 +238,7 @@ Combine all accessories and styling changes harmoniously into one complete look.
             <Image source={{ uri: mergeResult.uri }} style={styles.mergeResultImage} resizeMode="cover" />
             <View style={styles.mergeResultOverlay}>
               <View style={styles.mergeResultBadge}>
-                <Star size={12} color={colors.bg} fill={colors.bg} strokeWidth={2} />
+                <Sparkles size={11} color={colors.bg} strokeWidth={2} />
                 <Text style={styles.mergeResultBadgeText}>Complete Look</Text>
               </View>
               <View style={styles.mergeResultActions}>
@@ -386,12 +385,12 @@ Combine all accessories and styling changes harmoniously into one complete look.
                   <View style={styles.baLabel}><Text style={styles.baLabelText}>Before</Text></View>
                 </View>
                 <View style={styles.baArrow}>
-                  <Wand2 size={18} color={colors.purple} strokeWidth={1.5} />
+                  <Wand2 size={16} color={colors.primary} strokeWidth={1.5} />
                 </View>
                 <View style={styles.beforeAfterCol}>
                   {selectedLook && <Image source={{ uri: selectedLook.uri }} style={styles.beforeAfterImg} resizeMode="cover" />}
-                  <View style={[styles.baLabel, { backgroundColor: colors.purple }]}>
-                    <Text style={[styles.baLabelText, { color: "#fff" }]}>After</Text>
+                  <View style={[styles.baLabel, { backgroundColor: colors.primary }]}>
+                    <Text style={[styles.baLabelText, { color: colors.bg }]}>After</Text>
                   </View>
                 </View>
               </View>
@@ -494,29 +493,29 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 16, fontWeight: "700" as const, color: colors.textPrimary },
   headerBadge: {
     flexDirection: "row", alignItems: "center", gap: 5,
-    backgroundColor: colors.purple + "20", borderRadius: 20,
+    backgroundColor: colors.primary + "18", borderRadius: 20,
     paddingHorizontal: 10, paddingVertical: 5,
-    borderWidth: 1, borderColor: colors.purple + "44",
+    borderWidth: 1, borderColor: colors.primary + "33",
   },
-  headerBadgeText: { fontSize: 13, fontWeight: "800" as const, color: colors.purple },
+  headerBadgeText: { fontSize: 13, fontWeight: "800" as const, color: colors.primary },
 
   scrollContent: { paddingBottom: 48, gap: 0 },
 
   // Merge Banner
   mergeBanner: {
-    margin: 16, borderRadius: 18, padding: 20,
+    margin: 16, borderRadius: 18, padding: 18,
     flexDirection: "row", alignItems: "center", justifyContent: "space-between",
-    backgroundColor: colors.purple, overflow: "hidden", position: "relative",
+    backgroundColor: colors.card, borderWidth: 1, borderColor: colors.primary + "33",
   },
-  merging: { opacity: 0.6 },
-  mergeBannerGlow: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(255,255,255,0.06)" },
+  merging: { opacity: 0.5 },
   mergeBannerLeft: { flexDirection: "row", alignItems: "center", gap: 14 },
   mergeIcon: {
-    width: 46, height: 46, borderRadius: 14,
-    backgroundColor: "rgba(255,255,255,0.2)", alignItems: "center", justifyContent: "center",
+    width: 42, height: 42, borderRadius: 12,
+    backgroundColor: colors.primary + "18", alignItems: "center", justifyContent: "center",
+    borderWidth: 1, borderColor: colors.primary + "33",
   },
-  mergeBannerTitle: { fontSize: 17, fontWeight: "800" as const, color: "#fff" },
-  mergeBannerSub: { fontSize: 12, color: "rgba(255,255,255,0.7)", marginTop: 2 },
+  mergeBannerTitle: { fontSize: 16, fontWeight: "800" as const, color: colors.textPrimary },
+  mergeBannerSub: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
 
   mergeResultCard: {
     marginHorizontal: 16, marginBottom: 16, borderRadius: 18, overflow: "hidden",
@@ -531,7 +530,7 @@ const styles = StyleSheet.create({
   },
   mergeResultBadge: {
     flexDirection: "row", alignItems: "center", gap: 5,
-    backgroundColor: colors.purple, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20,
+    backgroundColor: colors.primary, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20,
   },
   mergeResultBadgeText: { fontSize: 12, fontWeight: "700" as const, color: "#fff" },
   mergeResultActions: { flexDirection: "row", gap: 8 },
@@ -617,7 +616,7 @@ const styles = StyleSheet.create({
   beforeAfterRow: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, gap: 8, marginBottom: 16 },
   beforeAfterCol: { flex: 1, borderRadius: 14, overflow: "hidden", position: "relative" },
   beforeAfterImg: { width: "100%", height: 190, backgroundColor: colors.card },
-  baArrow: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.purple + "22", alignItems: "center", justifyContent: "center" },
+  baArrow: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, alignItems: "center", justifyContent: "center" },
   baLabel: { position: "absolute", bottom: 8, left: 8, backgroundColor: "rgba(0,0,0,0.65)", paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8 },
   baLabelText: { fontSize: 11, fontWeight: "700" as const, color: colors.textSecondary },
 
@@ -626,7 +625,7 @@ const styles = StyleSheet.create({
   pinsSectionTitle: { fontSize: 13, fontWeight: "700" as const, color: colors.textPrimary },
   pinsGrid: { gap: 8 },
   pinRow: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
-  pin: { width: 24, height: 24, borderRadius: 12, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center", flexShrink: 0 },
+  pin: { width: 24, height: 24, borderRadius: 12, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", flexShrink: 0 },
   pinNum: { fontSize: 11, fontWeight: "800" as const, color: "#fff" },
   pinText: { fontSize: 13, color: colors.textSecondary, flex: 1, lineHeight: 20 },
 
