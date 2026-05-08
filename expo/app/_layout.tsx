@@ -16,6 +16,7 @@ function RootLayoutNav() {
       <Stack.Screen name="onboarding" />
       <Stack.Screen name="index" />
       <Stack.Screen name="results" />
+      <Stack.Screen name="enhancements" />
     </Stack>
   );
 }
