@@ -216,7 +216,7 @@ export default function HomeScreen() {
     onSuccess: (data) => {
       router.push({
         pathname: "/results" as any,
-        params: { imageUri: data.imageUri, imageBase64: data.base64, analysis: JSON.stringify(data.analysis) },
+        params: { imageUri: data.base64, imageBase64: data.base64, analysis: JSON.stringify(data.analysis) },
       });
     },
   });
