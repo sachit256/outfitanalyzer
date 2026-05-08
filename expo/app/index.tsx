@@ -8,11 +8,10 @@ import {
   Animated,
   StatusBar,
   Platform,
-  ScrollView,
 } from "react-native";
 import { useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
-import { Camera, Image as ImageIcon, Sparkles, Zap, Star, TrendingUp, Shield, Wand2 } from "lucide-react-native";
+import { Camera, Image as ImageIcon, Sparkles, Zap, Star, TrendingUp } from "lucide-react-native";
 import { useMutation } from "@tanstack/react-query";
 import { generateObject } from "@rork-ai/toolkit-sdk";
 import { z } from "zod";
@@ -56,13 +55,10 @@ const analysisSchema = z.object({
   ),
 });
 
-const TAGS = [
-  { icon: Star, label: "Style Score" },
-  { icon: Zap, label: "Instant Analysis" },
-  { icon: TrendingUp, label: "2025 Trends" },
-  { icon: Shield, label: "Face Safe" },
-  { icon: Wand2, label: "AI Enhancements" },
-  { icon: Sparkles, label: "1000+ Looks" },
+const STATS = [
+  { icon: Star, value: "10/10", label: "Style Score" },
+  { icon: Zap, value: "Instant", label: "Analysis" },
+  { icon: TrendingUp, value: "2025", label: "Trend-Ready" },
 ];
 
 export default function HomeScreen() {
@@ -286,19 +282,21 @@ export default function HomeScreen() {
           </Text>
         </Animated.View>
 
-        {/* Horizontal feature tags */}
-        <Animated.View style={{ opacity: tagsFade, transform: [{ translateY: tagsY }] }}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tagsRow}>
-            {TAGS.map((tag, i) => {
-              const Icon = tag.icon;
-              return (
-                <View key={i} style={styles.tag}>
-                  <Icon size={12} color={colors.primary} strokeWidth={2} />
-                  <Text style={styles.tagText}>{tag.label}</Text>
+        {/* Compact stats row */}
+        <Animated.View style={[styles.statsRow, { opacity: tagsFade, transform: [{ translateY: tagsY }] }]}>
+          {STATS.map((stat, i) => {
+            const Icon = stat.icon;
+            return (
+              <React.Fragment key={i}>
+                <View style={styles.statItem}>
+                  <Icon size={14} color={colors.primary} strokeWidth={2} />
+                  <Text style={styles.statValue}>{stat.value}</Text>
+                  <Text style={styles.statLabel}>{stat.label}</Text>
                 </View>
-              );
-            })}
-          </ScrollView>
+                {i < STATS.length - 1 && <View style={styles.statDivider} />}
+              </React.Fragment>
+            );
+          })}
         </Animated.View>
 
         {/* Action tiles */}
@@ -424,14 +422,17 @@ const styles = StyleSheet.create({
   titleAccent: { fontSize: 46, fontWeight: "800" as const, color: colors.primary, letterSpacing: -2, lineHeight: 46, marginTop: -4 },
   subtitle: { fontSize: 15, color: colors.textSecondary, textAlign: "center", lineHeight: 23 },
 
-  // Tags
-  tagsRow: { flexDirection: "row", gap: 8, paddingHorizontal: 2, paddingVertical: 4 },
-  tag: {
-    flexDirection: "row", alignItems: "center", gap: 6,
-    backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder,
-    borderRadius: 20, paddingHorizontal: 12, paddingVertical: 7,
+  // Compact stats
+  statsRow: {
+    flexDirection: "row", alignItems: "center",
+    backgroundColor: colors.card, borderRadius: 18,
+    borderWidth: 1, borderColor: colors.cardBorder,
+    paddingVertical: 14, paddingHorizontal: 8,
   },
-  tagText: { fontSize: 12, fontWeight: "600" as const, color: colors.textSecondary },
+  statItem: { flex: 1, alignItems: "center", gap: 3 },
+  statValue: { fontSize: 15, fontWeight: "800" as const, color: colors.textPrimary },
+  statLabel: { fontSize: 10, fontWeight: "500" as const, color: colors.textMuted, letterSpacing: 0.3 },
+  statDivider: { width: 1, height: 32, backgroundColor: colors.separator },
 
   // Action section
   actionSection: { gap: 14 },
