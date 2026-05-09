@@ -32,6 +32,7 @@ export default function ProfileScreen() {
   const [editName,      setEditName]      = useState("");
   const [saved,         setSaved]         = useState(false);
   const [monthlyData,   setMonthlyData]   = useState<MonthPoint[]>([]);
+  const [isMonthly,     setIsMonthly]     = useState(false);
   const [chartWidth,    setChartWidth]    = useState(0);
 
   useFocusEffect(useCallback(() => {
@@ -53,7 +54,7 @@ export default function ProfileScreen() {
       }
       if (photo) setProfilePhoto(photo);
 
-      // Process DNA history into monthly points
+      // Process DNA history into chart points
       const history: Array<{ date: string; rating: number }> = dnaRaw
         ? JSON.parse(dnaRaw)
         : [];
@@ -68,14 +69,32 @@ export default function ProfileScreen() {
         byMonth[key].scores.push(entry.rating);
       }
 
-      const points: MonthPoint[] = Object.entries(byMonth)
-        .sort(([a], [b]) => a.localeCompare(b))
-        .slice(-6)
-        .map(([, { scores, label }]) => ({
-          label,
-          avg: scores.reduce((s, v) => s + v, 0) / scores.length,
-          count: scores.length,
-        }));
+      const monthKeys = Object.keys(byMonth);
+      const useMonthly = monthKeys.length >= 2;
+      setIsMonthly(useMonthly);
+
+      let points: MonthPoint[];
+      if (useMonthly) {
+        // Multi-month: show monthly averages (last 6 months)
+        points = Object.entries(byMonth)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .slice(-6)
+          .map(([, { scores, label }]) => ({
+            label,
+            avg: scores.reduce((s, v) => s + v, 0) / scores.length,
+            count: scores.length,
+          }));
+      } else {
+        // Single month or less: show individual sessions (last 10), labelled by day number
+        const sessions = history.slice(-10);
+        points = sessions.map((entry, i) => {
+          const d = new Date(entry.date);
+          // Only label first, last, and every 2nd point to avoid crowding
+          const showLabel = i === 0 || i === sessions.length - 1 || sessions.length <= 5 || i % 2 === 0;
+          const label = showLabel ? String(d.getDate()) : "";
+          return { label, avg: entry.rating, count: 1 };
+        });
+      }
 
       setMonthlyData(points);
     })();
@@ -237,10 +256,9 @@ export default function ProfileScreen() {
                 <View style={s.chartFooter}>
                   <TrendingUp size={12} color={colors.textMuted} strokeWidth={1.8} />
                   <Text style={s.chartFooterTxt}>
-                    {analysisCount} outfit{analysisCount !== 1 ? "s" : ""} analysed
-                    {monthlyData.length > 0
-                      ? ` · avg ${(monthlyData.reduce((s, m) => s + m.avg, 0) / monthlyData.length).toFixed(1)}/10`
-                      : ""}
+                    {isMonthly
+                      ? `Monthly averages · ${analysisCount} outfit${analysisCount !== 1 ? "s" : ""} total`
+                      : `Last ${monthlyData.length} session${monthlyData.length !== 1 ? "s" : ""} · avg ${(monthlyData.reduce((sum, m) => sum + m.avg, 0) / monthlyData.length).toFixed(1)}/10`}
                   </Text>
                 </View>
               </>
