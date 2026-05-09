@@ -9,7 +9,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   Crown, Image as ImageIcon, Camera, ExternalLink, Sparkles,
   Tag, RotateCcw, ShoppingBag, Star, User, CheckCircle2,
-  AlertCircle, ChevronRight, Palette, Ruler,
+  AlertCircle, ChevronDown, ChevronUp, Palette, Ruler,
 } from "lucide-react-native";
 import { useMutation } from "@tanstack/react-query";
 import { generateObject } from "@rork-ai/toolkit-sdk";
@@ -22,7 +22,7 @@ const { width } = Dimensions.get("window");
 const ND = Platform.OS !== "web";
 const MY_PHOTO_KEY = "my_profile_photo";
 
-// ── Schemas ────────────────────────────────────────────────────────────────
+// ── Schemas ─────────────────────────────────────────────────────────────────
 
 const celebSchema = z.object({
   look_name: z.string(),
@@ -54,7 +54,7 @@ const tryOnSchema = z.object({
 type CelebResult = z.infer<typeof celebSchema>;
 type TryOnResult  = z.infer<typeof tryOnSchema>;
 
-// ── Helpers ────────────────────────────────────────────────────────────────
+// ── Helpers ──────────────────────────────────────────────────────────────────
 
 const RETAILERS = [
   { name: "ASOS",   url: (q: string) => `https://www.asos.com/search/?q=${encodeURIComponent(q)}` },
@@ -72,19 +72,19 @@ function getPriceColor(range: string) {
 
 function colorFromName(c: string): string {
   const lo = c.toLowerCase();
-  if (lo.includes("black"))                      return "#222";
-  if (lo.includes("white"))                      return "#eee";
-  if (lo.includes("navy"))                       return "#1a2a4a";
-  if (lo.includes("red"))                        return "#c0392b";
-  if (lo.includes("blue"))                       return "#2980b9";
-  if (lo.includes("green"))                      return "#27ae60";
+  if (lo.includes("black"))                         return "#2a2a2a";
+  if (lo.includes("white"))                         return "#e8e8e8";
+  if (lo.includes("navy"))                          return "#1a2a4a";
+  if (lo.includes("red"))                           return "#c0392b";
+  if (lo.includes("blue"))                          return "#2980b9";
+  if (lo.includes("green"))                         return "#27ae60";
   if (lo.includes("beige") || lo.includes("cream")) return "#d4c5a0";
   if (lo.includes("grey") || lo.includes("gray"))   return "#808080";
-  if (lo.includes("brown"))                      return "#7b5230";
-  if (lo.includes("pink"))                       return "#e91e8c";
-  if (lo.includes("purple"))                     return "#8e44ad";
-  if (lo.includes("yellow"))                     return "#f1c40f";
-  if (lo.includes("orange"))                     return "#e67e22";
+  if (lo.includes("brown"))                         return "#7b5230";
+  if (lo.includes("pink"))                          return "#e91e8c";
+  if (lo.includes("purple"))                        return "#8e44ad";
+  if (lo.includes("yellow"))                        return "#f1c40f";
+  if (lo.includes("orange"))                        return "#e67e22";
   return colors.primary;
 }
 
@@ -98,7 +98,156 @@ async function toBase64(uri: string): Promise<string> {
   });
 }
 
-// ── Component ──────────────────────────────────────────────────────────────
+// ── Collapsible analytics section ──────────────────────────────────────────
+
+function AnalyticsAccordion({ result, scoreAnim }: { result: TryOnResult; scoreAnim: Animated.Value }) {
+  const [open, setOpen] = useState(false);
+  const heightAnim = useRef(new Animated.Value(0)).current;
+  const rotateAnim = useRef(new Animated.Value(0)).current;
+
+  const toggle = () => {
+    const toValue = open ? 0 : 1;
+    Animated.parallel([
+      Animated.spring(heightAnim, { toValue, useNativeDriver: false, speed: 20, bounciness: 4 }),
+      Animated.timing(rotateAnim, { toValue, duration: 250, useNativeDriver: ND }),
+    ]).start();
+    setOpen(!open);
+  };
+
+  const maxH = heightAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 900] });
+  const rotate = rotateAnim.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "180deg"] });
+
+  const score = result.compatibility_score;
+  const scoreColor = score >= 8 ? colors.success : score >= 6 ? colors.warning : colors.accent;
+  const scoreWidth = scoreAnim.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] });
+
+  return (
+    <View style={acc.wrapper}>
+      <TouchableOpacity style={acc.header} onPress={toggle} activeOpacity={0.8}>
+        <View style={acc.headerLeft}>
+          <Sparkles size={14} color={colors.primary} strokeWidth={2} />
+          <Text style={acc.headerTitle}>AI STYLE ANALYSIS</Text>
+          <View style={[acc.scorePill, { backgroundColor: scoreColor + "22", borderColor: scoreColor + "55" }]}>
+            <Text style={[acc.scorePillTxt, { color: scoreColor }]}>{score}/10</Text>
+          </View>
+        </View>
+        <Animated.View style={{ transform: [{ rotate }] }}>
+          <ChevronDown size={18} color={colors.textMuted} strokeWidth={2} />
+        </Animated.View>
+      </TouchableOpacity>
+
+      <Animated.View style={[acc.body, { maxHeight: maxH, overflow: "hidden" }]}>
+        <View style={acc.bodyInner}>
+          {/* Verdict */}
+          <View style={[acc.verdictBox, { borderColor: scoreColor + "44", backgroundColor: scoreColor + "0E" }]}>
+            <Text style={[acc.verdictTxt, { color: scoreColor }]}>{result.verdict}</Text>
+          </View>
+
+          {/* Score bar */}
+          <View style={acc.scoreWrap}>
+            <View style={acc.scoreTopRow}>
+              <Text style={acc.scoreLabel}>COMPATIBILITY SCORE</Text>
+              <Text style={[acc.scoreVal, { color: scoreColor }]}>{score}/10</Text>
+            </View>
+            <View style={acc.scoreTrack}>
+              <Animated.View style={[acc.scoreFill, { width: scoreWidth, backgroundColor: scoreColor }]} />
+            </View>
+          </View>
+
+          {/* Overall vibe */}
+          <Text style={acc.vibeText}>{result.overall_vibe_on_you}</Text>
+
+          {/* What works */}
+          <View style={acc.block}>
+            <View style={acc.blockHeader}>
+              <CheckCircle2 size={13} color={colors.success} strokeWidth={2} />
+              <Text style={acc.blockTitle}>WHAT WORKS ON YOU</Text>
+            </View>
+            {result.what_works.map((w, i) => (
+              <View key={i} style={acc.listRow}>
+                <View style={[acc.dot, { backgroundColor: colors.success }]} />
+                <Text style={acc.listTxt}>{w}</Text>
+              </View>
+            ))}
+          </View>
+
+          {/* Adjust */}
+          <View style={acc.block}>
+            <View style={acc.blockHeader}>
+              <AlertCircle size={13} color={colors.warning} strokeWidth={2} />
+              <Text style={acc.blockTitle}>STYLE IT YOUR WAY</Text>
+            </View>
+            {result.what_to_adjust.map((w, i) => (
+              <View key={i} style={acc.listRow}>
+                <View style={[acc.dot, { backgroundColor: colors.warning }]} />
+                <Text style={acc.listTxt}>{w}</Text>
+              </View>
+            ))}
+          </View>
+
+          {/* Color + Fit */}
+          <View style={acc.twoCol}>
+            <View style={[acc.colCard, { flex: 1 }]}>
+              <View style={acc.colHeader}>
+                <Palette size={11} color={colors.primary} strokeWidth={2} />
+                <Text style={acc.colTitle}>COLOUR</Text>
+              </View>
+              <Text style={acc.colTxt}>{result.color_compatibility}</Text>
+            </View>
+            <View style={[acc.colCard, { flex: 1 }]}>
+              <View style={acc.colHeader}>
+                <Ruler size={11} color={colors.primary} strokeWidth={2} />
+                <Text style={acc.colTitle}>FIT</Text>
+              </View>
+              <Text style={acc.colTxt}>{result.fit_advice}</Text>
+            </View>
+          </View>
+
+          {/* Boost */}
+          <View style={acc.boostBox}>
+            <Sparkles size={12} color={colors.primary} strokeWidth={2} />
+            <Text style={acc.boostTxt}>{result.confidence_boost}</Text>
+          </View>
+        </View>
+      </Animated.View>
+    </View>
+  );
+}
+
+const acc = StyleSheet.create({
+  wrapper: { marginTop: 12, borderTopWidth: 1, borderTopColor: colors.separator },
+  header:  { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 14 },
+  headerLeft: { flexDirection: "row", alignItems: "center", gap: 8 },
+  headerTitle:{ fontSize: 11, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2 },
+  scorePill:  { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, borderWidth: 1 },
+  scorePillTxt:{ fontSize: 11, fontWeight: "800" as const },
+  body:       {},
+  bodyInner:  { padding: 14, paddingTop: 0, gap: 14 },
+  verdictBox: { borderWidth: 1, borderRadius: 12, padding: 12 },
+  verdictTxt: { fontSize: 14, fontWeight: "700" as const, textAlign: "center", lineHeight: 21 },
+  scoreWrap:  { gap: 8 },
+  scoreTopRow:{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  scoreLabel: { fontSize: 10, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2 },
+  scoreVal:   { fontSize: 15, fontWeight: "800" as const },
+  scoreTrack: { height: 5, backgroundColor: colors.surface, borderRadius: 3, overflow: "hidden" },
+  scoreFill:  { height: "100%", borderRadius: 3 },
+  vibeText:   { fontSize: 13, color: colors.textSecondary, lineHeight: 21 },
+  block:      { gap: 8 },
+  blockHeader:{ flexDirection: "row", alignItems: "center", gap: 7 },
+  blockTitle: { fontSize: 10, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2 },
+  listRow:    { flexDirection: "row", alignItems: "flex-start", gap: 10 },
+  dot:        { width: 5, height: 5, borderRadius: 3, marginTop: 8, flexShrink: 0 },
+  listTxt:    { fontSize: 13, color: colors.textSecondary, lineHeight: 20, flex: 1 },
+  twoCol:     { flexDirection: "row", gap: 10 },
+  colCard:    { backgroundColor: colors.surface, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: colors.cardBorder, gap: 6 },
+  colHeader:  { flexDirection: "row", alignItems: "center", gap: 6 },
+  colTitle:   { fontSize: 10, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2 },
+  colTxt:     { fontSize: 12, color: colors.textSecondary, lineHeight: 18 },
+  boostBox:   { flexDirection: "row", alignItems: "flex-start", gap: 8, backgroundColor: colors.primary + "0F", borderRadius: 12, padding: 12, borderWidth: 1, borderColor: colors.primary + "33" },
+  boostTxt:   { fontSize: 13, color: colors.primary, lineHeight: 19, flex: 1, fontStyle: "italic" as const },
+});
+
+// ── Main Component ────────────────────────────────────────────────────────────
 
 export default function CelebrityScreen() {
   const [photo,       setPhoto]       = useState<string | null>(null);
@@ -106,32 +255,30 @@ export default function CelebrityScreen() {
   const [myPhoto,     setMyPhoto]     = useState<string | null>(null);
   const [tryOnResult, setTryOnResult] = useState<TryOnResult | null>(null);
 
-  const camScale = useRef(new Animated.Value(1)).current;
-  const galScale = useRef(new Animated.Value(1)).current;
+  const camScale  = useRef(new Animated.Value(1)).current;
+  const galScale  = useRef(new Animated.Value(1)).current;
   const scoreAnim = useRef(new Animated.Value(0)).current;
 
   const pressIn  = (a: Animated.Value) => Animated.spring(a, { toValue: 0.92, useNativeDriver: ND, speed: 40, bounciness: 4 }).start();
   const pressOut = (a: Animated.Value) => Animated.spring(a, { toValue: 1,    useNativeDriver: ND, speed: 20, bounciness: 8 }).start();
 
-  // Load saved "my photo" on focus
   useFocusEffect(useCallback(() => {
     AsyncStorage.getItem(MY_PHOTO_KEY).then((val) => { if (val) setMyPhoto(val); });
   }, []));
 
-  // Animate score bar when try-on result arrives
   const animateScore = (score: number) => {
     scoreAnim.setValue(0);
-    Animated.timing(scoreAnim, { toValue: score / 10, duration: 900, delay: 200, useNativeDriver: false }).start();
+    Animated.timing(scoreAnim, { toValue: score / 10, duration: 900, delay: 300, useNativeDriver: false }).start();
   };
 
-  // ── Celeb analysis mutation
+  // ── Celeb analysis
   const mutation = useMutation({
     mutationFn: async (uri: string) => {
       const base64 = await toBase64(uri);
       return generateObject({
         messages: [{ role: "user", content: [
           { type: "image", image: base64 },
-          { type: "text",  text: "This is a celebrity or influencer outfit photo. Analyze it and provide: 1) A creative look name, 2) The vibe in 2-3 words (e.g. 'Street Luxe', 'Red Carpet Glam'), 3) Style era (e.g. '2020s Minimalism'), 4) Overall aesthetic description (2-3 sentences), 5) Identify 4-6 key clothing/accessory items — for each: exact name, detailed description (fabric, cut, detail), dominant color, realistic price range to recreate affordably (e.g. 'Budget: $30-60'), a web search query to find it online, and a specific dupe tip (where to find the best affordable version). 6) Final styling notes on how to pull the whole look together. Focus on helping someone recreate this look affordably." },
+          { type: "text",  text: "This is a celebrity or influencer outfit photo. Analyze it and provide: 1) A creative look name, 2) The vibe in 2-3 words (e.g. 'Street Luxe', 'Red Carpet Glam'), 3) Style era (e.g. '2020s Minimalism'), 4) Overall aesthetic description (2-3 sentences), 5) Identify 4-6 key clothing/accessory items — for each: exact name, detailed description (fabric, cut, detail), dominant color, realistic price range to recreate affordably (e.g. 'Budget: $30-60'), a web search query to find it online, and a specific dupe tip (where to find the best affordable version). 6) Final styling notes on how to pull the whole look together." },
         ]}],
         schema: celebSchema,
       });
@@ -139,14 +286,14 @@ export default function CelebrityScreen() {
     onSuccess: (data) => { setResult(data); setTryOnResult(null); },
   });
 
-  // ── Try-on mutation (both photos sent together)
+  // ── Try-on
   const tryOnMutation = useMutation({
     mutationFn: async ({ celebBase64, myBase64 }: { celebBase64: string; myBase64: string }) => {
       return generateObject({
         messages: [{ role: "user", content: [
           { type: "image", image: celebBase64 },
           { type: "image", image: myBase64 },
-          { type: "text",  text: "You are seeing TWO photos. The FIRST photo is a celebrity/influencer wearing a specific outfit. The SECOND photo is ME — the person who wants to wear this look. Analyze how this celebrity outfit would specifically look on me, considering my visible body type, skin tone, hair color, face shape, and overall coloring. Give me: 1) A compatibility score 1-10 (how naturally this look suits me), 2) A short powerful verdict (1 sentence), 3) My overall vibe wearing this look (2 sentences), 4) 3 things that will work really well on me specifically, 5) 2-3 things to adjust or style differently for my body/coloring, 6) Color compatibility — which specific colors in this outfit work with my complexion and why, 7) Fit advice tailored to my body type, 8) A confidence-boosting closing statement encouraging me to try it. Be personal, specific, and encouraging." },
+          { type: "text",  text: "TWO photos are shown. FIRST = celebrity outfit. SECOND = the person who wants to wear it. Analyze how this outfit looks on this specific person without changing their face. Consider their body type, skin tone, hair, face shape. Provide: 1) compatibility_score 1-10, 2) A bold one-sentence verdict, 3) overall_vibe_on_you (2 sentences of how they'd look), 4) what_works (3 specifics), 5) what_to_adjust (2-3 tweaks for their features), 6) color_compatibility (how outfit colors work with their complexion), 7) fit_advice (tailored to their build), 8) confidence_boost (encouraging closing statement)." },
         ]}],
         schema: tryOnSchema,
       });
@@ -154,15 +301,15 @@ export default function CelebrityScreen() {
     onSuccess: (data) => { setTryOnResult(data); animateScore(data.compatibility_score); },
   });
 
-  // ── Photo pickers
+  // ── Pickers
   const pickCelebPhoto = async (useCamera: boolean) => {
     const { status } = useCamera
       ? await ImagePicker.requestCameraPermissionsAsync()
       : await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== "granted") { alert("Permission required"); return; }
     const picked = useCamera
-      ? await ImagePicker.launchCameraAsync({ allowsEditing: true, aspect: [3, 4], quality: 0.7 })
-      : await ImagePicker.launchImageLibraryAsync({ allowsEditing: true, aspect: [3, 4], quality: 0.7 });
+      ? await ImagePicker.launchCameraAsync({ quality: 0.8 })
+      : await ImagePicker.launchImageLibraryAsync({ quality: 0.8 });
     if (!picked.canceled) {
       const uri = picked.assets[0].uri;
       setPhoto(uri); setResult(null); setTryOnResult(null);
@@ -170,22 +317,14 @@ export default function CelebrityScreen() {
     }
   };
 
-  const pickMyPhoto = async () => {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+  const pickMyPhoto = async (useCamera = false) => {
+    const { status } = useCamera
+      ? await ImagePicker.requestCameraPermissionsAsync()
+      : await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== "granted") { alert("Permission required"); return; }
-    const picked = await ImagePicker.launchImageLibraryAsync({ allowsEditing: true, aspect: [3, 4], quality: 0.7 });
-    if (!picked.canceled) {
-      const uri = picked.assets[0].uri;
-      setMyPhoto(uri);
-      await AsyncStorage.setItem(MY_PHOTO_KEY, uri);
-      if (photo) runTryOn(uri, photo);
-    }
-  };
-
-  const takeMyPhoto = async () => {
-    const { status } = await ImagePicker.requestCameraPermissionsAsync();
-    if (status !== "granted") { alert("Permission required"); return; }
-    const picked = await ImagePicker.launchCameraAsync({ allowsEditing: true, aspect: [3, 4], quality: 0.7 });
+    const picked = useCamera
+      ? await ImagePicker.launchCameraAsync({ quality: 0.8 })
+      : await ImagePicker.launchImageLibraryAsync({ quality: 0.8 });
     if (!picked.canceled) {
       const uri = picked.assets[0].uri;
       setMyPhoto(uri);
@@ -205,331 +344,244 @@ export default function CelebrityScreen() {
     mutation.reset(); tryOnMutation.reset();
   };
 
-  const scoreWidth = scoreAnim.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] });
-  const scoreColor = tryOnResult
-    ? tryOnResult.compatibility_score >= 8 ? colors.success
-    : tryOnResult.compatibility_score >= 6 ? colors.warning
-    : colors.accent
-    : colors.success;
-
-  // ── Render ─────────────────────────────────────────────────────────────
+  // ── Render ──────────────────────────────────────────────────────────────────
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={s.container}>
       <ActionBar
         title="Celebrity Match"
         subtitle="Dupes + see how it looks on you"
         rightContent={
           result ? (
-            <TouchableOpacity style={styles.resetBtn} onPress={reset}>
+            <TouchableOpacity style={s.resetBtn} onPress={reset}>
               <RotateCcw size={15} color={colors.primary} strokeWidth={2} />
             </TouchableOpacity>
           ) : null
         }
       />
 
-      {/* ── EMPTY STATE ──────────────────────────────── */}
+      {/* ── EMPTY STATE ───────────────────────────────── */}
       {!photo && !mutation.isPending && (
-        <ScrollView contentContainerStyle={styles.emptyWrap} showsVerticalScrollIndicator={false}>
-          <View style={styles.heroIcon}>
-            <View style={styles.heroGlow} />
+        <ScrollView contentContainerStyle={s.emptyWrap} showsVerticalScrollIndicator={false}>
+          <View style={s.heroIcon}>
+            <View style={s.heroGlow} />
             <Crown size={40} color={colors.primary} strokeWidth={1.5} />
           </View>
-
-          <Text style={styles.emptyTitle}>Celebrity Style Match</Text>
-          <Text style={styles.emptySub}>
-            Upload any celebrity or influencer outfit — get affordable dupes for every item AND see how the look will work on YOU personally.
-          </Text>
-
-          <View style={styles.pillsRow}>
+          <Text style={s.emptyTitle}>Celebrity Style Match</Text>
+          <Text style={s.emptySub}>Upload any celebrity or influencer outfit — get affordable dupes for every item AND see how the look works on YOU.</Text>
+          <View style={s.pillsRow}>
             {["AI-Powered", "Budget Dupes", "Try On You"].map((p) => (
-              <View key={p} style={styles.pill}><Text style={styles.pillText}>{p}</Text></View>
+              <View key={p} style={s.pill}><Text style={s.pillText}>{p}</Text></View>
             ))}
           </View>
-
-          <View style={styles.tilesRow}>
+          <View style={s.tilesRow}>
             <Animated.View style={[{ flex: 1.5 }, { transform: [{ scale: camScale }] }]}>
-              <TouchableOpacity style={styles.cameraTile} onPress={() => pickCelebPhoto(true)}
+              <TouchableOpacity style={s.cameraTile} onPress={() => pickCelebPhoto(true)}
                 onPressIn={() => pressIn(camScale)} onPressOut={() => pressOut(camScale)} activeOpacity={1}>
-                <View style={styles.camGlow} />
-                <View style={styles.camIconWrap}><Camera size={30} color={colors.bg} strokeWidth={1.8} /></View>
-                <Text style={styles.camTitle}>Take Photo</Text>
-                <Text style={styles.camSub}>Photograph a look</Text>
-                <View style={styles.camArrow}><Text style={styles.camArrowTxt}>→</Text></View>
+                <View style={s.camGlow} />
+                <View style={s.camIconWrap}><Camera size={30} color={colors.bg} strokeWidth={1.8} /></View>
+                <Text style={s.camTitle}>Take Photo</Text>
+                <Text style={s.camSub}>Photograph a look</Text>
+                <View style={s.camArrow}><Text style={s.camArrowTxt}>→</Text></View>
               </TouchableOpacity>
             </Animated.View>
             <Animated.View style={[{ flex: 1 }, { transform: [{ scale: galScale }] }]}>
-              <TouchableOpacity style={styles.galTile} onPress={() => pickCelebPhoto(false)}
+              <TouchableOpacity style={s.galTile} onPress={() => pickCelebPhoto(false)}
                 onPressIn={() => pressIn(galScale)} onPressOut={() => pressOut(galScale)} activeOpacity={1}>
-                <View style={styles.galIconWrap}><ImageIcon size={26} color={colors.primary} strokeWidth={1.8} /></View>
-                <Text style={styles.galTitle}>Upload</Text>
-                <Text style={styles.galSub}>From gallery</Text>
+                <View style={s.galIconWrap}><ImageIcon size={26} color={colors.primary} strokeWidth={1.8} /></View>
+                <Text style={s.galTitle}>Upload</Text>
+                <Text style={s.galSub}>From gallery</Text>
               </TouchableOpacity>
             </Animated.View>
           </View>
-
-          {mutation.isError && (
-            <View style={styles.errorBox}><Text style={styles.errorText}>Analysis failed — try another photo.</Text></View>
-          )}
-
-          <View style={styles.howCard}>
-            <Text style={styles.howTitle}>HOW IT WORKS</Text>
+          {mutation.isError && <View style={s.errorBox}><Text style={s.errorText}>Analysis failed — try another photo.</Text></View>}
+          <View style={s.howCard}>
+            <Text style={s.howTitle}>HOW IT WORKS</Text>
             {[
-              { n: "1", t: "Upload celeb photo",    s: "Any outfit from Instagram, TikTok or red carpet" },
-              { n: "2", t: "AI identifies items",   s: "Every piece of clothing and accessory broken down" },
-              { n: "3", t: "Shop affordable dupes", s: "Direct links to ASOS, Zara, H&M, Amazon & more"  },
-              { n: "4", t: "Try it on yourself",    s: "Upload your photo — AI shows how the look suits you" },
+              { n: "1", t: "Upload celeb photo",    d: "Any outfit from Instagram, TikTok or red carpet" },
+              { n: "2", t: "AI identifies items",   d: "Every clothing piece and accessory broken down" },
+              { n: "3", t: "Shop affordable dupes", d: "Direct links to ASOS, Zara, H&M, Amazon & more" },
+              { n: "4", t: "Try it on yourself",    d: "Upload your photo — see how YOU look in the outfit" },
             ].map((step) => (
-              <View key={step.n} style={styles.howRow}>
-                <View style={styles.howNum}><Text style={styles.howNumTxt}>{step.n}</Text></View>
+              <View key={step.n} style={s.howRow}>
+                <View style={s.howNum}><Text style={s.howNumTxt}>{step.n}</Text></View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.howStep}>{step.t}</Text>
-                  <Text style={styles.howDesc}>{step.s}</Text>
+                  <Text style={s.howStep}>{step.t}</Text>
+                  <Text style={s.howDesc}>{step.d}</Text>
                 </View>
               </View>
             ))}
           </View>
-
-          <Text style={styles.privacyNote}>✦ Photos are never stored on servers</Text>
+          <Text style={s.privacyNote}>✦ Photos are never stored on servers</Text>
         </ScrollView>
       )}
 
-      {/* ── ANALYZING ────────────────────────────────── */}
+      {/* ── ANALYZING ─────────────────────────────────── */}
       {photo && !result && !mutation.isError && (
-        <View style={styles.analyzingWrap}>
-          <Image source={{ uri: photo }} style={styles.analyzingImg} resizeMode="cover" />
-          <View style={styles.analyzingOverlay} />
+        <View style={s.analyzingWrap}>
+          <Image source={{ uri: photo }} style={s.analyzingImg} resizeMode="contain" />
+          <View style={s.analyzingOverlay} />
         </View>
       )}
 
-      {/* ── RESULTS ──────────────────────────────────── */}
+      {/* ── RESULTS ───────────────────────────────────── */}
       {result && photo && (
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.resultsContent}>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.resultsContent}>
 
-          {/* Hero photo */}
-          <View style={styles.photoWrap}>
-            <Image source={{ uri: photo }} style={styles.resultPhoto} resizeMode="cover" />
-            <View style={styles.photoOverlay}>
-              <View style={styles.lookBadge}>
+          {/* Celebrity photo — full image, no cropping */}
+          <View style={s.celebPhotoWrap}>
+            <Image source={{ uri: photo }} style={s.celebPhoto} resizeMode="contain" />
+            <View style={s.photoOverlay}>
+              <View style={s.lookBadge}>
                 <Crown size={13} color={colors.bg} strokeWidth={2} />
-                <Text style={styles.lookBadgeTxt}>{result.look_name}</Text>
+                <Text style={s.lookBadgeTxt}>{result.look_name}</Text>
               </View>
-              <View style={styles.vibeBadge}><Text style={styles.vibeTxt}>{result.vibe}</Text></View>
+              <View style={s.vibeBadge}><Text style={s.vibeTxt}>{result.vibe}</Text></View>
             </View>
-            <View style={styles.eraBadge}><Text style={styles.eraText}>{result.style_era}</Text></View>
+            <View style={s.eraBadge}><Text style={s.eraText}>{result.style_era}</Text></View>
           </View>
 
           {/* Aesthetic */}
-          <View style={styles.aestheticCard}>
-            <View style={styles.sectionLabel}>
-              <View style={styles.dot} />
-              <Text style={styles.sectionLabelTxt}>THE LOOK</Text>
-            </View>
-            <Text style={styles.aestheticTxt}>{result.overall_aesthetic}</Text>
+          <View style={s.card}>
+            <View style={s.rowLabel}><View style={s.dot} /><Text style={s.labelTxt}>THE LOOK</Text></View>
+            <Text style={s.aestheticTxt}>{result.overall_aesthetic}</Text>
           </View>
 
-          {/* ── TRY ON ME ─────────────────────────────── */}
-          <View style={styles.tryOnSection}>
-            <View style={[styles.sectionLabel, { paddingHorizontal: 16 }]}>
+          {/* ── TRY ON ME ───────────────────────────────── */}
+          <View style={s.section}>
+            <View style={[s.rowLabel, { paddingHorizontal: 16 }]}>
               <User size={13} color={colors.primary} strokeWidth={2} />
-              <Text style={styles.sectionLabelTxt}>TRY THIS LOOK ON YOU</Text>
+              <Text style={s.labelTxt}>TRY THIS LOOK ON YOU</Text>
             </View>
 
-            <View style={styles.tryOnCard}>
-              {/* Split photo preview */}
-              <View style={styles.splitRow}>
-                {/* Celebrity side */}
-                <View style={[styles.splitPhoto, { flex: 1.1 }]}>
-                  <Image source={{ uri: photo }} style={styles.splitImg} resizeMode="cover" />
-                  <View style={styles.splitLabel}>
-                    <Text style={styles.splitLabelTxt}>Celebrity Look</Text>
+            <View style={s.tryOnCard}>
+              {/* ── COMPARISON: two full photos side by side, contain mode ── */}
+              <View style={s.compRow}>
+                {/* Celebrity photo */}
+                <View style={s.compSlot}>
+                  <View style={s.compImgWrap}>
+                    <Image source={{ uri: photo }} style={s.compImg} resizeMode="contain" />
+                  </View>
+                  <View style={s.compLabel}>
+                    <Crown size={10} color={colors.primary} strokeWidth={2} />
+                    <Text style={s.compLabelTxt}>Celebrity</Text>
                   </View>
                 </View>
 
-                <View style={styles.splitArrow}>
-                  <ChevronRight size={20} color={colors.primary} strokeWidth={2.5} />
+                {/* Divider */}
+                <View style={s.compDivider}>
+                  <View style={s.compDividerLine} />
+                  <View style={s.compArrowCircle}>
+                    <Text style={s.compArrowTxt}>→</Text>
+                  </View>
+                  <View style={s.compDividerLine} />
                 </View>
 
-                {/* My photo side */}
-                {myPhoto ? (
-                  <View style={[styles.splitPhoto, { flex: 1 }]}>
-                    <Image source={{ uri: myPhoto }} style={styles.splitImg} resizeMode="cover" />
-                    <View style={[styles.splitLabel, { backgroundColor: "rgba(201,168,76,0.85)" }]}>
-                      <Text style={[styles.splitLabelTxt, { color: colors.bg }]}>You</Text>
+                {/* My photo */}
+                <View style={s.compSlot}>
+                  {myPhoto ? (
+                    <>
+                      <View style={s.compImgWrap}>
+                        <Image source={{ uri: myPhoto }} style={s.compImg} resizeMode="contain" />
+                      </View>
+                      <View style={[s.compLabel, { backgroundColor: colors.primary + "CC" }]}>
+                        <User size={10} color={colors.bg} strokeWidth={2} />
+                        <Text style={[s.compLabelTxt, { color: colors.bg }]}>You</Text>
+                      </View>
+                      <TouchableOpacity style={s.changeBtn} onPress={() => pickMyPhoto(false)}>
+                        <Text style={s.changeBtnTxt}>Change</Text>
+                      </TouchableOpacity>
+                    </>
+                  ) : (
+                    <View style={s.compEmpty}>
+                      <User size={32} color={colors.textMuted} strokeWidth={1.2} />
+                      <Text style={s.compEmptyTxt}>Your photo</Text>
+                      <Text style={s.compEmptyHint}>No cropping • Full image</Text>
                     </View>
-                    <TouchableOpacity style={styles.changePhotoBtn} onPress={pickMyPhoto}>
-                      <Text style={styles.changePhotoBtnTxt}>Change</Text>
-                    </TouchableOpacity>
-                  </View>
-                ) : (
-                  <View style={[styles.splitPhoto, styles.splitPhotoEmpty, { flex: 1 }]}>
-                    <User size={28} color={colors.textMuted} strokeWidth={1.5} />
-                    <Text style={styles.splitEmptyTxt}>Your photo</Text>
-                  </View>
-                )}
+                  )}
+                </View>
               </View>
 
-              {/* CTA or result */}
+              {/* ── Upload / Analyse CTA ── */}
               {!tryOnResult && !tryOnMutation.isPending && (
-                <>
+                <View style={s.ctaSection}>
                   {!myPhoto ? (
-                    <View style={styles.uploadMeRow}>
-                      <TouchableOpacity style={styles.uploadMeBtn} onPress={takeMyPhoto}>
-                        <Camera size={16} color={colors.bg} strokeWidth={2} />
-                        <Text style={styles.uploadMeBtnTxt}>Take My Photo</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity style={styles.uploadMeOutline} onPress={pickMyPhoto}>
-                        <ImageIcon size={15} color={colors.primary} strokeWidth={2} />
-                        <Text style={styles.uploadMeOutlineTxt}>From Gallery</Text>
-                      </TouchableOpacity>
-                    </View>
+                    <>
+                      <Text style={s.ctaHint}>Upload YOUR photo to see exactly how this outfit looks on you</Text>
+                      <View style={s.uploadRow}>
+                        <TouchableOpacity style={s.uploadBtn} onPress={() => pickMyPhoto(true)}>
+                          <Camera size={16} color={colors.bg} strokeWidth={2} />
+                          <Text style={s.uploadBtnTxt}>Take Photo</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity style={s.uploadOutline} onPress={() => pickMyPhoto(false)}>
+                          <ImageIcon size={15} color={colors.primary} strokeWidth={2} />
+                          <Text style={s.uploadOutlineTxt}>From Gallery</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </>
                   ) : (
-                    <TouchableOpacity
-                      style={styles.analyzeOnMeBtn}
-                      onPress={() => runTryOn(myPhoto!, photo!)}
-                    >
+                    <TouchableOpacity style={s.analyzeBtn} onPress={() => runTryOn(myPhoto!, photo!)}>
                       <Sparkles size={16} color={colors.bg} strokeWidth={2} />
-                      <Text style={styles.analyzeOnMeBtnTxt}>Analyze How This Looks on Me</Text>
+                      <Text style={s.analyzeBtnTxt}>Analyze How This Looks on Me</Text>
                     </TouchableOpacity>
                   )}
-                  {tryOnMutation.isError && (
-                    <Text style={styles.tryOnError}>Analysis failed — please try again.</Text>
-                  )}
-                </>
+                  {tryOnMutation.isError && <Text style={s.tryOnErr}>Analysis failed — please try again.</Text>}
+                </View>
               )}
 
               {tryOnMutation.isPending && (
-                <View style={styles.tryOnLoading}>
-                  <Sparkles size={16} color={colors.primary} strokeWidth={2} />
-                  <Text style={styles.tryOnLoadingTxt}>Analyzing how this look suits you...</Text>
+                <View style={s.loadingRow}>
+                  <Sparkles size={14} color={colors.primary} strokeWidth={2} />
+                  <Text style={s.loadingTxt}>Seeing how this look suits you...</Text>
                 </View>
               )}
 
-              {/* Try-on result */}
+              {/* ── Collapsible AI analysis ── */}
               {tryOnResult && (
-                <View style={styles.tryOnResult}>
-                  {/* Score bar */}
-                  <View style={styles.scoreWrap}>
-                    <View style={styles.scoreTopRow}>
-                      <Text style={styles.scoreLabel}>COMPATIBILITY</Text>
-                      <Text style={[styles.scoreVal, { color: scoreColor }]}>
-                        {tryOnResult.compatibility_score}/10
-                      </Text>
-                    </View>
-                    <View style={styles.scoreTrack}>
-                      <Animated.View style={[styles.scoreFill, { width: scoreWidth, backgroundColor: scoreColor }]} />
-                    </View>
-                  </View>
-
-                  {/* Verdict */}
-                  <View style={[styles.verdictBox, { borderColor: scoreColor + "44", backgroundColor: scoreColor + "0E" }]}>
-                    <Text style={[styles.verdictTxt, { color: scoreColor }]}>{tryOnResult.verdict}</Text>
-                  </View>
-
-                  {/* Vibe */}
-                  <Text style={styles.tryOnVibe}>{tryOnResult.overall_vibe_on_you}</Text>
-
-                  {/* What works */}
-                  <View style={styles.tryOnBlock}>
-                    <View style={styles.tryOnBlockHeader}>
-                      <CheckCircle2 size={14} color={colors.success} strokeWidth={2} />
-                      <Text style={styles.tryOnBlockTitle}>WHAT WORKS ON YOU</Text>
-                    </View>
-                    {tryOnResult.what_works.map((w, i) => (
-                      <View key={i} style={styles.tryOnItem}>
-                        <View style={[styles.tryOnDot, { backgroundColor: colors.success }]} />
-                        <Text style={styles.tryOnItemTxt}>{w}</Text>
-                      </View>
-                    ))}
-                  </View>
-
-                  {/* What to adjust */}
-                  <View style={styles.tryOnBlock}>
-                    <View style={styles.tryOnBlockHeader}>
-                      <AlertCircle size={14} color={colors.warning} strokeWidth={2} />
-                      <Text style={styles.tryOnBlockTitle}>STYLE IT YOUR WAY</Text>
-                    </View>
-                    {tryOnResult.what_to_adjust.map((w, i) => (
-                      <View key={i} style={styles.tryOnItem}>
-                        <View style={[styles.tryOnDot, { backgroundColor: colors.warning }]} />
-                        <Text style={styles.tryOnItemTxt}>{w}</Text>
-                      </View>
-                    ))}
-                  </View>
-
-                  {/* Color + Fit */}
-                  <View style={styles.twoColRow}>
-                    <View style={[styles.twoColCard, { flex: 1 }]}>
-                      <View style={styles.twoColHeader}>
-                        <Palette size={12} color={colors.primary} strokeWidth={2} />
-                        <Text style={styles.twoColTitle}>COLOUR</Text>
-                      </View>
-                      <Text style={styles.twoColTxt}>{tryOnResult.color_compatibility}</Text>
-                    </View>
-                    <View style={[styles.twoColCard, { flex: 1 }]}>
-                      <View style={styles.twoColHeader}>
-                        <Ruler size={12} color={colors.primary} strokeWidth={2} />
-                        <Text style={styles.twoColTitle}>FIT</Text>
-                      </View>
-                      <Text style={styles.twoColTxt}>{tryOnResult.fit_advice}</Text>
-                    </View>
-                  </View>
-
-                  {/* Confidence boost */}
-                  <View style={styles.boostBox}>
-                    <Sparkles size={13} color={colors.primary} strokeWidth={2} />
-                    <Text style={styles.boostTxt}>{tryOnResult.confidence_boost}</Text>
-                  </View>
-
-                  <TouchableOpacity style={styles.reRunBtn} onPress={() => runTryOn(myPhoto!, photo!)}>
-                    <RotateCcw size={13} color={colors.textMuted} strokeWidth={2} />
-                    <Text style={styles.reRunTxt}>Re-analyse</Text>
-                  </TouchableOpacity>
-                </View>
+                <AnalyticsAccordion result={tryOnResult} scoreAnim={scoreAnim} />
               )}
             </View>
           </View>
 
-          {/* Items */}
-          <View style={styles.itemsSection}>
-            <View style={[styles.sectionLabel, { paddingHorizontal: 16, marginBottom: 12 }]}>
+          {/* ── SHOP THE LOOK ───────────────────────────── */}
+          <View style={s.section}>
+            <View style={[s.rowLabel, { paddingHorizontal: 16 }]}>
               <ShoppingBag size={13} color={colors.primary} strokeWidth={2} />
-              <Text style={styles.sectionLabelTxt}>SHOP THE LOOK · {result.items.length} ITEMS</Text>
+              <Text style={s.labelTxt}>SHOP THE LOOK · {result.items.length} ITEMS</Text>
             </View>
-
             {result.items.map((item, i) => (
-              <View key={i} style={styles.itemCard}>
-                <View style={styles.itemHeader}>
-                  <View style={styles.itemNumWrap}><Text style={styles.itemNum}>{i + 1}</Text></View>
+              <View key={i} style={s.itemCard}>
+                <View style={s.itemHeader}>
+                  <View style={s.itemNum}><Text style={s.itemNumTxt}>{i + 1}</Text></View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.itemName}>{item.name}</Text>
-                    <View style={styles.itemMeta}>
-                      <View style={[styles.colorDot, { backgroundColor: colorFromName(item.color) }]} />
-                      <Text style={styles.itemColor}>{item.color}</Text>
+                    <Text style={s.itemName}>{item.name}</Text>
+                    <View style={s.itemMeta}>
+                      <View style={[s.colorDot, { backgroundColor: colorFromName(item.color) }]} />
+                      <Text style={s.itemColor}>{item.color}</Text>
                     </View>
                   </View>
-                  <View style={[styles.priceTag, { borderColor: getPriceColor(item.price_range) + "55", backgroundColor: getPriceColor(item.price_range) + "12" }]}>
+                  <View style={[s.priceTag, { borderColor: getPriceColor(item.price_range) + "55", backgroundColor: getPriceColor(item.price_range) + "12" }]}>
                     <Tag size={9} color={getPriceColor(item.price_range)} strokeWidth={2} />
-                    <Text style={[styles.priceTxt, { color: getPriceColor(item.price_range) }]}>{item.price_range}</Text>
+                    <Text style={[s.priceTxt, { color: getPriceColor(item.price_range) }]}>{item.price_range}</Text>
                   </View>
                 </View>
-                <Text style={styles.itemDesc}>{item.description}</Text>
-                <View style={styles.dupeTipWrap}>
+                <Text style={s.itemDesc}>{item.description}</Text>
+                <View style={s.dupeTip}>
                   <Sparkles size={11} color={colors.primary} strokeWidth={2} />
-                  <Text style={styles.dupeTip}>{item.dupe_tip}</Text>
+                  <Text style={s.dupeTipTxt}>{item.dupe_tip}</Text>
                 </View>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.retailerScroll}>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 4 }}>
                   {RETAILERS.map((r) => (
-                    <TouchableOpacity key={r.name} style={styles.retailerPill} onPress={() => Linking.openURL(r.url(item.search_query))}>
-                      <Text style={styles.retailerName}>{r.name}</Text>
+                    <TouchableOpacity key={r.name} style={s.pill2} onPress={() => Linking.openURL(r.url(item.search_query))}>
+                      <Text style={s.pill2Txt}>{r.name}</Text>
                       <ExternalLink size={9} color={colors.textMuted} strokeWidth={2} />
                     </TouchableOpacity>
                   ))}
                   <TouchableOpacity
-                    style={[styles.retailerPill, { borderColor: colors.primary + "55", backgroundColor: colors.primary + "15" }]}
+                    style={[s.pill2, { borderColor: colors.primary + "55", backgroundColor: colors.primary + "15" }]}
                     onPress={() => Linking.openURL(`https://www.google.com/search?tbm=shop&q=${encodeURIComponent(item.search_query)}`)}
                   >
-                    <Text style={[styles.retailerName, { color: colors.primary }]}>All Stores</Text>
+                    <Text style={[s.pill2Txt, { color: colors.primary }]}>All Stores</Text>
                     <ExternalLink size={9} color={colors.primary} strokeWidth={2} />
                   </TouchableOpacity>
                 </ScrollView>
@@ -538,35 +590,35 @@ export default function CelebrityScreen() {
           </View>
 
           {/* Styling notes */}
-          <View style={styles.stylingCard}>
-            <View style={styles.stylingHeader}>
-              <Star size={14} color={colors.primary} strokeWidth={2} />
-              <Text style={styles.stylingTitle}>STYLIST NOTES</Text>
+          <View style={s.card}>
+            <View style={s.rowLabel}>
+              <Star size={13} color={colors.primary} strokeWidth={2} />
+              <Text style={s.labelTxt}>STYLIST NOTES</Text>
             </View>
-            <Text style={styles.stylingTxt}>{result.styling_notes}</Text>
+            <Text style={s.aestheticTxt}>{result.styling_notes}</Text>
           </View>
 
-          <View style={styles.ctaRow}>
-            <TouchableOpacity style={styles.ctaBtn} onPress={() => pickCelebPhoto(false)}>
+          <View style={s.bottomRow}>
+            <TouchableOpacity style={s.bottomBtn} onPress={() => pickCelebPhoto(false)}>
               <ImageIcon size={16} color={colors.bg} strokeWidth={2} />
-              <Text style={styles.ctaBtnTxt}>Try Another Look</Text>
+              <Text style={s.bottomBtnTxt}>Try Another Look</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.ctaOutline} onPress={reset}>
-              <RotateCcw size={15} color={colors.textSecondary} strokeWidth={2} />
-              <Text style={styles.ctaOutlineTxt}>Start Over</Text>
+            <TouchableOpacity style={s.bottomOutline} onPress={reset}>
+              <RotateCcw size={14} color={colors.textSecondary} strokeWidth={2} />
+              <Text style={s.bottomOutlineTxt}>Start Over</Text>
             </TouchableOpacity>
           </View>
 
-          <Text style={styles.privacyNote}>✦ Prices and availability vary by retailer</Text>
+          <Text style={s.privacyNote}>✦ Prices and availability vary by retailer</Text>
         </ScrollView>
       )}
 
       {mutation.isError && photo && (
-        <View style={styles.errorFullWrap}>
-          <Text style={styles.errorFullTitle}>Analysis failed</Text>
-          <Text style={styles.errorFullSub}>Try a clearer, well-lit outfit photo</Text>
-          <TouchableOpacity style={styles.retryBtn} onPress={reset}>
-            <Text style={styles.retryBtnTxt}>Try Again</Text>
+        <View style={s.errFull}>
+          <Text style={s.errTitle}>Analysis failed</Text>
+          <Text style={s.errSub}>Try a clearer, well-lit photo</Text>
+          <TouchableOpacity style={s.retryBtn} onPress={reset}>
+            <Text style={s.retryTxt}>Try Again</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -577,29 +629,24 @@ export default function CelebrityScreen() {
   );
 }
 
-// ── Styles ─────────────────────────────────────────────────────────────────
+// ── Styles ────────────────────────────────────────────────────────────────────
 
-const IMG_H = width * 1.0;
+const CELEB_H = width * 1.15;
+const COMP_H  = 280;
 
-const styles = StyleSheet.create({
+const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
+  resetBtn:  { width: 34, height: 34, borderRadius: 10, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, alignItems: "center", justifyContent: "center" },
 
-  resetBtn: {
-    width: 34, height: 34, borderRadius: 10,
-    backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder,
-    alignItems: "center", justifyContent: "center",
-  },
-
-  // Empty state
+  // Empty
   emptyWrap:  { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 40, gap: 20 },
-  heroIcon:   { alignSelf: "center", width: 90, height: 90, borderRadius: 30, backgroundColor: colors.card, borderWidth: 1.5, borderColor: colors.primary + "44", alignItems: "center", justifyContent: "center", position: "relative" },
+  heroIcon:   { alignSelf: "center", width: 90, height: 90, borderRadius: 30, backgroundColor: colors.card, borderWidth: 1.5, borderColor: colors.primary + "44", alignItems: "center", justifyContent: "center" },
   heroGlow:   { position: "absolute", width: 90, height: 90, borderRadius: 45, backgroundColor: colors.primary, opacity: 0.1 },
   emptyTitle: { fontSize: 26, fontWeight: "800" as const, color: colors.textPrimary, textAlign: "center", letterSpacing: -0.5 },
   emptySub:   { fontSize: 14, color: colors.textSecondary, textAlign: "center", lineHeight: 22 },
   pillsRow:   { flexDirection: "row", gap: 8, justifyContent: "center", flexWrap: "wrap" },
   pill:       { paddingHorizontal: 14, paddingVertical: 6, backgroundColor: colors.card, borderRadius: 20, borderWidth: 1, borderColor: colors.cardBorder },
   pillText:   { fontSize: 12, fontWeight: "600" as const, color: colors.textSecondary },
-
   tilesRow:   { flexDirection: "row", gap: 12 },
   cameraTile: { backgroundColor: colors.primary, borderRadius: 22, padding: 20, overflow: "hidden", minHeight: 155, justifyContent: "flex-end", gap: 4 },
   camGlow:    { position: "absolute", top: 0, left: 0, right: 0, height: "45%", backgroundColor: "rgba(255,255,255,0.12)", borderTopLeftRadius: 22, borderTopRightRadius: 22 },
@@ -612,122 +659,83 @@ const styles = StyleSheet.create({
   galIconWrap:{ width: 48, height: 48, borderRadius: 14, backgroundColor: colors.primary + "15", borderWidth: 1, borderColor: colors.primary + "30", alignItems: "center", justifyContent: "center", marginBottom: 8 },
   galTitle:   { fontSize: 16, fontWeight: "800" as const, color: colors.textPrimary },
   galSub:     { fontSize: 11, color: colors.textMuted },
-
-  errorBox:  { backgroundColor: "#2A0A0A", borderRadius: 12, padding: 14, borderWidth: 1, borderColor: "#5C1A1A" },
-  errorText: { fontSize: 13, color: colors.accent, textAlign: "center" },
-
-  howCard:   { backgroundColor: colors.card, borderRadius: 18, padding: 18, borderWidth: 1, borderColor: colors.cardBorder, gap: 14 },
-  howTitle:  { fontSize: 11, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2 },
-  howRow:    { flexDirection: "row", alignItems: "flex-start", gap: 14 },
-  howNum:    { width: 26, height: 26, borderRadius: 8, backgroundColor: colors.primary + "20", borderWidth: 1, borderColor: colors.primary + "40", alignItems: "center", justifyContent: "center" },
-  howNumTxt: { fontSize: 12, fontWeight: "800" as const, color: colors.primary },
-  howStep:   { fontSize: 13, fontWeight: "700" as const, color: colors.textPrimary, marginBottom: 2 },
-  howDesc:   { fontSize: 12, color: colors.textMuted, lineHeight: 18 },
-
-  privacyNote: { fontSize: 12, color: colors.textMuted, textAlign: "center", letterSpacing: 0.4 },
+  errorBox:   { backgroundColor: "#2A0A0A", borderRadius: 12, padding: 14, borderWidth: 1, borderColor: "#5C1A1A" },
+  errorText:  { fontSize: 13, color: colors.accent, textAlign: "center" },
+  howCard:    { backgroundColor: colors.card, borderRadius: 18, padding: 18, borderWidth: 1, borderColor: colors.cardBorder, gap: 14 },
+  howTitle:   { fontSize: 11, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2 },
+  howRow:     { flexDirection: "row", alignItems: "flex-start", gap: 14 },
+  howNum:     { width: 26, height: 26, borderRadius: 8, backgroundColor: colors.primary + "20", borderWidth: 1, borderColor: colors.primary + "40", alignItems: "center", justifyContent: "center" },
+  howNumTxt:  { fontSize: 12, fontWeight: "800" as const, color: colors.primary },
+  howStep:    { fontSize: 13, fontWeight: "700" as const, color: colors.textPrimary, marginBottom: 2 },
+  howDesc:    { fontSize: 12, color: colors.textMuted, lineHeight: 18 },
+  privacyNote:{ fontSize: 12, color: colors.textMuted, textAlign: "center", letterSpacing: 0.4 },
 
   // Analyzing
-  analyzingWrap:    { flex: 1 },
-  analyzingImg:     { width: "100%", height: "100%", opacity: 0.35 },
-  analyzingOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.bg, opacity: 0.5 },
+  analyzingWrap:    { flex: 1, backgroundColor: colors.bg },
+  analyzingImg:     { width: "100%", height: "100%" },
+  analyzingOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.bg, opacity: 0.55 },
 
   // Results
   resultsContent: { paddingBottom: 40 },
-  photoWrap:    { width, height: IMG_H, position: "relative" },
-  resultPhoto:  { width: "100%", height: "100%" },
-  photoOverlay: { position: "absolute", bottom: 16, left: 16, right: 16, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" },
-  lookBadge:    { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.primary, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 22, maxWidth: "70%" },
-  lookBadgeTxt: { fontSize: 13, fontWeight: "800" as const, color: colors.bg, flexShrink: 1 },
-  vibeBadge:    { backgroundColor: "rgba(0,0,0,0.75)", paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20, borderWidth: 1, borderColor: colors.cardBorder },
-  vibeTxt:      { fontSize: 11, fontWeight: "700" as const, color: colors.textSecondary },
-  eraBadge:     { position: "absolute", top: 14, right: 14, backgroundColor: "rgba(0,0,0,0.7)", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 14, borderWidth: 1, borderColor: colors.cardBorder },
-  eraText:      { fontSize: 11, color: colors.textMuted, fontWeight: "600" as const },
 
-  aestheticCard:  { marginHorizontal: 16, marginTop: 16, backgroundColor: colors.card, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.cardBorder, gap: 10 },
-  sectionLabel:   { flexDirection: "row", alignItems: "center", gap: 8 },
-  dot:            { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.primary },
-  sectionLabelTxt:{ fontSize: 11, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2 },
-  aestheticTxt:   { fontSize: 14, color: colors.textSecondary, lineHeight: 22 },
+  // Celebrity photo — contain, full image shown
+  celebPhotoWrap: { width, height: CELEB_H, backgroundColor: "#0a0a0a", position: "relative" },
+  celebPhoto:     { width: "100%", height: "100%" },
+  photoOverlay:   { position: "absolute", bottom: 14, left: 14, right: 14, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" },
+  lookBadge:      { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.primary, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 22, maxWidth: "68%" },
+  lookBadgeTxt:   { fontSize: 13, fontWeight: "800" as const, color: colors.bg, flexShrink: 1 },
+  vibeBadge:      { backgroundColor: "rgba(0,0,0,0.8)", paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20, borderWidth: 1, borderColor: colors.cardBorder },
+  vibeTxt:        { fontSize: 11, fontWeight: "700" as const, color: colors.textSecondary },
+  eraBadge:       { position: "absolute", top: 12, right: 12, backgroundColor: "rgba(0,0,0,0.75)", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, borderWidth: 1, borderColor: colors.cardBorder },
+  eraText:        { fontSize: 11, color: colors.textMuted, fontWeight: "600" as const },
 
-  // ── Try On Me
-  tryOnSection: { marginTop: 20 },
-  tryOnCard: {
-    marginHorizontal: 16, marginTop: 12,
-    backgroundColor: colors.card, borderRadius: 18,
-    borderWidth: 1.5, borderColor: colors.primary + "33",
-    overflow: "hidden",
-  },
+  // Shared
+  card:         { marginHorizontal: 16, marginTop: 14, backgroundColor: colors.card, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.cardBorder, gap: 10 },
+  section:      { marginTop: 20 },
+  rowLabel:     { flexDirection: "row", alignItems: "center", gap: 8 },
+  labelTxt:     { fontSize: 11, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2 },
+  dot:          { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.primary },
+  aestheticTxt: { fontSize: 14, color: colors.textSecondary, lineHeight: 22 },
 
-  splitRow: { flexDirection: "row", height: 180 },
-  splitPhoto: { position: "relative", overflow: "hidden" },
-  splitImg:   { width: "100%", height: "100%" },
-  splitPhotoEmpty: { backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", gap: 6 },
-  splitEmptyTxt:   { fontSize: 11, color: colors.textMuted },
-  splitLabel: {
-    position: "absolute", bottom: 0, left: 0, right: 0,
-    backgroundColor: "rgba(0,0,0,0.65)", paddingVertical: 6, alignItems: "center",
-  },
-  splitLabelTxt: { fontSize: 11, fontWeight: "700" as const, color: colors.textSecondary },
-  splitArrow: { width: 36, alignItems: "center", justifyContent: "center", backgroundColor: colors.bg, zIndex: 1 },
-  changePhotoBtn: {
-    position: "absolute", top: 8, right: 8,
-    backgroundColor: "rgba(0,0,0,0.7)", paddingHorizontal: 8, paddingVertical: 4,
-    borderRadius: 8, borderWidth: 1, borderColor: colors.cardBorder,
-  },
-  changePhotoBtnTxt: { fontSize: 10, fontWeight: "700" as const, color: colors.textSecondary },
+  // Try-on card
+  tryOnCard: { marginHorizontal: 16, marginTop: 12, backgroundColor: colors.card, borderRadius: 18, borderWidth: 1.5, borderColor: colors.primary + "44", overflow: "hidden" },
 
-  uploadMeRow:      { flexDirection: "row", gap: 10, padding: 14 },
-  uploadMeBtn:      { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 13 },
-  uploadMeBtnTxt:   { fontSize: 13, fontWeight: "800" as const, color: colors.bg },
-  uploadMeOutline:  { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, borderWidth: 1.5, borderColor: colors.primary + "66", borderRadius: 12, paddingVertical: 13 },
-  uploadMeOutlineTxt:{ fontSize: 13, fontWeight: "700" as const, color: colors.primary },
+  // Comparison row — two photos side by side, contain mode
+  compRow:    { flexDirection: "row", height: COMP_H },
+  compSlot:   { flex: 1, position: "relative", backgroundColor: "#0d0d0d" },
+  compImgWrap:{ flex: 1, backgroundColor: "#0d0d0d" },
+  compImg:    { width: "100%", height: "100%" },
+  compLabel:  { position: "absolute", bottom: 0, left: 0, right: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, backgroundColor: "rgba(0,0,0,0.75)", paddingVertical: 7 },
+  compLabelTxt:{ fontSize: 11, fontWeight: "700" as const, color: colors.textSecondary },
+  compEmpty:  { flex: 1, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", gap: 8 },
+  compEmptyTxt: { fontSize: 13, fontWeight: "600" as const, color: colors.textMuted },
+  compEmptyHint:{ fontSize: 11, color: colors.textMuted, opacity: 0.6 },
+  changeBtn:  { position: "absolute", top: 8, right: 8, backgroundColor: "rgba(0,0,0,0.75)", paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8, borderWidth: 1, borderColor: colors.cardBorder },
+  changeBtnTxt:{ fontSize: 10, fontWeight: "700" as const, color: colors.textSecondary },
+  compDivider: { width: 28, alignItems: "center", justifyContent: "center", backgroundColor: colors.bg, gap: 6 },
+  compDividerLine: { flex: 1, width: 1, backgroundColor: colors.separator },
+  compArrowCircle: { width: 26, height: 26, borderRadius: 13, backgroundColor: colors.primary + "22", borderWidth: 1, borderColor: colors.primary + "55", alignItems: "center", justifyContent: "center" },
+  compArrowTxt:{ fontSize: 13, color: colors.primary, fontWeight: "700" as const },
 
-  analyzeOnMeBtn: { margin: 14, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 14 },
-  analyzeOnMeBtnTxt: { fontSize: 14, fontWeight: "800" as const, color: colors.bg },
-
-  tryOnLoading: { flexDirection: "row", alignItems: "center", gap: 10, padding: 18, justifyContent: "center" },
-  tryOnLoadingTxt: { fontSize: 13, color: colors.primary, fontWeight: "600" as const },
-  tryOnError: { fontSize: 12, color: colors.accent, textAlign: "center", padding: 12 },
-
-  tryOnResult: { padding: 16, gap: 14 },
-
-  scoreWrap:    { gap: 8 },
-  scoreTopRow:  { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  scoreLabel:   { fontSize: 11, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2 },
-  scoreVal:     { fontSize: 18, fontWeight: "800" as const },
-  scoreTrack:   { height: 6, backgroundColor: colors.surface, borderRadius: 3, overflow: "hidden" },
-  scoreFill:    { height: "100%", borderRadius: 3 },
-
-  verdictBox:   { borderWidth: 1, borderRadius: 12, padding: 12, alignItems: "center" },
-  verdictTxt:   { fontSize: 14, fontWeight: "700" as const, textAlign: "center", lineHeight: 21 },
-
-  tryOnVibe:    { fontSize: 13, color: colors.textSecondary, lineHeight: 21 },
-
-  tryOnBlock:      { gap: 10 },
-  tryOnBlockHeader:{ flexDirection: "row", alignItems: "center", gap: 8 },
-  tryOnBlockTitle: { fontSize: 11, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2 },
-  tryOnItem:       { flexDirection: "row", alignItems: "flex-start", gap: 10 },
-  tryOnDot:        { width: 6, height: 6, borderRadius: 3, marginTop: 7, flexShrink: 0 },
-  tryOnItemTxt:    { fontSize: 13, color: colors.textSecondary, lineHeight: 20, flex: 1 },
-
-  twoColRow:  { flexDirection: "row", gap: 10 },
-  twoColCard: { backgroundColor: colors.surface, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: colors.cardBorder, gap: 6 },
-  twoColHeader:{ flexDirection: "row", alignItems: "center", gap: 6 },
-  twoColTitle: { fontSize: 10, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2 },
-  twoColTxt:   { fontSize: 12, color: colors.textSecondary, lineHeight: 18 },
-
-  boostBox:  { flexDirection: "row", alignItems: "flex-start", gap: 8, backgroundColor: colors.primary + "0F", borderRadius: 12, padding: 12, borderWidth: 1, borderColor: colors.primary + "33" },
-  boostTxt:  { fontSize: 13, color: colors.primary, lineHeight: 19, flex: 1, fontStyle: "italic" as const },
-
-  reRunBtn:  { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "center" },
-  reRunTxt:  { fontSize: 12, color: colors.textMuted },
+  // CTA section
+  ctaSection:   { padding: 14, gap: 10, borderTopWidth: 1, borderTopColor: colors.separator },
+  ctaHint:      { fontSize: 13, color: colors.textSecondary, textAlign: "center", lineHeight: 20 },
+  uploadRow:    { flexDirection: "row", gap: 10 },
+  uploadBtn:    { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 13 },
+  uploadBtnTxt: { fontSize: 13, fontWeight: "800" as const, color: colors.bg },
+  uploadOutline:{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, borderWidth: 1.5, borderColor: colors.primary + "66", borderRadius: 12, paddingVertical: 13 },
+  uploadOutlineTxt: { fontSize: 13, fontWeight: "700" as const, color: colors.primary },
+  analyzeBtn:   { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 14 },
+  analyzeBtnTxt:{ fontSize: 14, fontWeight: "800" as const, color: colors.bg },
+  tryOnErr:     { fontSize: 12, color: colors.accent, textAlign: "center" },
+  loadingRow:   { flexDirection: "row", alignItems: "center", gap: 10, padding: 18, justifyContent: "center", borderTopWidth: 1, borderTopColor: colors.separator },
+  loadingTxt:   { fontSize: 13, color: colors.primary, fontWeight: "600" as const },
 
   // Items
-  itemsSection: { marginTop: 20 },
-  itemCard: { marginHorizontal: 16, marginBottom: 14, backgroundColor: colors.card, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.cardBorder, gap: 10 },
+  itemCard: { marginHorizontal: 16, marginBottom: 12, backgroundColor: colors.card, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.cardBorder, gap: 10 },
   itemHeader:  { flexDirection: "row", alignItems: "flex-start", gap: 12 },
-  itemNumWrap: { width: 28, height: 28, borderRadius: 9, backgroundColor: colors.primary + "20", borderWidth: 1, borderColor: colors.primary + "44", alignItems: "center", justifyContent: "center" },
-  itemNum:     { fontSize: 13, fontWeight: "800" as const, color: colors.primary },
+  itemNum:     { width: 26, height: 26, borderRadius: 8, backgroundColor: colors.primary + "20", borderWidth: 1, borderColor: colors.primary + "44", alignItems: "center", justifyContent: "center" },
+  itemNumTxt:  { fontSize: 12, fontWeight: "800" as const, color: colors.primary },
   itemName:    { fontSize: 15, fontWeight: "700" as const, color: colors.textPrimary, flex: 1 },
   itemMeta:    { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 },
   colorDot:    { width: 11, height: 11, borderRadius: 6, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)" },
@@ -735,26 +743,20 @@ const styles = StyleSheet.create({
   priceTag:    { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 12, borderWidth: 1, marginLeft: "auto" as any },
   priceTxt:    { fontSize: 11, fontWeight: "700" as const },
   itemDesc:    { fontSize: 13, color: colors.textSecondary, lineHeight: 20 },
-  dupeTipWrap: { flexDirection: "row", alignItems: "flex-start", gap: 7, backgroundColor: colors.primary + "0D", borderRadius: 10, padding: 10, borderWidth: 1, borderColor: colors.primary + "22" },
-  dupeTip:     { fontSize: 12, color: colors.primary, lineHeight: 18, flex: 1, fontStyle: "italic" as const },
-  retailerScroll: { marginTop: 4 },
-  retailerPill: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.surface, marginRight: 6 },
-  retailerName: { fontSize: 12, fontWeight: "700" as const, color: colors.textSecondary },
+  dupeTip:     { flexDirection: "row", alignItems: "flex-start", gap: 7, backgroundColor: colors.primary + "0D", borderRadius: 10, padding: 10, borderWidth: 1, borderColor: colors.primary + "22" },
+  dupeTipTxt:  { fontSize: 12, color: colors.primary, lineHeight: 18, flex: 1, fontStyle: "italic" as const },
+  pill2:       { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.surface, marginRight: 6 },
+  pill2Txt:    { fontSize: 12, fontWeight: "700" as const, color: colors.textSecondary },
 
-  stylingCard:   { marginHorizontal: 16, marginTop: 6, marginBottom: 4, backgroundColor: colors.card, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.cardBorder, gap: 10 },
-  stylingHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
-  stylingTitle:  { fontSize: 11, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2 },
-  stylingTxt:    { fontSize: 13, color: colors.textSecondary, lineHeight: 21 },
+  bottomRow:     { flexDirection: "row", gap: 10, marginHorizontal: 16, marginTop: 20, marginBottom: 8 },
+  bottomBtn:     { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: colors.primary, borderRadius: 14, paddingVertical: 15 },
+  bottomBtnTxt:  { fontSize: 14, fontWeight: "800" as const, color: colors.bg },
+  bottomOutline: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 18, borderRadius: 14, paddingVertical: 15, borderWidth: 1.5, borderColor: colors.cardBorder },
+  bottomOutlineTxt: { fontSize: 13, fontWeight: "600" as const, color: colors.textSecondary },
 
-  ctaRow:        { flexDirection: "row", gap: 10, marginHorizontal: 16, marginTop: 20, marginBottom: 8 },
-  ctaBtn:        { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: colors.primary, borderRadius: 14, paddingVertical: 15 },
-  ctaBtnTxt:     { fontSize: 14, fontWeight: "800" as const, color: colors.bg },
-  ctaOutline:    { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 18, borderRadius: 14, paddingVertical: 15, borderWidth: 1.5, borderColor: colors.cardBorder },
-  ctaOutlineTxt: { fontSize: 13, fontWeight: "600" as const, color: colors.textSecondary },
-
-  errorFullWrap:  { flex: 1, alignItems: "center", justifyContent: "center", padding: 40, gap: 12 },
-  errorFullTitle: { fontSize: 18, fontWeight: "700" as const, color: colors.textPrimary },
-  errorFullSub:   { fontSize: 14, color: colors.textMuted, textAlign: "center" },
-  retryBtn:       { marginTop: 8, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, borderRadius: 14, paddingHorizontal: 28, paddingVertical: 13 },
-  retryBtnTxt:    { fontSize: 14, fontWeight: "700" as const, color: colors.textPrimary },
+  errFull:  { flex: 1, alignItems: "center", justifyContent: "center", padding: 40, gap: 12 },
+  errTitle: { fontSize: 18, fontWeight: "700" as const, color: colors.textPrimary },
+  errSub:   { fontSize: 14, color: colors.textMuted, textAlign: "center" },
+  retryBtn: { marginTop: 8, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, borderRadius: 14, paddingHorizontal: 28, paddingVertical: 13 },
+  retryTxt: { fontSize: 14, fontWeight: "700" as const, color: colors.textPrimary },
 });
