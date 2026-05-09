@@ -287,6 +287,7 @@ export default function CelebrityScreen() {
   const [result,      setResult]      = useState<CelebResult | null>(null);
   const [myPhoto,     setMyPhoto]     = useState<string | null>(null);
   const [tryOnResult, setTryOnResult] = useState<TryOnResult | null>(null);
+  const [tryOnImage,  setTryOnImage]  = useState<string | null>(null);
 
   const camScale  = useRef(new Animated.Value(1)).current;
   const galScale  = useRef(new Animated.Value(1)).current;
@@ -319,19 +320,47 @@ export default function CelebrityScreen() {
     onSuccess: (data) => { setResult(data); setTryOnResult(null); },
   });
 
-  // ── Try-on
+  // ── Try-on (image generation + text analysis in parallel)
   const tryOnMutation = useMutation({
     mutationFn: async ({ celebBase64, myBase64 }: { celebBase64: string; myBase64: string }) => {
-      return generateObject({
-        messages: [{ role: "user", content: [
-          { type: "image", image: celebBase64 },
-          { type: "image", image: myBase64 },
-          { type: "text",  text: "TWO photos are shown. FIRST = celebrity outfit. SECOND = the person who wants to wear it. Analyze how this outfit looks on this specific person without changing their face. Consider their body type, skin tone, hair, face shape. Provide: 1) compatibility_score 1-10, 2) A bold one-sentence verdict, 3) overall_vibe_on_you (2 sentences of how they'd look), 4) what_works (3 specifics), 5) what_to_adjust (2-3 tweaks for their features), 6) color_compatibility (how outfit colors work with their complexion), 7) fit_advice (tailored to their build), 8) confidence_boost (encouraging closing statement)." },
-        ]}],
-        schema: tryOnSchema,
-      });
+      const outfitItems = result?.items ?? [];
+      const outfitDesc = outfitItems.map(it => `${it.name} (${it.color}): ${it.description}`).join("; ");
+
+      const editPrompt = `ABSOLUTE PRIORITY: The person's face must remain 100% IDENTICAL. DO NOT change facial features, skin tone, or face structure in ANY way.
+
+Dress this person in this complete celebrity-inspired outfit: ${outfitDesc}.
+
+Apply ONLY the described clothing and accessories. Do not alter the person's face, hair (unless the outfit includes a specific hairstyle), or body proportions. The person must look exactly the same from the neck up.
+
+RULES: Zero face modifications. Only change outfit and accessories as described.`;
+
+      const [imageUri, analysis] = await Promise.all([
+        fetch("https://toolkit.rork.com/images/edit/", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt: editPrompt, images: [{ type: "image", image: myBase64 }], aspectRatio: "3:4" }),
+        }).then(async r => {
+          if (!r.ok) throw new Error("Image generation failed");
+          const d = await r.json();
+          return `data:${d.image.mimeType};base64,${d.image.base64Data}` as string;
+        }),
+        generateObject({
+          messages: [{ role: "user", content: [
+            { type: "image", image: celebBase64 },
+            { type: "image", image: myBase64 },
+            { type: "text",  text: "TWO photos are shown. FIRST = celebrity outfit. SECOND = the person who wants to wear it. Analyze how this outfit looks on this specific person without changing their face. Consider their body type, skin tone, hair, face shape. Provide: 1) compatibility_score 1-10, 2) A bold one-sentence verdict, 3) overall_vibe_on_you (2 sentences of how they'd look), 4) what_works (3 specifics), 5) what_to_adjust (2-3 tweaks for their features), 6) color_compatibility (how outfit colors work with their complexion), 7) fit_advice (tailored to their build), 8) confidence_boost (encouraging closing statement)." },
+          ]}],
+          schema: tryOnSchema,
+        }),
+      ]);
+
+      return { imageUri, analysis };
     },
-    onSuccess: (data) => { setTryOnResult(data); animateScore(data.compatibility_score); },
+    onSuccess: ({ imageUri, analysis }) => {
+      setTryOnImage(imageUri);
+      setTryOnResult(analysis);
+      animateScore(analysis.compatibility_score);
+    },
   });
 
   // ── Pickers
@@ -362,6 +391,7 @@ export default function CelebrityScreen() {
       const uri = picked.assets[0].uri;
       setMyPhoto(uri);
       setTryOnResult(null);
+      setTryOnImage(null);
       tryOnMutation.reset();
       await AsyncStorage.setItem(MY_PHOTO_KEY, uri);
     }
@@ -374,7 +404,7 @@ export default function CelebrityScreen() {
   };
 
   const reset = () => {
-    setPhoto(null); setResult(null); setTryOnResult(null);
+    setPhoto(null); setResult(null); setTryOnResult(null); setTryOnImage(null);
     mutation.reset(); tryOnMutation.reset();
   };
 
@@ -556,7 +586,7 @@ export default function CelebrityScreen() {
                   ) : (
                     <TouchableOpacity style={s.analyzeBtn} onPress={() => runTryOn(myPhoto!, photo!)}>
                       <Sparkles size={16} color={colors.bg} strokeWidth={2} />
-                      <Text style={s.analyzeBtnTxt}>Analyze How This Looks on Me</Text>
+                      <Text style={s.analyzeBtnTxt}>Try This Look On Me</Text>
                     </TouchableOpacity>
                   )}
                   {tryOnMutation.isError && <Text style={s.tryOnErr}>Analysis failed — please try again.</Text>}
@@ -567,6 +597,27 @@ export default function CelebrityScreen() {
                 <View style={s.loadingRow}>
                   <Sparkles size={14} color={colors.primary} strokeWidth={2} />
                   <Text style={s.loadingTxt}>Seeing how this look suits you...</Text>
+                </View>
+              )}
+
+              {/* ── Generated look image ── */}
+              {tryOnImage && (
+                <View style={s.genSection}>
+                  <View style={s.genHeader}>
+                    <Sparkles size={11} color={colors.primary} strokeWidth={2} />
+                    <Text style={s.genLabel}>AI GENERATED LOOK</Text>
+                    <View style={s.genBadge}>
+                      <Text style={s.genBadgeTxt}>✦ Face Preserved</Text>
+                    </View>
+                  </View>
+                  <View style={s.genImgWrap}>
+                    <Image source={{ uri: tryOnImage }} style={s.genImg} resizeMode="contain" />
+                  </View>
+                  <Text style={s.genNote}>Celebrity outfit styled on you by AI</Text>
+                  <TouchableOpacity style={s.regenBtn} onPress={() => runTryOn(myPhoto!, photo!)}>
+                    <RotateCcw size={13} color={colors.textSecondary} strokeWidth={2} />
+                    <Text style={s.regenTxt}>Regenerate</Text>
+                  </TouchableOpacity>
                 </View>
               )}
 
@@ -658,7 +709,7 @@ export default function CelebrityScreen() {
       )}
 
       <MagicalLoader text="Identifying celebrity look & finding dupes..." fullScreen visible={mutation.isPending} />
-      <MagicalLoader text="Seeing how this look suits you..." fullScreen visible={tryOnMutation.isPending} />
+      <MagicalLoader text="Generating your look with AI..." fullScreen visible={tryOnMutation.isPending} />
     </SafeAreaView>
   );
 }
@@ -764,6 +815,18 @@ const s = StyleSheet.create({
   tryOnErr:     { fontSize: 12, color: colors.accent, textAlign: "center" },
   loadingRow:   { flexDirection: "row", alignItems: "center", gap: 10, padding: 18, justifyContent: "center", borderTopWidth: 1, borderTopColor: colors.separator },
   loadingTxt:   { fontSize: 13, color: colors.primary, fontWeight: "600" as const },
+
+  // Generated look
+  genSection:  { borderTopWidth: 1, borderTopColor: colors.separator },
+  genHeader:   { flexDirection: "row", alignItems: "center", gap: 8, padding: 14, paddingBottom: 10 },
+  genLabel:    { fontSize: 11, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2, flex: 1 },
+  genBadge:    { backgroundColor: colors.primary + "20", paddingHorizontal: 9, paddingVertical: 3, borderRadius: 10, borderWidth: 1, borderColor: colors.primary + "44" },
+  genBadgeTxt: { fontSize: 10, fontWeight: "700" as const, color: colors.primary },
+  genImgWrap:  { width: "100%", height: 400, backgroundColor: "#090909" },
+  genImg:      { width: "100%", height: "100%" },
+  genNote:     { fontSize: 12, color: colors.textMuted, textAlign: "center", paddingHorizontal: 14, paddingTop: 10 },
+  regenBtn:    { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.separator, marginTop: 10 },
+  regenTxt:    { fontSize: 12, fontWeight: "600" as const, color: colors.textSecondary },
 
   // Items
   itemCard: { marginHorizontal: 16, marginBottom: 12, backgroundColor: colors.card, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.cardBorder, gap: 10 },
