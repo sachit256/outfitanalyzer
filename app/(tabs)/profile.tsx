@@ -259,7 +259,7 @@ export default function ProfileScreen() {
           <View style={s.photoCard}>
             <TouchableOpacity style={s.photoPreviewWrap} onPress={pickProfilePhoto} activeOpacity={0.85}>
               {profilePhoto ? (
-                <Image source={{ uri: profilePhoto }} style={s.photoPreview} resizeMode="cover" />
+                <Image source={{ uri: profilePhoto }} style={s.photoPreview} resizeMode="contain" />
               ) : (
                 <View style={s.photoEmpty}>
                   <View style={s.photoEmptyIcon}>
