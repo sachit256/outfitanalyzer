@@ -11,8 +11,9 @@ import * as ImagePicker from "expo-image-picker";
 import {
   LogOut, Edit3, Sparkles, Shirt, Crown, Camera,
   ChevronRight, Bell, Shield, HelpCircle, Star, Check,
-  PlayCircle, TrendingUp,
+  PlayCircle, TrendingUp, User, ImagePlus, X,
 } from "lucide-react-native";
+import { Modal, Alert } from "react-native";
 import colors from "@/constants/colors";
 import StyleProgressChart, { MonthPoint } from "@/components/StyleProgressChart";
 
@@ -31,9 +32,10 @@ export default function ProfileScreen() {
   const [editing,       setEditing]       = useState(false);
   const [editName,      setEditName]      = useState("");
   const [saved,         setSaved]         = useState(false);
-  const [monthlyData,   setMonthlyData]   = useState<MonthPoint[]>([]);
-  const [isMonthly,     setIsMonthly]     = useState(false);
-  const [chartWidth,    setChartWidth]    = useState(0);
+  const [monthlyData,    setMonthlyData]    = useState<MonthPoint[]>([]);
+  const [isMonthly,      setIsMonthly]      = useState(false);
+  const [chartWidth,     setChartWidth]     = useState(0);
+  const [photoPickerOpen, setPhotoPickerOpen] = useState(false);
 
   useFocusEffect(useCallback(() => {
     (async () => {
@@ -110,15 +112,36 @@ export default function ProfileScreen() {
     setTimeout(() => setSaved(false), 2000);
   };
 
-  const pickProfilePhoto = async () => {
+  const pickProfilePhoto = async () => setPhotoPickerOpen(true);
+
+  const pickFromLibrary = async () => {
+    setPhotoPickerOpen(false);
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== "granted") { alert("Permission required"); return; }
-    const picked = await ImagePicker.launchImageLibraryAsync({ quality: 0.8 });
+    if (status !== "granted") { Alert.alert("Permission needed", "Please allow photo library access in Settings."); return; }
+    const picked = await ImagePicker.launchImageLibraryAsync({ quality: 0.85, allowsEditing: true, aspect: [1, 1] });
     if (!picked.canceled) {
       const uri = picked.assets[0].uri;
       setProfilePhoto(uri);
       await AsyncStorage.setItem(MY_PHOTO_KEY, uri);
     }
+  };
+
+  const pickFromCamera = async () => {
+    setPhotoPickerOpen(false);
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+    if (status !== "granted") { Alert.alert("Permission needed", "Please allow camera access in Settings."); return; }
+    const picked = await ImagePicker.launchCameraAsync({ quality: 0.85, allowsEditing: true, aspect: [1, 1] });
+    if (!picked.canceled) {
+      const uri = picked.assets[0].uri;
+      setProfilePhoto(uri);
+      await AsyncStorage.setItem(MY_PHOTO_KEY, uri);
+    }
+  };
+
+  const removePhoto = async () => {
+    setPhotoPickerOpen(false);
+    await AsyncStorage.removeItem(MY_PHOTO_KEY);
+    setProfilePhoto(null);
   };
 
   const logout = async () => {
@@ -229,6 +252,90 @@ export default function ProfileScreen() {
             <Text style={s.statLabel}>Celeb Looks</Text>
           </View>
         </View>
+
+        {/* ── My Photo / Add Me ── */}
+        <View style={s.section}>
+          <Text style={s.sectionLabel}>MY PHOTO</Text>
+          <View style={s.photoCard}>
+            <TouchableOpacity style={s.photoPreviewWrap} onPress={pickProfilePhoto} activeOpacity={0.85}>
+              {profilePhoto ? (
+                <Image source={{ uri: profilePhoto }} style={s.photoPreview} resizeMode="cover" />
+              ) : (
+                <View style={s.photoEmpty}>
+                  <View style={s.photoEmptyIcon}>
+                    <User size={32} color={colors.primary} strokeWidth={1.5} />
+                  </View>
+                  <Text style={s.photoEmptyTitle}>Add your photo</Text>
+                  <Text style={s.photoEmptyHint}>Used by Muse, Celebrity Try-On, and AI outfit analysis</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+            {profilePhoto && (
+              <View style={s.photoMeta}>
+                <View style={s.photoMetaLeft}>
+                  <View style={s.photoActiveDot} />
+                  <Text style={s.photoActiveText}>Active across all AI features</Text>
+                </View>
+                <View style={s.photoActions}>
+                  <TouchableOpacity style={s.photoBtn} onPress={pickProfilePhoto} activeOpacity={0.7}>
+                    <Camera size={14} color={colors.primary} strokeWidth={2} />
+                    <Text style={s.photoBtnTxt}>Change</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+            {!profilePhoto && (
+              <View style={s.photoAddRow}>
+                <TouchableOpacity style={s.photoAddBtn} onPress={pickFromCamera} activeOpacity={0.8}>
+                  <Camera size={15} color={colors.bg} strokeWidth={2} />
+                  <Text style={s.photoAddBtnTxt}>Take Photo</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={[s.photoAddBtn, s.photoAddBtnOutline]} onPress={pickFromLibrary} activeOpacity={0.8}>
+                  <ImagePlus size={15} color={colors.primary} strokeWidth={2} />
+                  <Text style={[s.photoAddBtnTxt, { color: colors.primary }]}>Upload</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+        </View>
+
+        {/* Photo picker modal */}
+        <Modal visible={photoPickerOpen} transparent animationType="fade" onRequestClose={() => setPhotoPickerOpen(false)}>
+          <TouchableOpacity style={s.pickerOverlay} activeOpacity={1} onPress={() => setPhotoPickerOpen(false)}>
+            <View style={s.pickerSheet}>
+              <View style={s.pickerHandle} />
+              <Text style={s.pickerTitle}>Update Your Photo</Text>
+              <Text style={s.pickerSub}>This photo powers all your AI features</Text>
+              <TouchableOpacity style={s.pickerOpt} onPress={pickFromCamera} activeOpacity={0.7}>
+                <View style={s.pickerOptIcon}><Camera size={18} color={colors.primary} strokeWidth={1.8} /></View>
+                <View style={s.pickerOptText}>
+                  <Text style={s.pickerOptLabel}>Take a Photo</Text>
+                  <Text style={s.pickerOptHint}>Use your camera right now</Text>
+                </View>
+              </TouchableOpacity>
+              <View style={s.pickerDivider} />
+              <TouchableOpacity style={s.pickerOpt} onPress={pickFromLibrary} activeOpacity={0.7}>
+                <View style={s.pickerOptIcon}><ImagePlus size={18} color={colors.primary} strokeWidth={1.8} /></View>
+                <View style={s.pickerOptText}>
+                  <Text style={s.pickerOptLabel}>Choose from Library</Text>
+                  <Text style={s.pickerOptHint}>Pick an existing photo</Text>
+                </View>
+              </TouchableOpacity>
+              {profilePhoto && (
+                <>
+                  <View style={s.pickerDivider} />
+                  <TouchableOpacity style={s.pickerOpt} onPress={removePhoto} activeOpacity={0.7}>
+                    <View style={[s.pickerOptIcon, s.pickerOptIconRed]}><X size={18} color={colors.accent} strokeWidth={1.8} /></View>
+                    <View style={s.pickerOptText}>
+                      <Text style={[s.pickerOptLabel, { color: colors.accent }]}>Remove Photo</Text>
+                      <Text style={s.pickerOptHint}>Go back to initials</Text>
+                    </View>
+                  </TouchableOpacity>
+                </>
+              )}
+            </View>
+          </TouchableOpacity>
+        </Modal>
 
         {/* ── Style Progress ── */}
         <View style={s.section}>
@@ -394,4 +501,38 @@ const s = StyleSheet.create({
   signOutTxt: { fontSize: 15, fontWeight: "700" as const, color: colors.accent },
 
   versionTxt: { fontSize: 12, color: colors.textMuted, textAlign: "center", marginTop: 20 },
+
+  // ── My Photo card
+  photoCard:         { backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.cardBorder, overflow: "hidden" },
+  photoPreviewWrap:  { width: "100%", aspectRatio: 2.4, backgroundColor: colors.surface },
+  photoPreview:      { width: "100%", height: "100%" },
+  photoEmpty:        { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 28 },
+  photoEmptyIcon:    { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.primary + "14", borderWidth: 1, borderColor: colors.primary + "30", alignItems: "center", justifyContent: "center" },
+  photoEmptyTitle:   { fontSize: 15, fontWeight: "700" as const, color: colors.textPrimary },
+  photoEmptyHint:    { fontSize: 12, color: colors.textMuted, textAlign: "center", paddingHorizontal: 32, lineHeight: 18 },
+  photoMeta:         { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.separator },
+  photoMetaLeft:     { flexDirection: "row", alignItems: "center", gap: 7 },
+  photoActiveDot:    { width: 7, height: 7, borderRadius: 4, backgroundColor: "#4CAF50" },
+  photoActiveText:   { fontSize: 12, color: colors.textSecondary, fontWeight: "600" as const },
+  photoActions:      { flexDirection: "row", gap: 8 },
+  photoBtn:          { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: colors.primary + "14", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 7, borderWidth: 1, borderColor: colors.primary + "30" },
+  photoBtnTxt:       { fontSize: 12, fontWeight: "700" as const, color: colors.primary },
+  photoAddRow:       { flexDirection: "row", gap: 10, padding: 14 },
+  photoAddBtn:       { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 12 },
+  photoAddBtnOutline:{ backgroundColor: "transparent", borderWidth: 1, borderColor: colors.primary + "50" },
+  photoAddBtnTxt:    { fontSize: 13, fontWeight: "700" as const, color: colors.bg },
+
+  // ── Photo picker modal
+  pickerOverlay:    { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.6)" },
+  pickerSheet:      { backgroundColor: "#0E0E0E", borderTopLeftRadius: 28, borderTopRightRadius: 28, borderWidth: 1, borderColor: colors.cardBorder, paddingBottom: 32 },
+  pickerHandle:     { width: 36, height: 4, borderRadius: 2, backgroundColor: colors.separator, alignSelf: "center", marginTop: 10, marginBottom: 16 },
+  pickerTitle:      { fontSize: 17, fontWeight: "800" as const, color: colors.textPrimary, textAlign: "center", letterSpacing: -0.3 },
+  pickerSub:        { fontSize: 12, color: colors.textMuted, textAlign: "center", marginTop: 4, marginBottom: 16 },
+  pickerOpt:        { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 20, paddingVertical: 16 },
+  pickerOptIcon:    { width: 42, height: 42, borderRadius: 12, backgroundColor: colors.primary + "14", borderWidth: 1, borderColor: colors.primary + "30", alignItems: "center", justifyContent: "center" },
+  pickerOptIconRed: { backgroundColor: colors.accent + "14", borderColor: colors.accent + "30" },
+  pickerOptText:    { flex: 1 },
+  pickerOptLabel:   { fontSize: 15, fontWeight: "700" as const, color: colors.textPrimary },
+  pickerOptHint:    { fontSize: 12, color: colors.textMuted, marginTop: 2 },
+  pickerDivider:    { height: 1, backgroundColor: colors.separator, marginHorizontal: 20 },
 });

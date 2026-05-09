@@ -28,10 +28,11 @@ const STARTERS = [
 // ── Context builder ─────────────────────────────────────────────────────────
 
 async function buildSystemPrompt(): Promise<string> {
-  const [userData, wardrobeRaw, dnaRaw] = await Promise.all([
+  const [userData, wardrobeRaw, dnaRaw, photoUri] = await Promise.all([
     AsyncStorage.getItem(AUTH_KEY),
     AsyncStorage.getItem(WARDROBE_KEY),
     AsyncStorage.getItem(DNA_KEY),
+    AsyncStorage.getItem("my_profile_photo"),
   ]);
 
   const user     = userData ? JSON.parse(userData) : null;
@@ -73,6 +74,8 @@ TODAY: ${today}
 ABOUT ${name.toUpperCase()}:
 - Member since: ${joined}
 - Style analyses done: ${history.length}${avgScore ? `\n- Average style score: ${avgScore}/10` : ""}${topCategories ? `\n- Signature style: ${topCategories}` : ""}
+
+${photoUri ? "PROFILE PHOTO: Saved ✓ — used in Celebrity Try-On and AI visual features." : "PROFILE PHOTO: Not set — gently suggest they add one in Profile for the best AI experience."}
 
 ${wardrobe.length ? `WARDROBE (${wardrobe.length} items):\n${wardrobeLines}` : "WARDROBE: Empty — encourage them to add items to get personalised picks!"}
 
@@ -218,6 +221,7 @@ export default function StyleMuse() {
 
   const closeChat = () => {
     fireRipple();
+    setLastMsgId(null);
     setOpen(false);
   };
 
