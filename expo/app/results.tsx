@@ -277,7 +277,7 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
 
           {/* Image */}
           <View style={styles.imageSection}>
-            <Image source={{ uri: activeImage || imageUri }} style={styles.mainImage} resizeMode="cover" />
+            <Image source={{ uri: activeImage || imageUri }} style={styles.mainImage} resizeMode="contain" />
             <View style={styles.imageOverlay}>
               <View style={styles.categoryChip}>
                 <Text style={styles.categoryText}>{analysis.style_category}</Text>
@@ -334,7 +334,7 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.looksScroll} contentContainerStyle={styles.looksScrollContent}>
                   {generatedLooks.map((look, i) => (
                     <TouchableOpacity key={i} style={styles.lookCard} onPress={() => { setActiveImage(look.uri); setSelectedLook(look); }} activeOpacity={0.85}>
-                      <Image source={{ uri: look.uri }} style={styles.lookCardImage} resizeMode="cover" />
+                      <Image source={{ uri: look.uri }} style={styles.lookCardImage} resizeMode="contain" />
                       <View style={styles.lookCardBadge}>
                         <Wand2 size={10} color={colors.bg} strokeWidth={2} />
                       </View>
@@ -456,14 +456,14 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
               {/* Before/After */}
               <View style={styles.beforeAfterRow}>
                 <View style={styles.beforeAfterItem}>
-                  <Image source={{ uri: imageUri }} style={styles.beforeAfterImage} resizeMode="cover" />
+                  <Image source={{ uri: imageUri }} style={styles.beforeAfterImage} resizeMode="contain" />
                   <View style={styles.beforeAfterLabel}><Text style={styles.beforeAfterLabelText}>Before</Text></View>
                 </View>
                 <View style={styles.beforeAfterArrow}>
                   <Wand2 size={16} color={colors.primary} strokeWidth={1.5} />
                 </View>
                 <View style={styles.beforeAfterItem}>
-                  {selectedLook && <Image source={{ uri: selectedLook.uri }} style={styles.beforeAfterImage} resizeMode="cover" />}
+                  {selectedLook && <Image source={{ uri: selectedLook.uri }} style={styles.beforeAfterImage} resizeMode="contain" />}
                   <View style={[styles.beforeAfterLabel, { backgroundColor: colors.primary }]}><Text style={[styles.beforeAfterLabelText, { color: colors.bg }]}>After</Text></View>
                 </View>
               </View>

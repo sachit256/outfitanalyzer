@@ -118,7 +118,7 @@ export default function ProfileScreen() {
     setPhotoPickerOpen(false);
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== "granted") { Alert.alert("Permission needed", "Please allow photo library access in Settings."); return; }
-    const picked = await ImagePicker.launchImageLibraryAsync({ quality: 0.85, allowsEditing: true, aspect: [1, 1] });
+    const picked = await ImagePicker.launchImageLibraryAsync({ quality: 0.85 });
     if (!picked.canceled) {
       const uri = picked.assets[0].uri;
       setProfilePhoto(uri);
@@ -130,7 +130,7 @@ export default function ProfileScreen() {
     setPhotoPickerOpen(false);
     const { status } = await ImagePicker.requestCameraPermissionsAsync();
     if (status !== "granted") { Alert.alert("Permission needed", "Please allow camera access in Settings."); return; }
-    const picked = await ImagePicker.launchCameraAsync({ quality: 0.85, allowsEditing: true, aspect: [1, 1] });
+    const picked = await ImagePicker.launchCameraAsync({ quality: 0.85 });
     if (!picked.canceled) {
       const uri = picked.assets[0].uri;
       setProfilePhoto(uri);
@@ -504,8 +504,8 @@ const s = StyleSheet.create({
 
   // ── My Photo card
   photoCard:         { backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.cardBorder, overflow: "hidden" },
-  photoPreviewWrap:  { width: "100%", aspectRatio: 2.4, backgroundColor: colors.surface },
-  photoPreview:      { width: "100%", height: "100%" },
+  photoPreviewWrap:  { width: "100%", height: 230, backgroundColor: "#0a0a0a" },
+  photoPreview:      { width: "100%", height: 230 },
   photoEmpty:        { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 28 },
   photoEmptyIcon:    { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.primary + "14", borderWidth: 1, borderColor: colors.primary + "30", alignItems: "center", justifyContent: "center" },
   photoEmptyTitle:   { fontSize: 15, fontWeight: "700" as const, color: colors.textPrimary },
