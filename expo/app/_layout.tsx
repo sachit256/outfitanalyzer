@@ -11,10 +11,11 @@ const queryClient = new QueryClient();
 function RootLayoutNav() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="(tabs)" />
-      <Stack.Screen name="onboarding" />
-      <Stack.Screen name="results" />
-      <Stack.Screen name="enhancements" />
+      <Stack.Screen name="(tabs)"      />
+      <Stack.Screen name="analyze"     />
+      <Stack.Screen name="onboarding"  />
+      <Stack.Screen name="results"     />
+      <Stack.Screen name="enhancements"/>
     </Stack>
   );
 }

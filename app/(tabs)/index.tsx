@@ -1,327 +1,371 @@
-import React, { useEffect, useRef } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, SafeAreaView,
-  Animated, StatusBar, Platform,
+  Animated, StatusBar, Platform, ScrollView,
 } from "react-native";
 import { useRouter } from "expo-router";
-import * as ImagePicker from "expo-image-picker";
-import { Camera, Image as ImageIcon, Sparkles, Zap, Star, TrendingUp } from "lucide-react-native";
-import { useMutation } from "@tanstack/react-query";
-import { generateObject } from "@rork-ai/toolkit-sdk";
-import { z } from "zod";
-import MagicalLoader from "@/components/MagicalLoader";
+import { useFocusEffect } from "expo-router";
+import { Sparkles, Camera, Fingerprint, Shirt, Star, Zap, TrendingUp, ChevronRight, Lock } from "lucide-react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import colors from "@/constants/colors";
 
 const ND = Platform.OS !== "web";
 
-const analysisSchema = z.object({
-  overall_rating: z.number().min(1).max(10),
-  style_category: z.string(),
-  strengths: z.array(z.string()),
-  improvements: z.array(z.string()),
-  color_analysis: z.string(),
-  fit_analysis: z.string(),
-  hairstyle_suggestions: z.object({
-    current_assessment: z.string(),
-    suggestions: z.array(z.string()),
-  }),
-  alternative_looks: z.array(z.object({ title: z.string(), description: z.string(), items: z.array(z.string()) })),
-  style_enhancements: z.array(z.object({
-    title: z.string(), description: z.string(), items: z.array(z.string()),
-    shopping_items: z.array(z.object({ name: z.string(), type: z.string(), search_query: z.string() })),
-  })),
-});
+function getGreeting() {
+  const h = new Date().getHours();
+  if (h < 12) return "Good Morning";
+  if (h < 18) return "Good Afternoon";
+  return "Good Evening";
+}
 
-const STATS = [
-  { icon: Star, value: "10/10", label: "Style Score" },
-  { icon: Zap, value: "Instant", label: "Analysis" },
-  { icon: TrendingUp, value: "2025", label: "Trend-Ready" },
-];
+function getTribe(analyses: any[]) {
+  const text = analyses.map((a: any) => a.category.toLowerCase()).join(" ");
+  if (text.match(/luxury|quiet|minimal|refined/)) return "Quiet Luxury";
+  if (text.match(/street|urban|casual|hype/))     return "Streetcore";
+  if (text.match(/classic|formal|elegant/))        return "Classic Elegance";
+  if (text.match(/dark|academic|gothic/))          return "Dark Academia";
+  if (text.match(/boho|bohemian|romantic/))        return "Bohemian Romance";
+  return "Modern Eclectic";
+}
 
-export default function HomeScreen() {
+export default function DashboardScreen() {
   const router = useRouter();
+  const [analyses, setAnalyses]     = useState<any[]>([]);
+  const [wardrobeCount, setWardrobe]= useState(0);
+  const [dataLoaded, setDataLoaded] = useState(false);
 
-  const badgeFade  = useRef(new Animated.Value(0)).current;
-  const badgeY     = useRef(new Animated.Value(18)).current;
-  const logoFade   = useRef(new Animated.Value(0)).current;
-  const logoY      = useRef(new Animated.Value(24)).current;
-  const tagsFade   = useRef(new Animated.Value(0)).current;
-  const tagsY      = useRef(new Animated.Value(20)).current;
-  const actionFade = useRef(new Animated.Value(0)).current;
-  const actionY    = useRef(new Animated.Value(28)).current;
-  const floatAnim  = useRef(new Animated.Value(0)).current;
-  const breathAnim = useRef(new Animated.Value(0)).current;
-  const shimmer    = useRef(new Animated.Value(0)).current;
-  const pulseScale = useRef(new Animated.Value(1)).current;
-  const pulseOp    = useRef(new Animated.Value(0.7)).current;
-  const orb1X      = useRef(new Animated.Value(0)).current;
-  const orb1Y      = useRef(new Animated.Value(0)).current;
-  const orb2X      = useRef(new Animated.Value(0)).current;
-  const orb2Y      = useRef(new Animated.Value(0)).current;
-  const camScale   = useRef(new Animated.Value(1)).current;
-  const galScale   = useRef(new Animated.Value(1)).current;
+  // Animations
+  const headerFade  = useRef(new Animated.Value(0)).current;
+  const heroFade    = useRef(new Animated.Value(0)).current;
+  const heroY       = useRef(new Animated.Value(24)).current;
+  const card1Fade   = useRef(new Animated.Value(0)).current;
+  const card1Y      = useRef(new Animated.Value(20)).current;
+  const card2Fade   = useRef(new Animated.Value(0)).current;
+  const card2Y      = useRef(new Animated.Value(20)).current;
+  const statsFade   = useRef(new Animated.Value(0)).current;
+  const statsY      = useRef(new Animated.Value(16)).current;
+  const shimmer     = useRef(new Animated.Value(0)).current;
+  const pulseScale  = useRef(new Animated.Value(1)).current;
+  const pulseOp     = useRef(new Animated.Value(0.6)).current;
+  const floatAnim   = useRef(new Animated.Value(0)).current;
+  const orb1X       = useRef(new Animated.Value(0)).current;
+  const orb1Y       = useRef(new Animated.Value(0)).current;
+  const orb2X       = useRef(new Animated.Value(0)).current;
+  const analyzeScale= useRef(new Animated.Value(1)).current;
+
+  useFocusEffect(useCallback(() => {
+    loadData();
+  }, []));
+
+  const loadData = async () => {
+    try {
+      const [dnaRaw, wardrobeRaw, onboarding] = await Promise.all([
+        AsyncStorage.getItem("style_dna_history"),
+        AsyncStorage.getItem("wardrobe_items"),
+        AsyncStorage.getItem("hasSeenOnboarding"),
+      ]);
+      if (!onboarding) {
+        await AsyncStorage.setItem("hasSeenOnboarding", "true");
+        router.replace("/onboarding" as any);
+        return;
+      }
+      setAnalyses(dnaRaw ? JSON.parse(dnaRaw) : []);
+      const items = wardrobeRaw ? JSON.parse(wardrobeRaw) : [];
+      setWardrobe(items.length);
+      setDataLoaded(true);
+    } catch {
+      setDataLoaded(true);
+    }
+  };
 
   useEffect(() => {
-    const checkOnboarding = async () => {
-      const seen = await AsyncStorage.getItem("hasSeenOnboarding");
-      if (!seen) { await AsyncStorage.setItem("hasSeenOnboarding", "true"); router.replace("/onboarding"); }
-    };
-    checkOnboarding();
-
-    const stagger = (fade: Animated.Value, y: Animated.Value, delay: number) =>
+    // Entrance stagger
+    Animated.stagger(80, [
       Animated.parallel([
-        Animated.timing(fade, { toValue: 1, duration: 700, delay, useNativeDriver: ND }),
-        Animated.timing(y,    { toValue: 0, duration: 600, delay, useNativeDriver: ND }),
-      ]);
-
-    Animated.sequence([
-      stagger(badgeFade, badgeY, 100),
-      stagger(logoFade,  logoY,  0),
-      stagger(tagsFade,  tagsY,  0),
-      stagger(actionFade,actionY,0),
-    ]).start();
-
-    Animated.loop(Animated.sequence([
-      Animated.timing(floatAnim, { toValue: 1, duration: 3000, useNativeDriver: ND }),
-      Animated.timing(floatAnim, { toValue: 0, duration: 3000, useNativeDriver: ND }),
-    ])).start();
-    Animated.loop(Animated.sequence([
-      Animated.timing(breathAnim, { toValue: 1, duration: 2400, useNativeDriver: ND }),
-      Animated.timing(breathAnim, { toValue: 0, duration: 2400, useNativeDriver: ND }),
-    ])).start();
-    Animated.loop(Animated.sequence([
-      Animated.timing(shimmer, { toValue: 1, duration: 1800, useNativeDriver: ND }),
-      Animated.timing(shimmer, { toValue: 0, duration: 1800, useNativeDriver: ND }),
-    ])).start();
-    Animated.loop(Animated.sequence([
-      Animated.parallel([
-        Animated.timing(pulseScale, { toValue: 1.55, duration: 1600, useNativeDriver: ND }),
-        Animated.timing(pulseOp,    { toValue: 0,    duration: 1600, useNativeDriver: ND }),
+        Animated.timing(headerFade, { toValue: 1, duration: 600, useNativeDriver: ND }),
       ]),
       Animated.parallel([
-        Animated.timing(pulseScale, { toValue: 1,   duration: 0, useNativeDriver: ND }),
+        Animated.timing(heroFade, { toValue: 1, duration: 600, useNativeDriver: ND }),
+        Animated.timing(heroY,    { toValue: 0, duration: 500, useNativeDriver: ND }),
+      ]),
+      Animated.parallel([
+        Animated.timing(card1Fade,  { toValue: 1, duration: 500, useNativeDriver: ND }),
+        Animated.timing(card1Y,     { toValue: 0, duration: 450, useNativeDriver: ND }),
+      ]),
+      Animated.parallel([
+        Animated.timing(card2Fade,  { toValue: 1, duration: 500, useNativeDriver: ND }),
+        Animated.timing(card2Y,     { toValue: 0, duration: 450, useNativeDriver: ND }),
+      ]),
+      Animated.parallel([
+        Animated.timing(statsFade,  { toValue: 1, duration: 500, useNativeDriver: ND }),
+        Animated.timing(statsY,     { toValue: 0, duration: 450, useNativeDriver: ND }),
+      ]),
+    ]).start();
+
+    // Looping animations
+    Animated.loop(Animated.sequence([
+      Animated.timing(shimmer,   { toValue: 1, duration: 2000, useNativeDriver: ND }),
+      Animated.timing(shimmer,   { toValue: 0, duration: 2000, useNativeDriver: ND }),
+    ])).start();
+    Animated.loop(Animated.sequence([
+      Animated.parallel([
+        Animated.timing(pulseScale, { toValue: 1.6, duration: 1800, useNativeDriver: ND }),
+        Animated.timing(pulseOp,    { toValue: 0,   duration: 1800, useNativeDriver: ND }),
+      ]),
+      Animated.parallel([
+        Animated.timing(pulseScale, { toValue: 1, duration: 0, useNativeDriver: ND }),
         Animated.timing(pulseOp,    { toValue: 0.6, duration: 0, useNativeDriver: ND }),
       ]),
     ])).start();
     Animated.loop(Animated.sequence([
-      Animated.timing(orb1X, { toValue: 30,  duration: 6000, useNativeDriver: ND }),
-      Animated.timing(orb1X, { toValue: -20, duration: 5000, useNativeDriver: ND }),
+      Animated.timing(floatAnim, { toValue: 1, duration: 3200, useNativeDriver: ND }),
+      Animated.timing(floatAnim, { toValue: 0, duration: 3200, useNativeDriver: ND }),
+    ])).start();
+    Animated.loop(Animated.sequence([
+      Animated.timing(orb1X, { toValue: 28,  duration: 7000, useNativeDriver: ND }),
+      Animated.timing(orb1X, { toValue: -18, duration: 6000, useNativeDriver: ND }),
       Animated.timing(orb1X, { toValue: 0,   duration: 5000, useNativeDriver: ND }),
     ])).start();
     Animated.loop(Animated.sequence([
-      Animated.timing(orb1Y, { toValue: 20,  duration: 7000, useNativeDriver: ND }),
-      Animated.timing(orb1Y, { toValue: -15, duration: 6000, useNativeDriver: ND }),
+      Animated.timing(orb1Y, { toValue: 20,  duration: 6000, useNativeDriver: ND }),
+      Animated.timing(orb1Y, { toValue: -15, duration: 5500, useNativeDriver: ND }),
       Animated.timing(orb1Y, { toValue: 0,   duration: 5000, useNativeDriver: ND }),
     ])).start();
     Animated.loop(Animated.sequence([
-      Animated.timing(orb2X, { toValue: -25, duration: 8000, useNativeDriver: ND }),
-      Animated.timing(orb2X, { toValue: 15,  duration: 7000, useNativeDriver: ND }),
+      Animated.timing(orb2X, { toValue: -22, duration: 8000, useNativeDriver: ND }),
+      Animated.timing(orb2X, { toValue: 14,  duration: 7000, useNativeDriver: ND }),
       Animated.timing(orb2X, { toValue: 0,   duration: 6000, useNativeDriver: ND }),
-    ])).start();
-    Animated.loop(Animated.sequence([
-      Animated.timing(orb2Y, { toValue: -30, duration: 7000, useNativeDriver: ND }),
-      Animated.timing(orb2Y, { toValue: 20,  duration: 6000, useNativeDriver: ND }),
-      Animated.timing(orb2Y, { toValue: 0,   duration: 7000, useNativeDriver: ND }),
     ])).start();
   }, []);
 
-  const floatY      = floatAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -10] });
-  const logoScale   = breathAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 1.04] });
-  const ringOpacity = shimmer.interpolate({ inputRange: [0, 1], outputRange: [0.45, 1] });
-  const glowOpacity = breathAnim.interpolate({ inputRange: [0, 1], outputRange: [0.12, 0.28] });
+  const shimmerOp  = shimmer.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1] });
+  const floatY     = floatAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -7] });
 
-  const analysisMutation = useMutation({
-    mutationFn: async (imageUri: string) => {
-      const response = await fetch(imageUri);
-      const blob = await response.blob();
-      const base64 = await new Promise<string>((resolve) => {
-        const reader = new FileReader();
-        reader.onloadend = () => resolve(reader.result as string);
-        reader.readAsDataURL(blob);
-      });
-      const analysis = await generateObject({
-        messages: [{ role: "user", content: [
-          { type: "image", image: base64 },
-          { type: "text", text: "Analyze this outfit in detail: 1) Rate 1-10, 2) Style category, 3) 3-4 strengths, 4) 3-4 improvements, 5) Color analysis, 6) Fit analysis, 7) Hairstyle assessment + 3-4 suggestions, 8) 3 alternative looks, 9) 3 style enhancements with title, description, items to add, and 2-3 shopping_items (name, type, search_query for finding online). Be specific and constructive with fashion-forward market trend insights." },
-        ]}],
-        schema: analysisSchema,
-      });
-      return { analysis, imageUri, base64 };
-    },
-    onSuccess: async (data) => {
-      try {
-        const raw = await AsyncStorage.getItem("style_dna_history");
-        const history = raw ? JSON.parse(raw) : [];
-        history.push({
-          date: new Date().toISOString(),
-          rating: data.analysis.overall_rating,
-          category: data.analysis.style_category,
-          strengths: data.analysis.strengths,
-          color_analysis: data.analysis.color_analysis,
-        });
-        await AsyncStorage.setItem("style_dna_history", JSON.stringify(history));
-      } catch (_) {}
-      router.push({
-        pathname: "/results" as any,
-        params: { imageUri: data.base64, imageBase64: data.base64, analysis: JSON.stringify(data.analysis) },
-      } as any);
-    },
-  });
+  const pressIn  = (a: Animated.Value) => Animated.spring(a, { toValue: 0.95, useNativeDriver: ND, speed: 40, bounciness: 4  }).start();
+  const pressOut = (a: Animated.Value) => Animated.spring(a, { toValue: 1,    useNativeDriver: ND, speed: 20, bounciness: 10 }).start();
 
-  const handleImagePick = async (useCamera: boolean) => {
-    const { status } = useCamera
-      ? await ImagePicker.requestCameraPermissionsAsync()
-      : await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== "granted") { alert("Permission required to access photos"); return; }
-    const result = useCamera
-      ? await ImagePicker.launchCameraAsync({ allowsEditing: true, aspect: [3, 4], quality: 0.6 })
-      : await ImagePicker.launchImageLibraryAsync({ allowsEditing: true, aspect: [3, 4], quality: 0.6 });
-    if (!result.canceled) analysisMutation.mutate(result.assets[0].uri);
-  };
-
-  const pressIn  = (a: Animated.Value) => Animated.spring(a, { toValue: 0.94, useNativeDriver: ND, speed: 40, bounciness: 4  }).start();
-  const pressOut = (a: Animated.Value) => Animated.spring(a, { toValue: 1,    useNativeDriver: ND, speed: 20, bounciness: 8  }).start();
-  const disabled = analysisMutation.isPending;
+  const tribe    = analyses.length > 0 ? getTribe(analyses) : null;
+  const avgScore = analyses.length > 0 ? Math.round(analyses.reduce((s: number, a: any) => s + a.rating, 0) / analyses.length * 10) / 10 : null;
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
+      <StatusBar barStyle="light-content" />
+
+      {/* Background orbs */}
       <Animated.View style={[styles.orb1, { transform: [{ translateX: orb1X }, { translateY: orb1Y }] }]} />
-      <Animated.View style={[styles.orb2, { transform: [{ translateX: orb2X }, { translateY: orb2Y }] }]} />
-      <Animated.View style={[styles.orb3, { transform: [{ translateX: orb1X }] }]} />
+      <Animated.View style={[styles.orb2, { transform: [{ translateX: orb2X }] }]} />
 
-      <View style={styles.content}>
-        <Animated.View style={[styles.badgeWrap, { opacity: badgeFade, transform: [{ translateY: badgeY }] }]}>
-          <View style={styles.topBadge}>
-            <View style={styles.liveDot} />
-            <Text style={styles.topBadgeText}>AI POWERED STYLIST</Text>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
+
+        {/* Header */}
+        <Animated.View style={[styles.header, { opacity: headerFade }]}>
+          <View>
+            <Text style={styles.greeting}>{getGreeting()}</Text>
+            <Text style={styles.headerTitle}>Your Style Hub</Text>
           </View>
-        </Animated.View>
-
-        <Animated.View style={[styles.hero, { opacity: logoFade, transform: [{ translateY: logoY }] }]}>
-          <Animated.View style={{ transform: [{ translateY: floatY }, { scale: logoScale }] }}>
-            <Animated.View style={[styles.iconGlow, { opacity: glowOpacity }]} />
-            <Animated.View style={[styles.pulseRing, { transform: [{ scale: pulseScale }], opacity: pulseOp }]} />
-            <Animated.View style={[styles.iconRing, { opacity: ringOpacity }]}>
-              <View style={styles.iconInner}>
-                <Sparkles size={40} color={colors.primary} strokeWidth={1.4} />
-              </View>
-            </Animated.View>
+          <Animated.View style={{ opacity: shimmerOp }}>
+            <View style={styles.headerBadge}>
+              <View style={styles.liveDot} />
+              <Text style={styles.headerBadgeText}>LIVE AI</Text>
+            </View>
           </Animated.View>
-          <View style={styles.titleBlock}>
-            <Text style={styles.title}>StyleSense</Text>
-            <Text style={styles.titleAccent}>AI</Text>
-          </View>
-          <Text style={styles.subtitle}>Upload your outfit. Get expert AI analysis{"\n"}and on-trend style recommendations.</Text>
         </Animated.View>
 
-        <Animated.View style={[styles.statsRow, { opacity: tagsFade, transform: [{ translateY: tagsY }] }]}>
-          {STATS.map((stat, i) => {
-            const Icon = stat.icon;
-            return (
-              <React.Fragment key={i}>
-                <View style={styles.statItem}>
-                  <Icon size={14} color={colors.primary} strokeWidth={2} />
-                  <Text style={styles.statValue}>{stat.value}</Text>
-                  <Text style={styles.statLabel}>{stat.label}</Text>
+        {/* Hero Analyze CTA */}
+        <Animated.View style={[{ opacity: heroFade, transform: [{ translateY: heroY }] }]}>
+          <Animated.View style={{ transform: [{ scale: analyzeScale }] }}>
+            <TouchableOpacity
+              style={styles.analyzeHero}
+              onPress={() => router.push("/analyze" as any)}
+              onPressIn={() => pressIn(analyzeScale)}
+              onPressOut={() => pressOut(analyzeScale)}
+              activeOpacity={1}
+            >
+              <View style={styles.analyzeHeroGlow} />
+              <View style={styles.analyzeLeft}>
+                <Animated.View style={{ transform: [{ translateY: floatY }] }}>
+                  <View style={styles.analyzeIconWrap}>
+                    <Animated.View style={[styles.analyzePulse, { transform: [{ scale: pulseScale }], opacity: pulseOp }]} />
+                    <Sparkles size={32} color={colors.primary} strokeWidth={1.5} />
+                  </View>
+                </Animated.View>
+                <View style={styles.analyzeText}>
+                  <Text style={styles.analyzeTitle}>Analyze Your Outfit</Text>
+                  <Text style={styles.analyzeSub}>Tap to upload & get instant AI style feedback</Text>
                 </View>
-                {i < STATS.length - 1 && <View style={styles.statDivider} />}
-              </React.Fragment>
-            );
-          })}
+              </View>
+              <View style={styles.analyzeArrow}>
+                <ChevronRight size={20} color={colors.primary} strokeWidth={2.5} />
+              </View>
+            </TouchableOpacity>
+          </Animated.View>
         </Animated.View>
 
-        <Animated.View style={[styles.actionSection, { opacity: actionFade, transform: [{ translateY: actionY }] }]}>
-          <Text style={styles.actionLabel}>START YOUR ANALYSIS</Text>
-          <View style={styles.tilesRow}>
-            <Animated.View style={[styles.cameraTileWrap, { transform: [{ scale: camScale }] }]}>
-              <TouchableOpacity
-                style={[styles.cameraTile, disabled && styles.tileDisabled]}
-                onPress={() => handleImagePick(true)}
-                onPressIn={() => pressIn(camScale)}
-                onPressOut={() => pressOut(camScale)}
-                disabled={disabled} activeOpacity={1}
-              >
-                <View style={styles.cameraTileGlow} />
-                <View style={styles.cameraIconWrap}>
-                  <Camera size={32} color={colors.bg} strokeWidth={1.8} />
-                </View>
-                <Text style={styles.cameraTileTitle}>Take Photo</Text>
-                <Text style={styles.cameraTileSub}>Shoot your look</Text>
-                <View style={styles.cameraArrow}><Text style={styles.cameraArrowText}>→</Text></View>
-              </TouchableOpacity>
-            </Animated.View>
-            <Animated.View style={[styles.galleryTileWrap, { transform: [{ scale: galScale }] }]}>
-              <TouchableOpacity
-                style={[styles.galleryTile, disabled && styles.tileDisabled]}
-                onPress={() => handleImagePick(false)}
-                onPressIn={() => pressIn(galScale)}
-                onPressOut={() => pressOut(galScale)}
-                disabled={disabled} activeOpacity={1}
-              >
-                <View style={styles.galleryIconWrap}>
-                  <ImageIcon size={28} color={colors.primary} strokeWidth={1.8} />
-                </View>
-                <Text style={styles.galleryTileTitle}>Gallery</Text>
-                <Text style={styles.galleryTileSub}>Pick a photo</Text>
-              </TouchableOpacity>
-            </Animated.View>
-          </View>
-          {analysisMutation.isError && (
-            <View style={styles.errorBox}><Text style={styles.errorText}>Analysis failed. Please try again.</Text></View>
-          )}
-          <Text style={styles.privacyNote}>✦ Your photos are never stored</Text>
+        {/* Quick-action row: Camera + Gallery */}
+        <Animated.View style={[styles.quickRow, { opacity: heroFade }]}>
+          <TouchableOpacity style={styles.quickBtn} onPress={() => router.push("/analyze" as any)} activeOpacity={0.85}>
+            <Camera size={18} color={colors.primary} strokeWidth={1.8} />
+            <Text style={styles.quickBtnText}>Camera</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.quickBtn} onPress={() => router.push("/analyze" as any)} activeOpacity={0.85}>
+            <Sparkles size={18} color={colors.primary} strokeWidth={1.8} />
+            <Text style={styles.quickBtnText}>Gallery</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.quickBtn} onPress={() => router.push("/(tabs)/wardrobe" as any)} activeOpacity={0.85}>
+            <Shirt size={18} color={colors.primary} strokeWidth={1.8} />
+            <Text style={styles.quickBtnText}>Wardrobe</Text>
+          </TouchableOpacity>
         </Animated.View>
-      </View>
 
-      <MagicalLoader text="Reading your style DNA..." fullScreen visible={analysisMutation.isPending} />
+        {/* Style DNA teaser card */}
+        <Animated.View style={[{ opacity: card1Fade, transform: [{ translateY: card1Y }] }]}>
+          <TouchableOpacity
+            style={[styles.card, tribe ? styles.cardActive : styles.cardLocked]}
+            onPress={() => router.push("/(tabs)/dna" as any)}
+            activeOpacity={0.88}
+          >
+            <View style={styles.cardLeft}>
+              <View style={[styles.cardIconWrap, tribe ? styles.cardIconActive : styles.cardIconLocked]}>
+                {tribe
+                  ? <Fingerprint size={22} color={colors.primary} strokeWidth={1.8} />
+                  : <Lock size={20} color={colors.textMuted} strokeWidth={1.8} />
+                }
+              </View>
+              <View style={styles.cardText}>
+                <Text style={styles.cardTitle}>Style DNA</Text>
+                {tribe
+                  ? <Text style={styles.cardSub}>{tribe} · {avgScore}/10 avg</Text>
+                  : <Text style={styles.cardSub}>Analyze an outfit to unlock</Text>
+                }
+              </View>
+            </View>
+            <ChevronRight size={18} color={tribe ? colors.primary : colors.textMuted} strokeWidth={2} />
+          </TouchableOpacity>
+        </Animated.View>
+
+        {/* Wardrobe teaser card */}
+        <Animated.View style={[{ opacity: card2Fade, transform: [{ translateY: card2Y }] }]}>
+          <TouchableOpacity
+            style={[styles.card, wardrobeCount > 0 ? styles.cardActive : styles.cardLocked]}
+            onPress={() => router.push("/(tabs)/wardrobe" as any)}
+            activeOpacity={0.88}
+          >
+            <View style={styles.cardLeft}>
+              <View style={[styles.cardIconWrap, wardrobeCount > 0 ? styles.cardIconActive : styles.cardIconLocked]}>
+                <Shirt size={22} color={wardrobeCount > 0 ? colors.primary : colors.textMuted} strokeWidth={1.8} />
+              </View>
+              <View style={styles.cardText}>
+                <Text style={styles.cardTitle}>My Wardrobe</Text>
+                {wardrobeCount > 0
+                  ? <Text style={styles.cardSub}>{wardrobeCount} item{wardrobeCount !== 1 ? "s" : ""} scanned</Text>
+                  : <Text style={styles.cardSub}>Scan your first clothing item</Text>
+                }
+              </View>
+            </View>
+            <ChevronRight size={18} color={wardrobeCount > 0 ? colors.primary : colors.textMuted} strokeWidth={2} />
+          </TouchableOpacity>
+        </Animated.View>
+
+        {/* Stats strip */}
+        <Animated.View style={[styles.statsStrip, { opacity: statsFade, transform: [{ translateY: statsY }] }]}>
+          {[
+            { icon: <Zap size={14} color={colors.primary} strokeWidth={2} />,       label: "Looks", value: analyses.length.toString()        },
+            { icon: <Star size={14} color={colors.primary} fill={colors.primary} strokeWidth={1.5} />, label: "Avg Score", value: avgScore ? `${avgScore}` : "—" },
+            { icon: <TrendingUp size={14} color={colors.primary} strokeWidth={2} />, label: "Wardrobe", value: wardrobeCount.toString()        },
+          ].map((stat, i) => (
+            <View key={i} style={[styles.statBox, i < 2 && { borderRightWidth: 1, borderRightColor: colors.separator }]}>
+              {stat.icon}
+              <Text style={styles.statVal}>{stat.value}</Text>
+              <Text style={styles.statLbl}>{stat.label}</Text>
+            </View>
+          ))}
+        </Animated.View>
+
+        {/* Recent history */}
+        {analyses.length > 0 && (
+          <Animated.View style={{ opacity: statsFade }}>
+            <View style={styles.sectionRow}>
+              <View style={styles.sectionDot} />
+              <Text style={styles.sectionTitle}>RECENT ANALYSES</Text>
+            </View>
+            {[...analyses].reverse().slice(0, 3).map((a: any, i: number) => (
+              <View key={i} style={styles.historyItem}>
+                <View style={styles.historyDot} />
+                <View style={styles.historyBody}>
+                  <Text style={styles.historyCat}>{a.category}</Text>
+                  <Text style={styles.historyDate}>{new Date(a.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</Text>
+                </View>
+                <View style={styles.historyScore}>
+                  <Text style={styles.historyScoreText}>{a.rating}/10</Text>
+                </View>
+              </View>
+            ))}
+          </Animated.View>
+        )}
+
+        <View style={{ height: 24 }} />
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
-  orb1: { position: "absolute", width: 380, height: 380, borderRadius: 190, backgroundColor: colors.primary, opacity: 0.05, top: -120, left: -100 },
-  orb2: { position: "absolute", width: 300, height: 300, borderRadius: 150, backgroundColor: colors.accent,  opacity: 0.04, bottom: 80, right: -80 },
-  orb3: { position: "absolute", width: 200, height: 200, borderRadius: 100, backgroundColor: colors.primary, opacity: 0.03, bottom: 200, left: 60 },
-  content: { flex: 1, paddingHorizontal: 22, paddingTop: 12, paddingBottom: 10, justifyContent: "space-between" },
-  badgeWrap: { alignItems: "center", paddingTop: 6 },
-  topBadge: { flexDirection: "row", alignItems: "center", backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 7, gap: 8 },
+  orb1: { position: "absolute", width: 360, height: 360, borderRadius: 180, backgroundColor: colors.primary, opacity: 0.05, top: -80, right: -100 },
+  orb2: { position: "absolute", width: 260, height: 260, borderRadius: 130, backgroundColor: colors.accent,  opacity: 0.03, bottom: 120, left: -80 },
+
+  scroll: { paddingHorizontal: 18, paddingBottom: 16, gap: 14 },
+
+  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: 14, paddingBottom: 4 },
+  greeting: { fontSize: 13, color: colors.textMuted, fontWeight: "500" as const },
+  headerTitle: { fontSize: 24, fontWeight: "800" as const, color: colors.textPrimary, letterSpacing: -0.6, marginTop: 2 },
+  headerBadge: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 7 },
   liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.success },
-  topBadgeText: { fontSize: 11, fontWeight: "700" as const, color: colors.textSecondary, letterSpacing: 1.8 },
-  hero: { alignItems: "center", gap: 14 },
-  iconGlow: { position: "absolute", width: 150, height: 150, borderRadius: 75, backgroundColor: colors.primary, top: -25, left: -25, zIndex: 0 },
-  pulseRing: { position: "absolute", width: 100, height: 100, borderRadius: 50, borderWidth: 1.5, borderColor: colors.primary, top: 0, left: 0, zIndex: 1 },
-  iconRing: { width: 100, height: 100, borderRadius: 50, borderWidth: 1.5, borderColor: colors.primary, alignItems: "center", justifyContent: "center", zIndex: 2 },
-  iconInner: { width: 78, height: 78, borderRadius: 39, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, alignItems: "center", justifyContent: "center" },
-  titleBlock: { alignItems: "center", gap: 0 },
-  title: { fontSize: 46, fontWeight: "800" as const, color: colors.textPrimary, letterSpacing: -2, lineHeight: 50 },
-  titleAccent: { fontSize: 46, fontWeight: "800" as const, color: colors.primary, letterSpacing: -2, lineHeight: 46, marginTop: -4 },
-  subtitle: { fontSize: 15, color: colors.textSecondary, textAlign: "center", lineHeight: 23 },
-  statsRow: { flexDirection: "row", alignItems: "center", backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.cardBorder, paddingVertical: 14, paddingHorizontal: 8 },
-  statItem: { flex: 1, alignItems: "center", gap: 3 },
-  statValue: { fontSize: 15, fontWeight: "800" as const, color: colors.textPrimary },
-  statLabel: { fontSize: 10, fontWeight: "500" as const, color: colors.textMuted, letterSpacing: 0.3 },
-  statDivider: { width: 1, height: 32, backgroundColor: colors.separator },
-  actionSection: { gap: 14 },
-  actionLabel: { fontSize: 11, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2, textAlign: "center" },
-  tilesRow: { flexDirection: "row", gap: 12 },
-  cameraTileWrap: { flex: 1.5 },
-  cameraTile: { backgroundColor: colors.primary, borderRadius: 22, padding: 22, overflow: "hidden", position: "relative", minHeight: 168, justifyContent: "flex-end", gap: 4 },
-  cameraTileGlow: { position: "absolute", top: 0, left: 0, right: 0, height: "45%", backgroundColor: "rgba(255,255,255,0.12)", borderTopLeftRadius: 22, borderTopRightRadius: 22 },
-  cameraIconWrap: { width: 54, height: 54, borderRadius: 16, backgroundColor: "rgba(0,0,0,0.18)", alignItems: "center", justifyContent: "center", marginBottom: 8 },
-  cameraTileTitle: { fontSize: 18, fontWeight: "800" as const, color: colors.bg, letterSpacing: -0.3 },
-  cameraTileSub: { fontSize: 12, fontWeight: "500" as const, color: "rgba(8,8,8,0.55)" },
-  cameraArrow: { position: "absolute", top: 16, right: 16, width: 30, height: 30, borderRadius: 15, backgroundColor: "rgba(0,0,0,0.14)", alignItems: "center", justifyContent: "center" },
-  cameraArrowText: { fontSize: 16, color: colors.bg, fontWeight: "700" as const },
-  galleryTileWrap: { flex: 1 },
-  galleryTile: { backgroundColor: colors.card, borderRadius: 22, padding: 18, borderWidth: 1.5, borderColor: colors.primary + "44", minHeight: 168, justifyContent: "flex-end", gap: 4 },
-  galleryIconWrap: { width: 50, height: 50, borderRadius: 14, backgroundColor: colors.primary + "15", borderWidth: 1, borderColor: colors.primary + "30", alignItems: "center", justifyContent: "center", marginBottom: 8 },
-  galleryTileTitle: { fontSize: 16, fontWeight: "800" as const, color: colors.textPrimary, letterSpacing: -0.2 },
-  galleryTileSub: { fontSize: 11, fontWeight: "500" as const, color: colors.textMuted },
-  tileDisabled: { opacity: 0.38 },
-  privacyNote: { fontSize: 12, color: colors.textMuted, textAlign: "center", letterSpacing: 0.5 },
-  errorBox: { backgroundColor: "#2A0A0A", borderRadius: 12, padding: 14, borderWidth: 1, borderColor: "#5C1A1A" },
-  errorText: { fontSize: 14, color: colors.accent, textAlign: "center" },
+  headerBadgeText: { fontSize: 11, fontWeight: "700" as const, color: colors.textSecondary, letterSpacing: 1.5 },
+
+  // Main CTA
+  analyzeHero: { backgroundColor: colors.card, borderRadius: 22, padding: 20, borderWidth: 1.5, borderColor: colors.primary + "33", flexDirection: "row", alignItems: "center", overflow: "hidden" },
+  analyzeHeroGlow: { position: "absolute", top: 0, left: 0, right: 0, height: "50%", backgroundColor: colors.primary, opacity: 0.04 },
+  analyzeLeft: { flex: 1, flexDirection: "row", alignItems: "center", gap: 14 },
+  analyzeIconWrap: { width: 58, height: 58, borderRadius: 18, backgroundColor: colors.primary + "14", borderWidth: 1, borderColor: colors.primary + "30", alignItems: "center", justifyContent: "center", position: "relative" },
+  analyzePulse: { position: "absolute", width: 58, height: 58, borderRadius: 18, borderWidth: 1.5, borderColor: colors.primary },
+  analyzeText: { flex: 1, gap: 4 },
+  analyzeTitle: { fontSize: 18, fontWeight: "800" as const, color: colors.textPrimary, letterSpacing: -0.3 },
+  analyzeSub: { fontSize: 13, color: colors.textSecondary, lineHeight: 18 },
+  analyzeArrow: { width: 36, height: 36, borderRadius: 12, backgroundColor: colors.primary + "14", alignItems: "center", justifyContent: "center" },
+
+  // Quick row
+  quickRow: { flexDirection: "row", gap: 10 },
+  quickBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, borderRadius: 14, paddingVertical: 12 },
+  quickBtnText: { fontSize: 12, fontWeight: "700" as const, color: colors.textSecondary },
+
+  // Feature cards
+  card: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderRadius: 18, padding: 16, borderWidth: 1 },
+  cardActive: { backgroundColor: colors.card, borderColor: colors.primary + "30" },
+  cardLocked: { backgroundColor: colors.card, borderColor: colors.cardBorder, opacity: 0.75 },
+  cardLeft: { flexDirection: "row", alignItems: "center", gap: 14, flex: 1 },
+  cardIconWrap: { width: 46, height: 46, borderRadius: 14, alignItems: "center", justifyContent: "center" },
+  cardIconActive: { backgroundColor: colors.primary + "14", borderWidth: 1, borderColor: colors.primary + "30" },
+  cardIconLocked: { backgroundColor: colors.surface },
+  cardText: { flex: 1, gap: 3 },
+  cardTitle: { fontSize: 16, fontWeight: "700" as const, color: colors.textPrimary },
+  cardSub: { fontSize: 12, color: colors.textMuted },
+
+  // Stats strip
+  statsStrip: { flexDirection: "row", backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.cardBorder, paddingVertical: 16 },
+  statBox: { flex: 1, alignItems: "center", gap: 4 },
+  statVal: { fontSize: 18, fontWeight: "800" as const, color: colors.textPrimary },
+  statLbl: { fontSize: 10, color: colors.textMuted, letterSpacing: 0.3 },
+
+  // Recent
+  sectionRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4, marginTop: 4 },
+  sectionDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.primary },
+  sectionTitle: { fontSize: 11, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2 },
+  historyItem: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.separator },
+  historyDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.primary, flexShrink: 0 },
+  historyBody: { flex: 1, gap: 2 },
+  historyCat: { fontSize: 14, fontWeight: "600" as const, color: colors.textPrimary },
+  historyDate: { fontSize: 11, color: colors.textMuted },
+  historyScore: { backgroundColor: colors.card, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1, borderColor: colors.cardBorder },
+  historyScoreText: { fontSize: 13, fontWeight: "700" as const, color: colors.primary },
 });
