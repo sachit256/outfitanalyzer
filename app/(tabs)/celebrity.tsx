@@ -361,8 +361,9 @@ export default function CelebrityScreen() {
     if (!picked.canceled) {
       const uri = picked.assets[0].uri;
       setMyPhoto(uri);
+      setTryOnResult(null);
+      tryOnMutation.reset();
       await AsyncStorage.setItem(MY_PHOTO_KEY, uri);
-      if (photo) runTryOn(uri, photo);
     }
   };
 
