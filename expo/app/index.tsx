@@ -10,6 +10,7 @@ import { useMutation } from "@tanstack/react-query";
 import { generateObject } from "@rork-ai/toolkit-sdk";
 import { z } from "zod";
 import MagicalLoader from "@/components/MagicalLoader";
+import BottomNav from "@/components/BottomNav";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import colors from "@/constants/colors";
 
@@ -280,6 +281,7 @@ export default function LandingScreen() {
         </Animated.View>
       </View>
 
+      <BottomNav activeTab="analyze" />
       <MagicalLoader text="Reading your style DNA..." fullScreen visible={analysisMutation.isPending} />
     </SafeAreaView>
   );
