@@ -42,6 +42,7 @@ import * as Sharing from "expo-sharing";
 import * as MediaLibrary from "expo-media-library";
 import { File, Paths } from "expo-file-system";
 import MagicalLoader from "@/components/MagicalLoader";
+import BottomNav from "@/components/BottomNav";
 import colors from "@/constants/colors";
 
 const { width } = Dimensions.get("window");
@@ -540,6 +541,7 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
       </Modal>
 
       <MagicalLoader text={`Applying "${promptText || "change"}"...`} fullScreen visible={isLoading} />
+      <BottomNav activeTab="analyze" />
     </SafeAreaView>
   );
 }
