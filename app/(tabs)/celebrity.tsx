@@ -89,12 +89,21 @@ function colorFromName(c: string): string {
 }
 
 async function toBase64(uri: string): Promise<string> {
-  const resp = await fetch(uri);
-  const blob = await resp.blob();
-  return new Promise<string>((resolve) => {
-    const reader = new FileReader();
-    reader.onloadend = () => resolve(reader.result as string);
-    reader.readAsDataURL(blob);
+  // Already a data URL — return immediately, no network call needed
+  if (uri.startsWith("data:")) return uri;
+  // Use XMLHttpRequest to avoid browser-extension fetch interception
+  return new Promise<string>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.responseType = "blob";
+    xhr.onload = () => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result as string);
+      reader.onerror = reject;
+      reader.readAsDataURL(xhr.response);
+    };
+    xhr.onerror = () => reject(new Error("Failed to load image"));
+    xhr.open("GET", uri);
+    xhr.send();
   });
 }
 
