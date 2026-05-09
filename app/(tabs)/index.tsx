@@ -380,8 +380,8 @@ const styles = StyleSheet.create({
   errorText:       { fontSize: 14, color: colors.accent, textAlign: "center" },
 
   // Profile avatar in ActionBar
-  profileBtn:      { width: 38, height: 38, borderRadius: 19, overflow: "hidden" },
-  profileImg:      { width: 38, height: 38, borderRadius: 19, borderWidth: 2, borderColor: colors.primary + "80" },
-  profileCircle:   { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: colors.primary + "60" },
-  profileInitials: { fontSize: 13, fontWeight: "800" as const, color: colors.bg },
+  profileBtn:      { width: 38, height: 38, borderRadius: 19 },
+  profileImg:      { width: 38, height: 38, borderRadius: 19, borderWidth: 2, borderColor: colors.primary },
+  profileCircle:   { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
+  profileInitials: { fontSize: 13, fontWeight: "800" as const, color: "#080808" },
 });
