@@ -3,6 +3,7 @@ import React, { useRef } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, Animated, Platform } from "react-native";
 import { Sparkles, Fingerprint, Shirt, Crown } from "lucide-react-native";
 import colors from "@/constants/colors";
+import StyleMuse from "@/components/StyleMuse";
 
 const ND = Platform.OS !== "web";
 
@@ -59,13 +60,16 @@ function CustomTabBar({ state, navigation }: any) {
 
 export default function TabLayout() {
   return (
-    <Tabs tabBar={(props) => <CustomTabBar {...props} />} screenOptions={{ headerShown: false }}>
-      <Tabs.Screen name="index"     options={{ title: "Analyze"   }} />
-      <Tabs.Screen name="dna"       options={{ title: "Style DNA" }} />
-      <Tabs.Screen name="wardrobe"  options={{ title: "Wardrobe"  }} />
-      <Tabs.Screen name="celebrity" options={{ title: "Celebrity" }} />
-      <Tabs.Screen name="profile"   options={{ href: null }}         />
-    </Tabs>
+    <View style={{ flex: 1 }}>
+      <Tabs tabBar={(props) => <CustomTabBar {...props} />} screenOptions={{ headerShown: false }}>
+        <Tabs.Screen name="index"     options={{ title: "Analyze"   }} />
+        <Tabs.Screen name="dna"       options={{ title: "Style DNA" }} />
+        <Tabs.Screen name="wardrobe"  options={{ title: "Wardrobe"  }} />
+        <Tabs.Screen name="celebrity" options={{ title: "Celebrity" }} />
+        <Tabs.Screen name="profile"   options={{ href: null }}         />
+      </Tabs>
+      <StyleMuse />
+    </View>
   );
 }
 
