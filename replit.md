@@ -4,6 +4,23 @@ An AI-powered outfit analyzer and personal stylist app built with React Native (
 
 ## Features
 
+### Login / Sign Up
+- Full-screen auth screen with dark luxury theme matching the app
+- Toggle between Sign In and Create Account modes
+- Email + password fields with show/hide password toggle
+- Local auth stored on-device via AsyncStorage (no external backend)
+- Auth guard: unauthenticated users are redirected to the auth screen automatically
+
+### Profile Tab
+- Gold avatar circle showing your initials (or your uploaded photo)
+- Tap avatar to change profile photo (shared with Celebrity try-on)
+- Inline name editing with tap-to-edit and Save confirmation
+- Member since date
+- Stats row: Wardrobe items count, Analyses, Celeb Matches
+- Preferences menu: Notifications, Style Preferences, Privacy
+- Support menu: Help & FAQ, Rate the App
+- Sign Out button
+
 ### Analyze Tab
 - Upload or take a photo of any outfit
 - Get detailed AI style analysis: rating (1–10), category, strengths, areas for improvement, color palette, and fit assessment
