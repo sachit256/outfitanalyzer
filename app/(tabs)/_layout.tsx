@@ -1,15 +1,16 @@
 import { Tabs } from "expo-router";
 import React, { useRef } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, Animated, Platform } from "react-native";
-import { Sparkles, Fingerprint, Shirt } from "lucide-react-native";
+import { Sparkles, Fingerprint, Shirt, Crown } from "lucide-react-native";
 import colors from "@/constants/colors";
 
 const ND = Platform.OS !== "web";
 
 const TAB_CONFIG = [
-  { name: "index",    label: "Analyze",  Icon: Sparkles    },
-  { name: "dna",      label: "Style DNA",Icon: Fingerprint },
-  { name: "wardrobe", label: "Wardrobe", Icon: Shirt       },
+  { name: "index",     label: "Analyze",   Icon: Sparkles    },
+  { name: "dna",       label: "Style DNA", Icon: Fingerprint },
+  { name: "wardrobe",  label: "Wardrobe",  Icon: Shirt       },
+  { name: "celebrity", label: "Celebrity", Icon: Crown       },
 ];
 
 function CustomTabBar({ state, navigation }: any) {
@@ -39,7 +40,7 @@ function CustomTabBar({ state, navigation }: any) {
                 {focused && <View style={styles.activeBar} />}
                 <View style={[styles.iconWrap, focused && styles.iconWrapActive]}>
                   <Icon
-                    size={22}
+                    size={20}
                     color={focused ? colors.primary : colors.textMuted}
                     strokeWidth={focused ? 2 : 1.5}
                   />
@@ -59,9 +60,10 @@ function CustomTabBar({ state, navigation }: any) {
 export default function TabLayout() {
   return (
     <Tabs tabBar={(props) => <CustomTabBar {...props} />} screenOptions={{ headerShown: false }}>
-      <Tabs.Screen name="index"    options={{ title: "Analyze"   }} />
-      <Tabs.Screen name="dna"      options={{ title: "Style DNA" }} />
-      <Tabs.Screen name="wardrobe" options={{ title: "Wardrobe"  }} />
+      <Tabs.Screen name="index"     options={{ title: "Analyze"   }} />
+      <Tabs.Screen name="dna"       options={{ title: "Style DNA" }} />
+      <Tabs.Screen name="wardrobe"  options={{ title: "Wardrobe"  }} />
+      <Tabs.Screen name="celebrity" options={{ title: "Celebrity" }} />
     </Tabs>
   );
 }
@@ -76,7 +78,7 @@ const styles = StyleSheet.create({
   },
   barInner: {
     flexDirection: "row",
-    paddingHorizontal: 8,
+    paddingHorizontal: 4,
   },
   tab: {
     flex: 1,
@@ -85,20 +87,20 @@ const styles = StyleSheet.create({
   },
   tabContent: {
     alignItems: "center",
-    gap: 4,
+    gap: 3,
     paddingTop: 6,
   },
   activeBar: {
     position: "absolute",
     top: -10,
-    width: 28,
+    width: 24,
     height: 2.5,
     borderRadius: 2,
     backgroundColor: colors.primary,
   },
   iconWrap: {
-    width: 42,
-    height: 34,
+    width: 38,
+    height: 32,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 10,
@@ -107,10 +109,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary + "14",
   },
   label: {
-    fontSize: 10,
+    fontSize: 9,
     fontWeight: "600" as const,
     color: colors.textMuted,
-    letterSpacing: 0.3,
+    letterSpacing: 0.2,
   },
   labelActive: {
     color: colors.primary,

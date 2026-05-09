@@ -1,18 +1,21 @@
 import React, { useRef } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, Animated, Platform } from "react-native";
 import { useRouter, usePathname } from "expo-router";
-import { Sparkles, Fingerprint, Shirt } from "lucide-react-native";
+import { Sparkles, Fingerprint, Shirt, Crown } from "lucide-react-native";
 import colors from "@/constants/colors";
 
 const ND = Platform.OS !== "web";
 
 const TABS = [
-  { route: "/(tabs)/",        label: "Analyze",   Icon: Sparkles    },
-  { route: "/(tabs)/dna",     label: "Style DNA", Icon: Fingerprint },
-  { route: "/(tabs)/wardrobe",label: "Wardrobe",  Icon: Shirt       },
+  { route: "/(tabs)/",         label: "Analyze",   Icon: Sparkles,    key: "analyze"   },
+  { route: "/(tabs)/dna",      label: "Style DNA", Icon: Fingerprint, key: "dna"       },
+  { route: "/(tabs)/wardrobe", label: "Wardrobe",  Icon: Shirt,       key: "wardrobe"  },
+  { route: "/(tabs)/celebrity",label: "Celebrity", Icon: Crown,       key: "celebrity" },
 ];
 
-export default function BottomNav({ activeTab }: { activeTab?: "analyze" | "dna" | "wardrobe" }) {
+type TabKey = "analyze" | "dna" | "wardrobe" | "celebrity";
+
+export default function BottomNav({ activeTab }: { activeTab?: TabKey }) {
   const router = useRouter();
   const pathname = usePathname();
   const scales = useRef(TABS.map(() => new Animated.Value(1))).current;
@@ -21,14 +24,12 @@ export default function BottomNav({ activeTab }: { activeTab?: "analyze" | "dna"
   const pressOut = (i: number) => Animated.spring(scales[i], { toValue: 1,    useNativeDriver: ND, speed: 20, bounciness: 10 }).start();
 
   const isFocused = (i: number) => {
-    if (activeTab) {
-      return (activeTab === "analyze" && i === 0) ||
-             (activeTab === "dna"     && i === 1) ||
-             (activeTab === "wardrobe"&& i === 2);
-    }
-    if (i === 0) return pathname === "/" || pathname.includes("/(tabs)") && !pathname.includes("dna") && !pathname.includes("wardrobe");
-    if (i === 1) return pathname.includes("dna");
-    if (i === 2) return pathname.includes("wardrobe");
+    if (activeTab) return TABS[i].key === activeTab;
+    const p = pathname;
+    if (i === 0) return p === "/" || (p.includes("/(tabs)") && !p.includes("dna") && !p.includes("wardrobe") && !p.includes("celebrity"));
+    if (i === 1) return p.includes("dna");
+    if (i === 2) return p.includes("wardrobe");
+    if (i === 3) return p.includes("celebrity");
     return false;
   };
 
@@ -50,7 +51,7 @@ export default function BottomNav({ activeTab }: { activeTab?: "analyze" | "dna"
               <Animated.View style={[styles.tabContent, { transform: [{ scale: scales[i] }] }]}>
                 {focused && <View style={styles.activeBar} />}
                 <View style={[styles.iconWrap, focused && styles.iconWrapActive]}>
-                  <Icon size={22} color={focused ? colors.primary : colors.textMuted} strokeWidth={focused ? 2 : 1.5} />
+                  <Icon size={20} color={focused ? colors.primary : colors.textMuted} strokeWidth={focused ? 2 : 1.5} />
                 </View>
                 <Text style={[styles.label, focused && styles.labelActive]}>{tab.label}</Text>
               </Animated.View>
@@ -70,19 +71,19 @@ const styles = StyleSheet.create({
     paddingBottom: Platform.OS === "ios" ? 20 : 6,
     paddingTop: 4,
   },
-  barInner: { flexDirection: "row", paddingHorizontal: 8 },
-  tab: { flex: 1, alignItems: "center", paddingVertical: 4 },
-  tabContent: { alignItems: "center", gap: 4, paddingTop: 6 },
+  barInner: { flexDirection: "row", paddingHorizontal: 4 },
+  tab:      { flex: 1, alignItems: "center", paddingVertical: 4 },
+  tabContent: { alignItems: "center", gap: 3, paddingTop: 6 },
   activeBar: {
     position: "absolute", top: -10,
-    width: 28, height: 2.5, borderRadius: 2,
+    width: 24, height: 2.5, borderRadius: 2,
     backgroundColor: colors.primary,
   },
   iconWrap: {
-    width: 42, height: 34, alignItems: "center",
+    width: 38, height: 32, alignItems: "center",
     justifyContent: "center", borderRadius: 10,
   },
   iconWrapActive: { backgroundColor: colors.primary + "14" },
-  label: { fontSize: 10, fontWeight: "600" as const, color: colors.textMuted, letterSpacing: 0.3 },
+  label:       { fontSize: 9, fontWeight: "600" as const, color: colors.textMuted, letterSpacing: 0.2 },
   labelActive: { color: colors.primary, fontWeight: "700" as const },
 });
