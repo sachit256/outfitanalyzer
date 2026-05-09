@@ -89,9 +89,33 @@ function colorFromName(c: string): string {
 }
 
 async function toBase64(uri: string): Promise<string> {
-  // Already a data URL — return immediately, no network call needed
+  // Already a data URL — return immediately
   if (uri.startsWith("data:")) return uri;
-  // Use XMLHttpRequest to avoid browser-extension fetch interception
+
+  // Web: draw the image onto a canvas and export as JPEG base64.
+  // This works for blob: URLs without needing fetch or XHR.
+  if (Platform.OS === "web") {
+    return new Promise<string>((resolve, reject) => {
+      const img = new (window as any).Image() as HTMLImageElement;
+      img.onload = () => {
+        try {
+          const canvas = document.createElement("canvas");
+          const MAX = 1024;
+          const scale = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight));
+          canvas.width  = Math.round(img.naturalWidth  * scale);
+          canvas.height = Math.round(img.naturalHeight * scale);
+          const ctx = canvas.getContext("2d");
+          if (!ctx) { reject(new Error("No canvas context")); return; }
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL("image/jpeg", 0.75));
+        } catch (e) { reject(e); }
+      };
+      img.onerror = () => reject(new Error("Failed to load image onto canvas"));
+      img.src = uri;
+    });
+  }
+
+  // Native: use XMLHttpRequest + FileReader
   return new Promise<string>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.responseType = "blob";
@@ -101,7 +125,7 @@ async function toBase64(uri: string): Promise<string> {
       reader.onerror = reject;
       reader.readAsDataURL(xhr.response);
     };
-    xhr.onerror = () => reject(new Error("Failed to load image"));
+    xhr.onerror = () => reject(new Error("XHR failed"));
     xhr.open("GET", uri);
     xhr.send();
   });
