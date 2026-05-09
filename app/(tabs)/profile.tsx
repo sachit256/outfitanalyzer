@@ -10,32 +10,39 @@ import { router } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import {
   LogOut, Edit3, Sparkles, Shirt, Crown, Camera,
-  ChevronRight, Bell, Shield, HelpCircle, Star, Check, PlayCircle,
+  ChevronRight, Bell, Shield, HelpCircle, Star, Check,
+  PlayCircle, TrendingUp,
 } from "lucide-react-native";
 import colors from "@/constants/colors";
+import StyleProgressChart, { MonthPoint } from "@/components/StyleProgressChart";
 
-const AUTH_USER_KEY  = "auth_user";
-const WARDROBE_KEY   = "wardrobe_items";
-const MY_PHOTO_KEY   = "my_profile_photo";
-const ND = Platform.OS !== "web";
+const AUTH_USER_KEY = "auth_user";
+const WARDROBE_KEY  = "wardrobe_items";
+const MY_PHOTO_KEY  = "my_profile_photo";
+const DNA_KEY       = "style_dna_history";
 
 type AuthUser = { name: string; email: string; joinedAt: string };
 
 export default function ProfileScreen() {
-  const [user,          setUser]         = useState<AuthUser | null>(null);
-  const [wardrobeCount, setWardrobeCount]= useState(0);
-  const [profilePhoto,  setProfilePhoto] = useState<string | null>(null);
-  const [editing,       setEditing]      = useState(false);
-  const [editName,      setEditName]     = useState("");
-  const [saved,         setSaved]        = useState(false);
+  const [user,          setUser]          = useState<AuthUser | null>(null);
+  const [wardrobeCount, setWardrobeCount] = useState(0);
+  const [analysisCount, setAnalysisCount] = useState(0);
+  const [profilePhoto,  setProfilePhoto]  = useState<string | null>(null);
+  const [editing,       setEditing]       = useState(false);
+  const [editName,      setEditName]      = useState("");
+  const [saved,         setSaved]         = useState(false);
+  const [monthlyData,   setMonthlyData]   = useState<MonthPoint[]>([]);
+  const [chartWidth,    setChartWidth]    = useState(0);
 
   useFocusEffect(useCallback(() => {
     (async () => {
-      const [userData, wardrobeData, photo] = await Promise.all([
+      const [userData, wardrobeData, photo, dnaRaw] = await Promise.all([
         AsyncStorage.getItem(AUTH_USER_KEY),
         AsyncStorage.getItem(WARDROBE_KEY),
         AsyncStorage.getItem(MY_PHOTO_KEY),
+        AsyncStorage.getItem(DNA_KEY),
       ]);
+
       if (userData) {
         const u: AuthUser = JSON.parse(userData);
         setUser(u);
@@ -45,6 +52,32 @@ export default function ProfileScreen() {
         try { setWardrobeCount(JSON.parse(wardrobeData).length); } catch {}
       }
       if (photo) setProfilePhoto(photo);
+
+      // Process DNA history into monthly points
+      const history: Array<{ date: string; rating: number }> = dnaRaw
+        ? JSON.parse(dnaRaw)
+        : [];
+      setAnalysisCount(history.length);
+
+      const byMonth: Record<string, { scores: number[]; label: string }> = {};
+      for (const entry of history) {
+        const d   = new Date(entry.date);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+        const lbl = d.toLocaleDateString("en-US", { month: "short" });
+        if (!byMonth[key]) byMonth[key] = { scores: [], label: lbl };
+        byMonth[key].scores.push(entry.rating);
+      }
+
+      const points: MonthPoint[] = Object.entries(byMonth)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .slice(-6)
+        .map(([, { scores, label }]) => ({
+          label,
+          avg: scores.reduce((s, v) => s + v, 0) / scores.length,
+          count: scores.length,
+        }));
+
+      setMonthlyData(points);
     })();
   }, []));
 
@@ -74,24 +107,28 @@ export default function ProfileScreen() {
     router.replace("/auth");
   };
 
-  const initials = user?.name
+  const initials  = user?.name
     ? user.name.split(" ").map(w => w[0]).join("").toUpperCase().slice(0, 2)
     : "?";
-
   const joinedDate = user?.joinedAt
     ? new Date(user.joinedAt).toLocaleDateString("en-US", { month: "long", year: "numeric" })
     : "";
 
+  const trend = monthlyData.length >= 2
+    ? monthlyData[monthlyData.length - 1].avg - monthlyData[monthlyData.length - 2].avg
+    : null;
+  const trendUp = trend !== null && trend >= 0;
+
   const PREFS = [
-    { Icon: Bell,       label: "Notifications",     hint: "Manage your alerts" },
-    { Icon: Star,       label: "Style Preferences", hint: "Customise your taste" },
-    { Icon: Shield,     label: "Privacy",           hint: "Data & permissions" },
+    { Icon: Bell,      label: "Notifications",     hint: "Manage your alerts"      },
+    { Icon: Star,      label: "Style Preferences", hint: "Customise your taste"    },
+    { Icon: Shield,    label: "Privacy",           hint: "Data & permissions"      },
   ];
 
   const SUPPORT = [
-    { Icon: HelpCircle,   label: "Help & FAQ",        hint: "Get answers quickly",          onPress: undefined },
-    { Icon: Star,         label: "Rate the App",       hint: "Share your feedback",           onPress: undefined },
-    { Icon: PlayCircle,   label: "Show Walkthrough",   hint: "Replay the onboarding tour",    onPress: () => router.push("/onboarding" as any) },
+    { Icon: HelpCircle,  label: "Help & FAQ",       hint: "Get answers quickly",       onPress: undefined                                      },
+    { Icon: Star,        label: "Rate the App",      hint: "Share your feedback",        onPress: undefined                                      },
+    { Icon: PlayCircle,  label: "Show Walkthrough",  hint: "Replay the onboarding tour", onPress: () => router.push("/onboarding" as any)        },
   ];
 
   return (
@@ -157,13 +194,13 @@ export default function ProfileScreen() {
         <View style={s.statsCard}>
           <View style={s.statItem}>
             <Sparkles size={18} color={colors.primary} strokeWidth={1.8} />
-            <Text style={s.statNum}>—</Text>
+            <Text style={s.statNum}>{analysisCount || "—"}</Text>
             <Text style={s.statLabel}>Analyses</Text>
           </View>
           <View style={s.statDivider} />
           <View style={s.statItem}>
             <Shirt size={18} color={colors.primary} strokeWidth={1.8} />
-            <Text style={s.statNum}>{wardrobeCount}</Text>
+            <Text style={s.statNum}>{wardrobeCount || "—"}</Text>
             <Text style={s.statLabel}>Wardrobe</Text>
           </View>
           <View style={s.statDivider} />
@@ -171,6 +208,53 @@ export default function ProfileScreen() {
             <Crown size={18} color={colors.primary} strokeWidth={1.8} />
             <Text style={s.statNum}>—</Text>
             <Text style={s.statLabel}>Celeb Looks</Text>
+          </View>
+        </View>
+
+        {/* ── Style Progress ── */}
+        <View style={s.section}>
+          <View style={s.sectionRow}>
+            <Text style={s.sectionLabel}>STYLE PROGRESS</Text>
+            {trend !== null && (
+              <View style={[s.trendBadge, trendUp ? s.trendBadgeUp : s.trendBadgeDown]}>
+                <Text style={[s.trendTxt, { color: trendUp ? colors.success : colors.accent }]}>
+                  {trendUp ? "↑" : "↓"} {Math.abs(trend).toFixed(1)} pts this month
+                </Text>
+              </View>
+            )}
+          </View>
+
+          <View
+            style={s.chartCard}
+            onLayout={e => setChartWidth(e.nativeEvent.layout.width)}
+          >
+            {monthlyData.length >= 1 && chartWidth > 0 ? (
+              <>
+                <StyleProgressChart
+                  data={monthlyData}
+                  width={chartWidth - 32}
+                />
+                <View style={s.chartFooter}>
+                  <TrendingUp size={12} color={colors.textMuted} strokeWidth={1.8} />
+                  <Text style={s.chartFooterTxt}>
+                    {analysisCount} outfit{analysisCount !== 1 ? "s" : ""} analysed
+                    {monthlyData.length > 0
+                      ? ` · avg ${(monthlyData.reduce((s, m) => s + m.avg, 0) / monthlyData.length).toFixed(1)}/10`
+                      : ""}
+                  </Text>
+                </View>
+              </>
+            ) : (
+              <View style={s.emptyChart}>
+                <View style={s.emptyChartIcon}>
+                  <TrendingUp size={26} color={colors.primary} strokeWidth={1.5} />
+                </View>
+                <Text style={s.emptyChartTitle}>Start building your history</Text>
+                <Text style={s.emptyChartSub}>
+                  Analyse outfits to see your month-over-month style score graph here.
+                </Text>
+              </View>
+            )}
           </View>
         </View>
 
@@ -196,7 +280,12 @@ export default function ProfileScreen() {
           <Text style={s.sectionLabel}>SUPPORT</Text>
           <View style={s.menuCard}>
             {SUPPORT.map(({ Icon, label, hint, onPress }, i) => (
-              <TouchableOpacity key={label} style={[s.menuRow, i > 0 && s.menuBorder]} activeOpacity={0.7} onPress={onPress ?? undefined}>
+              <TouchableOpacity
+                key={label}
+                style={[s.menuRow, i > 0 && s.menuBorder]}
+                activeOpacity={0.7}
+                onPress={onPress ?? undefined}
+              >
                 <View style={s.menuIconWrap}><Icon size={16} color={colors.primary} strokeWidth={1.8} /></View>
                 <View style={s.menuText}>
                   <Text style={s.menuLabel}>{label}</Text>
@@ -224,27 +313,27 @@ const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   scroll:    { paddingBottom: 40 },
 
-  header:       { flexDirection: "row", alignItems: "center", paddingHorizontal: 20, paddingTop: 16, paddingBottom: 8 },
-  headerTitle:  { fontSize: 28, fontWeight: "800" as const, color: colors.textPrimary, letterSpacing: -0.5, flex: 1 },
-  savedBadge:   { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: colors.success + "18", borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5, borderWidth: 1, borderColor: colors.success + "40", marginRight: 10 },
-  savedTxt:     { fontSize: 12, fontWeight: "700" as const, color: colors.success },
-  logoutIconBtn:{ width: 36, height: 36, borderRadius: 10, backgroundColor: colors.accent + "15", borderWidth: 1, borderColor: colors.accent + "30", alignItems: "center", justifyContent: "center" },
+  header:        { flexDirection: "row", alignItems: "center", paddingHorizontal: 20, paddingTop: 16, paddingBottom: 8 },
+  headerTitle:   { fontSize: 28, fontWeight: "800" as const, color: colors.textPrimary, letterSpacing: -0.5, flex: 1 },
+  savedBadge:    { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: colors.success + "18", borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5, borderWidth: 1, borderColor: colors.success + "40", marginRight: 10 },
+  savedTxt:      { fontSize: 12, fontWeight: "700" as const, color: colors.success },
+  logoutIconBtn: { width: 36, height: 36, borderRadius: 10, backgroundColor: colors.accent + "15", borderWidth: 1, borderColor: colors.accent + "30", alignItems: "center", justifyContent: "center" },
 
-  avatarSection: { alignItems: "center", paddingVertical: 20, gap: 6 },
-  avatarWrap:   { position: "relative", marginBottom: 6 },
-  avatarImg:    { width: 90, height: 90, borderRadius: 45, borderWidth: 2.5, borderColor: colors.primary + "80" },
-  avatarCircle: { width: 90, height: 90, borderRadius: 45, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", borderWidth: 2.5, borderColor: colors.primary + "44" },
-  avatarInitials:{ fontSize: 32, fontWeight: "800" as const, color: colors.bg },
-  camBadge:     { position: "absolute", bottom: 2, right: 2, width: 26, height: 26, borderRadius: 13, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: colors.bg },
+  avatarSection:  { alignItems: "center", paddingVertical: 20, gap: 6 },
+  avatarWrap:     { position: "relative", marginBottom: 6 },
+  avatarImg:      { width: 90, height: 90, borderRadius: 45, borderWidth: 2.5, borderColor: colors.primary + "80" },
+  avatarCircle:   { width: 90, height: 90, borderRadius: 45, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
+  avatarInitials: { fontSize: 32, fontWeight: "800" as const, color: colors.bg },
+  camBadge:       { position: "absolute", bottom: 2, right: 2, width: 26, height: 26, borderRadius: 13, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: colors.bg },
 
-  nameRow:   { flexDirection: "row", alignItems: "center", gap: 8 },
-  nameText:  { fontSize: 22, fontWeight: "800" as const, color: colors.textPrimary },
-  editRow:   { flexDirection: "row", alignItems: "center", gap: 10 },
-  editInput: { fontSize: 20, fontWeight: "800" as const, color: colors.textPrimary, borderBottomWidth: 2, borderBottomColor: colors.primary, paddingVertical: 2, minWidth: 120 },
-  saveBadge: { backgroundColor: colors.primary, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 10 },
+  nameRow:     { flexDirection: "row", alignItems: "center", gap: 8 },
+  nameText:    { fontSize: 22, fontWeight: "800" as const, color: colors.textPrimary },
+  editRow:     { flexDirection: "row", alignItems: "center", gap: 10 },
+  editInput:   { fontSize: 20, fontWeight: "800" as const, color: colors.textPrimary, borderBottomWidth: 2, borderBottomColor: colors.primary, paddingVertical: 2, minWidth: 120 },
+  saveBadge:   { backgroundColor: colors.primary, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 10 },
   saveBadgeTxt:{ fontSize: 13, fontWeight: "800" as const, color: colors.bg },
-  emailText: { fontSize: 14, color: colors.textSecondary },
-  joinedText:{ fontSize: 12, color: colors.textMuted },
+  emailText:   { fontSize: 14, color: colors.textSecondary },
+  joinedText:  { fontSize: 12, color: colors.textMuted },
 
   statsCard:   { flexDirection: "row", marginHorizontal: 20, marginTop: 8, backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.cardBorder, padding: 20 },
   statItem:    { flex: 1, alignItems: "center", gap: 6 },
@@ -252,8 +341,29 @@ const s = StyleSheet.create({
   statLabel:   { fontSize: 11, color: colors.textMuted, fontWeight: "600" as const, textAlign: "center" },
   statDivider: { width: 1, backgroundColor: colors.separator, marginVertical: 4 },
 
+  // ── Section layout
   section:      { marginTop: 22, paddingHorizontal: 20 },
-  sectionLabel: { fontSize: 11, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2, marginBottom: 10 },
+  sectionRow:   { flexDirection: "row", alignItems: "center", marginBottom: 10 },
+  sectionLabel: { fontSize: 11, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2, flex: 1 },
+
+  // ── Trend badge
+  trendBadge:     { flexDirection: "row", alignItems: "center", borderRadius: 8, paddingHorizontal: 9, paddingVertical: 4, borderWidth: 1 },
+  trendBadgeUp:   { backgroundColor: colors.success + "12", borderColor: colors.success + "35" },
+  trendBadgeDown: { backgroundColor: colors.accent   + "12", borderColor: colors.accent   + "35" },
+  trendTxt:       { fontSize: 11, fontWeight: "700" as const },
+
+  // ── Chart card
+  chartCard:      { backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.cardBorder, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 },
+  chartFooter:    { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 4, paddingHorizontal: 4 },
+  chartFooterTxt: { fontSize: 11, color: colors.textMuted },
+
+  // ── Empty chart state
+  emptyChart:      { alignItems: "center", paddingVertical: 28, gap: 10 },
+  emptyChartIcon:  { width: 56, height: 56, borderRadius: 16, backgroundColor: colors.primary + "12", borderWidth: 1, borderColor: colors.primary + "25", alignItems: "center", justifyContent: "center" },
+  emptyChartTitle: { fontSize: 15, fontWeight: "700" as const, color: colors.textPrimary },
+  emptyChartSub:   { fontSize: 13, color: colors.textMuted, textAlign: "center", lineHeight: 20, paddingHorizontal: 12 },
+
+  // ── Menu sections
   menuCard:     { backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, borderColor: colors.cardBorder, overflow: "hidden" },
   menuRow:      { flexDirection: "row", alignItems: "center", padding: 16, gap: 12 },
   menuBorder:   { borderTopWidth: 1, borderTopColor: colors.separator },
