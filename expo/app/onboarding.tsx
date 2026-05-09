@@ -8,9 +8,9 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Camera, Wand2, Sparkles, ShoppingBag, ArrowRight } from "lucide-react-native";
 import colors from "@/constants/colors";
 
-const nativeDriver    = Platform.OS !== "web";
-const AUTH_USER_KEY   = "auth_user";
-const ONBOARDING_KEY  = "onboarding_seen";
+const nativeDriver   = Platform.OS !== "web";
+const AUTH_USER_KEY  = "auth_user";
+const ONBOARDING_KEY = "onboarding_seen";
 
 type OnboardingStep = {
   id: number;
@@ -18,7 +18,6 @@ type OnboardingStep = {
   tag: string;
   title: string;
   description: string;
-  accentColor: string;
 };
 
 const steps: OnboardingStep[] = [
@@ -28,31 +27,27 @@ const steps: OnboardingStep[] = [
     tag: "STEP 01",
     title: "Capture\nYour Look",
     description: "Take or upload a photo of any outfit. Our AI analyzes every detail — colors, fit, and style.",
-    accentColor: colors.primary,
   },
   {
     id: 2,
-    icon: <Sparkles size={52} color={colors.purple} strokeWidth={1.5} />,
+    icon: <Sparkles size={52} color={colors.primary} strokeWidth={1.5} />,
     tag: "STEP 02",
     title: "Get Expert\nAnalysis",
     description: "Receive AI-powered feedback on your style score, color harmony, fit, and trending look categories.",
-    accentColor: colors.purple,
   },
   {
     id: 3,
-    icon: <Wand2 size={52} color={colors.accent} strokeWidth={1.5} />,
+    icon: <Wand2 size={52} color={colors.primary} strokeWidth={1.5} />,
     tag: "STEP 03",
     title: "Transform\nWith Prompts",
     description: "Say \"add a green jacket\" or \"swap to streetwear\" and watch AI restyle your outfit instantly.",
-    accentColor: colors.accent,
   },
   {
     id: 4,
-    icon: <ShoppingBag size={52} color={colors.success} strokeWidth={1.5} />,
+    icon: <ShoppingBag size={52} color={colors.primary} strokeWidth={1.5} />,
     tag: "STEP 04",
     title: "Shop the\nLook",
     description: "Get direct links to buy recommended items from top retailers like ASOS, Zara, H&M and more.",
-    accentColor: colors.success,
   },
 ];
 
@@ -66,11 +61,11 @@ export default function OnboardingScreen() {
   const animate = () => {
     fadeAnim.setValue(0);
     slideAnim.setValue(30);
-    scaleAnim.setValue(0.9);
+    scaleAnim.setValue(0.92);
     Animated.parallel([
-      Animated.timing(fadeAnim,  { toValue: 1, duration: 400, useNativeDriver: nativeDriver }),
-      Animated.timing(slideAnim, { toValue: 0, duration: 400, useNativeDriver: nativeDriver }),
-      Animated.timing(scaleAnim, { toValue: 1, duration: 400, useNativeDriver: nativeDriver }),
+      Animated.timing(fadeAnim,  { toValue: 1, duration: 380, useNativeDriver: nativeDriver }),
+      Animated.timing(slideAnim, { toValue: 0, duration: 380, useNativeDriver: nativeDriver }),
+      Animated.timing(scaleAnim, { toValue: 1, duration: 380, useNativeDriver: nativeDriver }),
     ]).start();
   };
 
@@ -95,9 +90,7 @@ export default function OnboardingScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
-      <View style={[styles.accentGlow, { backgroundColor: step.accentColor }]} />
 
-      {/* Skip button — always routes correctly */}
       <TouchableOpacity style={styles.skipBtn} onPress={finish}>
         <Text style={styles.skipText}>Skip</Text>
       </TouchableOpacity>
@@ -106,16 +99,16 @@ export default function OnboardingScreen() {
         <Animated.View
           style={[
             styles.iconWrapper,
-            { opacity: fadeAnim, transform: [{ scale: scaleAnim }], borderColor: step.accentColor + "44" },
+            { opacity: fadeAnim, transform: [{ scale: scaleAnim }] },
           ]}
         >
-          <View style={[styles.iconBg, { backgroundColor: step.accentColor + "15" }]}>
+          <View style={styles.iconBg}>
             {step.icon}
           </View>
         </Animated.View>
 
         <Animated.View style={[styles.textBlock, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
-          <Text style={[styles.tag, { color: step.accentColor }]}>{step.tag}</Text>
+          <Text style={styles.tag}>{step.tag}</Text>
           <Text style={styles.title}>{step.title}</Text>
           <Text style={styles.description}>{step.description}</Text>
         </Animated.View>
@@ -126,13 +119,13 @@ export default function OnboardingScreen() {
           {steps.map((_, i) => (
             <View
               key={i}
-              style={[styles.dot, i === currentStep && [styles.dotActive, { backgroundColor: step.accentColor }]]}
+              style={[styles.dot, i === currentStep && styles.dotActive]}
             />
           ))}
         </View>
 
         <TouchableOpacity
-          style={[styles.nextBtn, { backgroundColor: step.accentColor }]}
+          style={styles.nextBtn}
           onPress={handleNext}
           activeOpacity={0.85}
         >
@@ -148,20 +141,19 @@ export default function OnboardingScreen() {
 
 const styles = StyleSheet.create({
   container:   { flex: 1, backgroundColor: colors.bg },
-  accentGlow:  { position: "absolute", width: 400, height: 400, borderRadius: 200, opacity: 0.06, top: -120, alignSelf: "center" },
-  skipBtn:     { alignSelf: "flex-end", paddingHorizontal: 24, paddingVertical: 16 },
+  skipBtn:     { alignSelf: "flex-end", paddingHorizontal: 24, paddingTop: 16, paddingBottom: 8 },
   skipText:    { fontSize: 15, fontWeight: "600" as const, color: colors.textMuted },
-  body:        { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 32, gap: 40 },
-  iconWrapper: { width: 140, height: 140, borderRadius: 70, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
-  iconBg:      { width: 110, height: 110, borderRadius: 55, alignItems: "center", justifyContent: "center" },
+  body:        { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 32, gap: 44 },
+  iconWrapper: { width: 140, height: 140, borderRadius: 70, borderWidth: 1.5, borderColor: colors.primary + "40", alignItems: "center", justifyContent: "center" },
+  iconBg:      { width: 110, height: 110, borderRadius: 55, backgroundColor: colors.primary + "12", alignItems: "center", justifyContent: "center" },
   textBlock:   { alignItems: "center", gap: 12 },
-  tag:         { fontSize: 11, fontWeight: "800" as const, letterSpacing: 2.5 },
+  tag:         { fontSize: 11, fontWeight: "800" as const, letterSpacing: 2.5, color: colors.primary },
   title:       { fontSize: 40, fontWeight: "800" as const, color: colors.textPrimary, textAlign: "center", letterSpacing: -1.5, lineHeight: 44 },
   description: { fontSize: 16, color: colors.textSecondary, textAlign: "center", lineHeight: 26, paddingHorizontal: 8 },
   footer:      { paddingHorizontal: 32, paddingBottom: 40, gap: 24 },
   dots:        { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
-  dot:         { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.cardBorder },
-  dotActive:   { width: 28, height: 8, borderRadius: 4 },
-  nextBtn:     { flexDirection: "row", alignItems: "center", justifyContent: "center", paddingVertical: 18, borderRadius: 16, gap: 8 },
+  dot:         { width: 8,  height: 8, borderRadius: 4, backgroundColor: colors.cardBorder },
+  dotActive:   { width: 28, height: 8, borderRadius: 4, backgroundColor: colors.primary },
+  nextBtn:     { flexDirection: "row", alignItems: "center", justifyContent: "center", paddingVertical: 18, borderRadius: 16, gap: 8, backgroundColor: colors.primary },
   nextBtnText: { fontSize: 17, fontWeight: "800" as const, color: colors.bg },
 });

@@ -67,7 +67,7 @@ function extractColors(analyses: StoredAnalysis[]) {
 
 function getConfidence(count: number) {
   if (count >= 10) return { label: "Expert", pct: 100, color: colors.primary };
-  if (count >= 5)  return { label: "Strong",  pct: Math.round(count / 10 * 100), color: colors.success };
+  if (count >= 5)  return { label: "Strong",  pct: Math.round(count / 10 * 100), color: colors.primary };
   if (count >= 3)  return { label: "Growing", pct: Math.round(count / 10 * 100), color: colors.warning };
   return { label: "Forming", pct: Math.round(count / 10 * 100), color: colors.accent };
 }

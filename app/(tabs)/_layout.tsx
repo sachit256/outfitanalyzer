@@ -1,7 +1,7 @@
 import { Tabs } from "expo-router";
 import React, { useRef } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, Animated, Platform } from "react-native";
-import { Sparkles, Fingerprint, Shirt, Crown, User } from "lucide-react-native";
+import { Sparkles, Fingerprint, Shirt, Crown } from "lucide-react-native";
 import colors from "@/constants/colors";
 
 const ND = Platform.OS !== "web";
@@ -11,7 +11,6 @@ const TAB_CONFIG = [
   { name: "dna",       label: "Style DNA", Icon: Fingerprint },
   { name: "wardrobe",  label: "Wardrobe",  Icon: Shirt       },
   { name: "celebrity", label: "Celebrity", Icon: Crown       },
-  { name: "profile",   label: "Profile",   Icon: User        },
 ];
 
 function CustomTabBar({ state, navigation }: any) {
@@ -41,7 +40,7 @@ function CustomTabBar({ state, navigation }: any) {
                 {focused && <View style={styles.activeBar} />}
                 <View style={[styles.iconWrap, focused && styles.iconWrapActive]}>
                   <Icon
-                    size={18}
+                    size={20}
                     color={focused ? colors.primary : colors.textMuted}
                     strokeWidth={focused ? 2 : 1.5}
                   />
@@ -65,7 +64,7 @@ export default function TabLayout() {
       <Tabs.Screen name="dna"       options={{ title: "Style DNA" }} />
       <Tabs.Screen name="wardrobe"  options={{ title: "Wardrobe"  }} />
       <Tabs.Screen name="celebrity" options={{ title: "Celebrity" }} />
-      <Tabs.Screen name="profile"   options={{ title: "Profile"   }} />
+      <Tabs.Screen name="profile"   options={{ href: null }}         />
     </Tabs>
   );
 }
@@ -80,7 +79,7 @@ const styles = StyleSheet.create({
   },
   barInner: {
     flexDirection: "row",
-    paddingHorizontal: 2,
+    paddingHorizontal: 8,
   },
   tab: {
     flex: 1,
@@ -101,20 +100,20 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
   },
   iconWrap: {
-    width: 34,
-    height: 30,
+    width: 38,
+    height: 32,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 9,
+    borderRadius: 10,
   },
   iconWrapActive: {
     backgroundColor: colors.primary + "14",
   },
   label: {
-    fontSize: 8,
+    fontSize: 9,
     fontWeight: "600" as const,
     color: colors.textMuted,
-    letterSpacing: 0.2,
+    letterSpacing: 0.3,
   },
   labelActive: {
     color: colors.primary,
