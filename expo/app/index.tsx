@@ -4,11 +4,34 @@ import {
   Animated, StatusBar, Platform,
 } from "react-native";
 import { useRouter } from "expo-router";
+import * as ImagePicker from "expo-image-picker";
 import { Camera, Image as ImageIcon, Sparkles, Zap, Star, TrendingUp } from "lucide-react-native";
+import { useMutation } from "@tanstack/react-query";
+import { generateObject } from "@rork-ai/toolkit-sdk";
+import { z } from "zod";
+import MagicalLoader from "@/components/MagicalLoader";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import colors from "@/constants/colors";
 
 const ND = Platform.OS !== "web";
+
+const analysisSchema = z.object({
+  overall_rating: z.number().min(1).max(10),
+  style_category: z.string(),
+  strengths: z.array(z.string()),
+  improvements: z.array(z.string()),
+  color_analysis: z.string(),
+  fit_analysis: z.string(),
+  hairstyle_suggestions: z.object({
+    current_assessment: z.string(),
+    suggestions: z.array(z.string()),
+  }),
+  alternative_looks: z.array(z.object({ title: z.string(), description: z.string(), items: z.array(z.string()) })),
+  style_enhancements: z.array(z.object({
+    title: z.string(), description: z.string(), items: z.array(z.string()),
+    shopping_items: z.array(z.object({ name: z.string(), type: z.string(), search_query: z.string() })),
+  })),
+});
 
 const STATS = [
   { icon: Star,       value: "10/10",   label: "Style Score"  },
@@ -111,10 +134,58 @@ export default function LandingScreen() {
   const ringOpacity = shimmer.interpolate({ inputRange: [0, 1], outputRange: [0.45, 1] });
   const glowOpacity = breathAnim.interpolate({ inputRange: [0, 1], outputRange: [0.12, 0.28] });
 
+  const analysisMutation = useMutation({
+    mutationFn: async (imageUri: string) => {
+      const response = await fetch(imageUri);
+      const blob = await response.blob();
+      const base64 = await new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(reader.result as string);
+        reader.readAsDataURL(blob);
+      });
+      const analysis = await generateObject({
+        messages: [{ role: "user", content: [
+          { type: "image", image: base64 },
+          { type: "text", text: "Analyze this outfit in detail: 1) Rate 1-10, 2) Style category, 3) 3-4 strengths, 4) 3-4 improvements, 5) Color analysis, 6) Fit analysis, 7) Hairstyle assessment + 3-4 suggestions, 8) 3 alternative looks, 9) 3 style enhancements with title, description, items to add, and 2-3 shopping_items (name, type, search_query for finding online). Be specific and constructive with fashion-forward market trend insights." },
+        ]}],
+        schema: analysisSchema,
+      });
+      return { analysis, imageUri, base64 };
+    },
+    onSuccess: async (data) => {
+      try {
+        const raw = await AsyncStorage.getItem("style_dna_history");
+        const history = raw ? JSON.parse(raw) : [];
+        history.push({
+          date: new Date().toISOString(),
+          rating: data.analysis.overall_rating,
+          category: data.analysis.style_category,
+          strengths: data.analysis.strengths,
+          color_analysis: data.analysis.color_analysis,
+        });
+        await AsyncStorage.setItem("style_dna_history", JSON.stringify(history));
+      } catch (_) {}
+      router.push({
+        pathname: "/results" as any,
+        params: { imageUri: data.base64, imageBase64: data.base64, analysis: JSON.stringify(data.analysis) },
+      } as any);
+    },
+  });
+
+  const handleImagePick = async (useCamera: boolean) => {
+    const { status } = useCamera
+      ? await ImagePicker.requestCameraPermissionsAsync()
+      : await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== "granted") { alert("Permission required to access photos"); return; }
+    const result = useCamera
+      ? await ImagePicker.launchCameraAsync({ allowsEditing: true, aspect: [3, 4], quality: 0.6 })
+      : await ImagePicker.launchImageLibraryAsync({ allowsEditing: true, aspect: [3, 4], quality: 0.6 });
+    if (!result.canceled) analysisMutation.mutate(result.assets[0].uri);
+  };
+
   const pressIn  = (a: Animated.Value) => Animated.spring(a, { toValue: 0.94, useNativeDriver: ND, speed: 40, bounciness: 4  }).start();
   const pressOut = (a: Animated.Value) => Animated.spring(a, { toValue: 1,    useNativeDriver: ND, speed: 20, bounciness: 8  }).start();
-
-  const goToAnalyze = () => router.push("/(tabs)/" as any);
+  const disabled = analysisMutation.isPending;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -169,11 +240,11 @@ export default function LandingScreen() {
           <View style={styles.tilesRow}>
             <Animated.View style={[styles.cameraTileWrap, { transform: [{ scale: camScale }] }]}>
               <TouchableOpacity
-                style={styles.cameraTile}
-                onPress={goToAnalyze}
+                style={[styles.cameraTile, disabled && styles.tileDisabled]}
+                onPress={() => handleImagePick(true)}
                 onPressIn={() => pressIn(camScale)}
                 onPressOut={() => pressOut(camScale)}
-                activeOpacity={1}
+                disabled={disabled} activeOpacity={1}
               >
                 <View style={styles.cameraTileGlow} />
                 <View style={styles.cameraIconWrap}>
@@ -186,11 +257,11 @@ export default function LandingScreen() {
             </Animated.View>
             <Animated.View style={[styles.galleryTileWrap, { transform: [{ scale: galScale }] }]}>
               <TouchableOpacity
-                style={styles.galleryTile}
-                onPress={goToAnalyze}
+                style={[styles.galleryTile, disabled && styles.tileDisabled]}
+                onPress={() => handleImagePick(false)}
                 onPressIn={() => pressIn(galScale)}
                 onPressOut={() => pressOut(galScale)}
-                activeOpacity={1}
+                disabled={disabled} activeOpacity={1}
               >
                 <View style={styles.galleryIconWrap}>
                   <ImageIcon size={28} color={colors.primary} strokeWidth={1.8} />
@@ -200,9 +271,16 @@ export default function LandingScreen() {
               </TouchableOpacity>
             </Animated.View>
           </View>
+          {analysisMutation.isError && (
+            <View style={styles.errorBox}>
+              <Text style={styles.errorText}>Analysis failed. Please try again.</Text>
+            </View>
+          )}
           <Text style={styles.privacyNote}>✦ Your photos are never stored</Text>
         </Animated.View>
       </View>
+
+      <MagicalLoader text="Reading your style DNA..." fullScreen visible={analysisMutation.isPending} />
     </SafeAreaView>
   );
 }
@@ -247,5 +325,8 @@ const styles = StyleSheet.create({
   galleryIconWrap: { width: 50, height: 50, borderRadius: 14, backgroundColor: colors.primary + "15", borderWidth: 1, borderColor: colors.primary + "30", alignItems: "center", justifyContent: "center", marginBottom: 8 },
   galleryTileTitle:{ fontSize: 16, fontWeight: "800" as const, color: colors.textPrimary, letterSpacing: -0.2 },
   galleryTileSub:  { fontSize: 11, fontWeight: "500" as const, color: colors.textMuted },
+  tileDisabled:    { opacity: 0.38 },
   privacyNote:     { fontSize: 12, color: colors.textMuted, textAlign: "center", letterSpacing: 0.5 },
+  errorBox:        { backgroundColor: "#2A0A0A", borderRadius: 12, padding: 14, borderWidth: 1, borderColor: "#5C1A1A" },
+  errorText:       { fontSize: 14, color: colors.accent, textAlign: "center" },
 });

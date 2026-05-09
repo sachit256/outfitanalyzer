@@ -3,13 +3,14 @@ import {
   View, Text, StyleSheet, TouchableOpacity, SafeAreaView,
   Animated, StatusBar, Platform,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import { Camera, Image as ImageIcon, Sparkles, Zap, Star, TrendingUp } from "lucide-react-native";
 import { useMutation } from "@tanstack/react-query";
 import { generateObject } from "@rork-ai/toolkit-sdk";
 import { z } from "zod";
 import MagicalLoader from "@/components/MagicalLoader";
+import ActionBar from "@/components/ActionBar";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import colors from "@/constants/colors";
 
@@ -41,6 +42,8 @@ const STATS = [
 
 export default function AnalyzeTab() {
   const router = useRouter();
+  const { action } = useLocalSearchParams<{ action?: string }>();
+  const actionHandled = useRef(false);
 
   const badgeFade  = useRef(new Animated.Value(0)).current;
   const badgeY     = useRef(new Animated.Value(18)).current;
@@ -120,11 +123,6 @@ export default function AnalyzeTab() {
     ])).start();
   }, []);
 
-  const floatY      = floatAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -10] });
-  const logoScale   = breathAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 1.04] });
-  const ringOpacity = shimmer.interpolate({ inputRange: [0, 1], outputRange: [0.45, 1] });
-  const glowOpacity = breathAnim.interpolate({ inputRange: [0, 1], outputRange: [0.12, 0.28] });
-
   const analysisMutation = useMutation({
     mutationFn: async (imageUri: string) => {
       const response = await fetch(imageUri);
@@ -174,6 +172,23 @@ export default function AnalyzeTab() {
     if (!result.canceled) analysisMutation.mutate(result.assets[0].uri);
   };
 
+  // Auto-trigger picker if navigated here with an action param
+  useEffect(() => {
+    if (action && !actionHandled.current) {
+      actionHandled.current = true;
+      const timer = setTimeout(() => {
+        if (action === "camera")  handleImagePick(true);
+        if (action === "gallery") handleImagePick(false);
+      }, 300);
+      return () => clearTimeout(timer);
+    }
+  }, [action]);
+
+  const floatY      = floatAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -10] });
+  const logoScale   = breathAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 1.04] });
+  const ringOpacity = shimmer.interpolate({ inputRange: [0, 1], outputRange: [0.45, 1] });
+  const glowOpacity = breathAnim.interpolate({ inputRange: [0, 1], outputRange: [0.12, 0.28] });
+
   const pressIn  = (a: Animated.Value) => Animated.spring(a, { toValue: 0.94, useNativeDriver: ND, speed: 40, bounciness: 4  }).start();
   const pressOut = (a: Animated.Value) => Animated.spring(a, { toValue: 1,    useNativeDriver: ND, speed: 20, bounciness: 8  }).start();
   const disabled = analysisMutation.isPending;
@@ -184,6 +199,8 @@ export default function AnalyzeTab() {
       <Animated.View style={[styles.orb1, { transform: [{ translateX: orb1X }, { translateY: orb1Y }] }]} />
       <Animated.View style={[styles.orb2, { transform: [{ translateX: orb2X }, { translateY: orb2Y }] }]} />
       <Animated.View style={[styles.orb3, { transform: [{ translateX: orb1X }] }]} />
+
+      <ActionBar title="Analyze" subtitle="Upload an outfit for instant AI style feedback" />
 
       <View style={styles.content}>
         <Animated.View style={[styles.badgeWrap, { opacity: badgeFade, transform: [{ translateY: badgeY }] }]}>
@@ -281,8 +298,8 @@ const styles = StyleSheet.create({
   orb1:            { position: "absolute", width: 380, height: 380, borderRadius: 190, backgroundColor: colors.primary, opacity: 0.05, top: -120, left: -100 },
   orb2:            { position: "absolute", width: 300, height: 300, borderRadius: 150, backgroundColor: colors.accent,  opacity: 0.04, bottom: 80,  right: -80 },
   orb3:            { position: "absolute", width: 200, height: 200, borderRadius: 100, backgroundColor: colors.primary, opacity: 0.03, bottom: 200, left: 60 },
-  content:         { flex: 1, paddingHorizontal: 22, paddingTop: 12, paddingBottom: 10, justifyContent: "space-between" },
-  badgeWrap:       { alignItems: "center", paddingTop: 6 },
+  content:         { flex: 1, paddingHorizontal: 22, paddingTop: 10, paddingBottom: 10, justifyContent: "space-between" },
+  badgeWrap:       { alignItems: "center", paddingTop: 4 },
   topBadge:        { flexDirection: "row", alignItems: "center", backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 7, gap: 8 },
   liveDot:         { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.success },
   topBadgeText:    { fontSize: 11, fontWeight: "700" as const, color: colors.textSecondary, letterSpacing: 1.8 },
