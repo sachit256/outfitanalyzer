@@ -10,7 +10,7 @@ import { router } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import {
   LogOut, Edit3, Sparkles, Shirt, Crown, Camera,
-  ChevronRight, Bell, Shield, HelpCircle, Star, Check,
+  ChevronRight, Bell, Shield, HelpCircle, Star, Check, PlayCircle,
 } from "lucide-react-native";
 import colors from "@/constants/colors";
 
@@ -89,8 +89,9 @@ export default function ProfileScreen() {
   ];
 
   const SUPPORT = [
-    { Icon: HelpCircle, label: "Help & FAQ",    hint: "Get answers quickly" },
-    { Icon: Star,       label: "Rate the App",  hint: "Share your feedback" },
+    { Icon: HelpCircle,   label: "Help & FAQ",        hint: "Get answers quickly",          onPress: undefined },
+    { Icon: Star,         label: "Rate the App",       hint: "Share your feedback",           onPress: undefined },
+    { Icon: PlayCircle,   label: "Show Walkthrough",   hint: "Replay the onboarding tour",    onPress: () => router.push("/onboarding" as any) },
   ];
 
   return (
@@ -194,8 +195,8 @@ export default function ProfileScreen() {
         <View style={s.section}>
           <Text style={s.sectionLabel}>SUPPORT</Text>
           <View style={s.menuCard}>
-            {SUPPORT.map(({ Icon, label, hint }, i) => (
-              <TouchableOpacity key={label} style={[s.menuRow, i > 0 && s.menuBorder]} activeOpacity={0.7}>
+            {SUPPORT.map(({ Icon, label, hint, onPress }, i) => (
+              <TouchableOpacity key={label} style={[s.menuRow, i > 0 && s.menuBorder]} activeOpacity={0.7} onPress={onPress ?? undefined}>
                 <View style={s.menuIconWrap}><Icon size={16} color={colors.primary} strokeWidth={1.8} /></View>
                 <View style={s.menuText}>
                   <Text style={s.menuLabel}>{label}</Text>

@@ -1,11 +1,12 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState, useCallback } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, SafeAreaView,
-  Animated, StatusBar, Platform,
+  Animated, StatusBar, Platform, Image,
 } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
+import { useFocusEffect } from "@react-navigation/native";
 import * as ImagePicker from "expo-image-picker";
-import { Camera, Image as ImageIcon, Sparkles, Zap, Star, TrendingUp } from "lucide-react-native";
+import { Camera, Image as ImageIcon, Sparkles, Zap, Star, TrendingUp, User } from "lucide-react-native";
 import { useMutation } from "@tanstack/react-query";
 import { generateObject } from "@rork-ai/toolkit-sdk";
 import { z } from "zod";
@@ -40,10 +41,32 @@ const STATS = [
   { icon: TrendingUp, value: "2025",    label: "Trend-Ready"  },
 ];
 
+const AUTH_USER_KEY = "auth_user";
+const MY_PHOTO_KEY  = "my_profile_photo";
+
 export default function AnalyzeTab() {
   const router = useRouter();
   const { action } = useLocalSearchParams<{ action?: string }>();
   const actionHandled = useRef(false);
+
+  const [profilePhoto,   setProfilePhoto]   = useState<string | null>(null);
+  const [profileInitials,setProfileInitials] = useState("?");
+
+  useFocusEffect(useCallback(() => {
+    (async () => {
+      const [userData, photo] = await Promise.all([
+        AsyncStorage.getItem(AUTH_USER_KEY),
+        AsyncStorage.getItem(MY_PHOTO_KEY),
+      ]);
+      if (userData) {
+        const u = JSON.parse(userData);
+        setProfileInitials(
+          u.name ? u.name.split(" ").map((w: string) => w[0]).join("").toUpperCase().slice(0, 2) : "?"
+        );
+      }
+      setProfilePhoto(photo);
+    })();
+  }, []));
 
   const badgeFade  = useRef(new Animated.Value(0)).current;
   const badgeY     = useRef(new Animated.Value(18)).current;
@@ -200,7 +223,25 @@ export default function AnalyzeTab() {
       <Animated.View style={[styles.orb2, { transform: [{ translateX: orb2X }, { translateY: orb2Y }] }]} />
       <Animated.View style={[styles.orb3, { transform: [{ translateX: orb1X }] }]} />
 
-      <ActionBar title="Analyze" subtitle="Upload an outfit for instant AI style feedback" />
+      <ActionBar
+        title="Analyze"
+        subtitle="Upload an outfit for instant AI style feedback"
+        rightContent={
+          <TouchableOpacity
+            style={styles.profileBtn}
+            onPress={() => router.navigate("/(tabs)/profile" as any)}
+            activeOpacity={0.8}
+          >
+            {profilePhoto ? (
+              <Image source={{ uri: profilePhoto }} style={styles.profileImg} />
+            ) : (
+              <View style={styles.profileCircle}>
+                <Text style={styles.profileInitials}>{profileInitials}</Text>
+              </View>
+            )}
+          </TouchableOpacity>
+        }
+      />
 
       <View style={styles.content}>
         <Animated.View style={[styles.badgeWrap, { opacity: badgeFade, transform: [{ translateY: badgeY }] }]}>
@@ -337,4 +378,10 @@ const styles = StyleSheet.create({
   privacyNote:     { fontSize: 12, color: colors.textMuted, textAlign: "center", letterSpacing: 0.5 },
   errorBox:        { backgroundColor: "#2A0A0A", borderRadius: 12, padding: 14, borderWidth: 1, borderColor: "#5C1A1A" },
   errorText:       { fontSize: 14, color: colors.accent, textAlign: "center" },
+
+  // Profile avatar in ActionBar
+  profileBtn:      { width: 38, height: 38, borderRadius: 19, overflow: "hidden" },
+  profileImg:      { width: 38, height: 38, borderRadius: 19, borderWidth: 2, borderColor: colors.primary + "80" },
+  profileCircle:   { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: colors.primary + "60" },
+  profileInitials: { fontSize: 13, fontWeight: "800" as const, color: colors.bg },
 });

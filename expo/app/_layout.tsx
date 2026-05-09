@@ -7,28 +7,47 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 
 SplashScreen.preventAutoHideAsync();
 
-const queryClient = new QueryClient();
-
-const AUTH_USER_KEY = "auth_user";
+const queryClient     = new QueryClient();
+const AUTH_USER_KEY   = "auth_user";
+const ONBOARDING_KEY  = "onboarding_seen";
 
 function AuthGuard({ children }: { children: React.ReactNode }) {
   const router   = useRouter();
   const segments = useSegments();
-  const [authUser, setAuthUser] = useState<string | null | undefined>(undefined);
+  const [authUser,        setAuthUser]        = useState<string | null | undefined>(undefined);
+  const [onboardingSeen,  setOnboardingSeen]  = useState<boolean | undefined>(undefined);
 
   useEffect(() => {
-    AsyncStorage.getItem(AUTH_USER_KEY).then(setAuthUser);
+    Promise.all([
+      AsyncStorage.getItem(AUTH_USER_KEY),
+      AsyncStorage.getItem(ONBOARDING_KEY),
+    ]).then(([user, seen]) => {
+      setAuthUser(user);
+      setOnboardingSeen(!!seen);
+    });
   }, []);
 
   useEffect(() => {
-    if (authUser === undefined) return;
-    const inAuth = segments[0] === "auth";
-    if (!authUser && !inAuth) {
-      router.replace("/auth");
-    } else if (authUser && inAuth) {
-      router.replace("/(tabs)");
+    if (authUser === undefined || onboardingSeen === undefined) return;
+
+    const inTabs       = segments[0] === "(tabs)";
+    const inAuth       = segments[0] === "auth";
+    const inOnboarding = segments[0] === "onboarding";
+
+    if (authUser) {
+      // Logged in — only push away from /auth; allow onboarding (from Profile "Show Walkthrough")
+      if (inAuth) router.replace("/(tabs)");
+    } else {
+      // Not logged in — keep them out of tabs
+      if (inTabs || (!inAuth && !inOnboarding)) {
+        if (!onboardingSeen) {
+          router.replace("/onboarding");
+        } else {
+          router.replace("/auth");
+        }
+      }
     }
-  }, [authUser, segments]);
+  }, [authUser, onboardingSeen, segments]);
 
   return <>{children}</>;
 }
@@ -39,8 +58,8 @@ function RootLayoutNav() {
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(tabs)"      />
         <Stack.Screen name="auth"        />
-        <Stack.Screen name="analyze"     />
         <Stack.Screen name="onboarding"  />
+        <Stack.Screen name="analyze"     />
         <Stack.Screen name="results"     />
         <Stack.Screen name="enhancements"/>
       </Stack>
@@ -49,9 +68,7 @@ function RootLayoutNav() {
 }
 
 export default function RootLayout() {
-  useEffect(() => {
-    SplashScreen.hideAsync();
-  }, []);
+  useEffect(() => { SplashScreen.hideAsync(); }, []);
 
   return (
     <QueryClientProvider client={queryClient}>
