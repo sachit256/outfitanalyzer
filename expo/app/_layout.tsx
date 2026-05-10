@@ -1,9 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { supabase } from "@/lib/supabase";
+import type { Session } from "@supabase/supabase-js";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -14,31 +16,44 @@ const ONBOARDING_KEY = "onboarding_seen";
 function AuthGuard({ children }: { children: React.ReactNode }) {
   const router   = useRouter();
   const segments = useSegments();
+  const [session, setSession] = useState<Session | null | undefined>(undefined);
 
+  // Bootstrap Supabase session
   useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+    });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, s) => {
+      setSession(s);
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
+
+  // Route guard — wait until session is resolved (undefined = loading)
+  useEffect(() => {
+    if (session === undefined) return;
+
     let cancelled = false;
-    Promise.all([
-      AsyncStorage.getItem(AUTH_USER_KEY),
-      AsyncStorage.getItem(ONBOARDING_KEY),
-    ]).then(([user, seen]) => {
+    AsyncStorage.getItem(ONBOARDING_KEY).then((seen) => {
       if (cancelled) return;
 
       const inTabs       = segments[0] === "(tabs)";
       const inAuth       = segments[0] === "auth";
       const inOnboarding = segments[0] === "onboarding";
 
-      if (user) {
-        // Logged in — bounce away from auth; allow onboarding (Show Walkthrough from Profile)
+      if (session) {
         if (inAuth) router.replace("/(tabs)");
+        else if (!inTabs && !inOnboarding) router.replace("/(tabs)");
       } else {
-        // Not logged in — keep out of tabs
         if (inTabs || (!inAuth && !inOnboarding)) {
           router.replace(seen ? "/auth" : "/onboarding");
         }
       }
     });
     return () => { cancelled = true; };
-  }, [segments]);
+  }, [session, segments]);
 
   return <>{children}</>;
 }

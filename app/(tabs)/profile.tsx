@@ -18,6 +18,7 @@ import { Modal, Alert } from "react-native";
 import { useMutation } from "@tanstack/react-query";
 import colors from "@/constants/colors";
 import StyleProgressChart, { MonthPoint } from "@/components/StyleProgressChart";
+import { supabase } from "@/lib/supabase";
 
 // ── Hair try-on helpers ──────────────────────────────────────────────────────
 
@@ -230,6 +231,7 @@ export default function ProfileScreen() {
   };
 
   const logout = async () => {
+    await supabase.auth.signOut();
     await AsyncStorage.removeItem(AUTH_USER_KEY);
     router.replace("/auth");
   };

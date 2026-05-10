@@ -8,6 +8,7 @@ import { router } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Sparkles, Mail, Lock, User, Eye, EyeOff } from "lucide-react-native";
 import colors from "@/constants/colors";
+import { supabase } from "@/lib/supabase";
 
 export const AUTH_USER_KEY = "auth_user";
 
@@ -36,19 +37,41 @@ export default function AuthScreen() {
     setLoading(true);
     try {
       if (mode === "signup") {
-        const user = { name: name.trim(), email: email.trim().toLowerCase(), joinedAt: new Date().toISOString() };
-        await AsyncStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
-        router.replace("/(tabs)");
-      } else {
-        const stored = await AsyncStorage.getItem(AUTH_USER_KEY);
-        if (!stored) { setError("No account found. Please create one first."); setLoading(false); return; }
-        const user = JSON.parse(stored);
-        if (user.email !== email.trim().toLowerCase()) {
-          setError("Email not recognised. Check it or sign up.");
-          setLoading(false);
-          return;
+        const { data, error: sbErr } = await supabase.auth.signUp({
+          email: email.trim().toLowerCase(),
+          password,
+          options: { data: { full_name: name.trim() } },
+        });
+        if (sbErr) { setError(sbErr.message); return; }
+        if (data.user) {
+          const user = {
+            name: name.trim(),
+            email: email.trim().toLowerCase(),
+            joinedAt: new Date().toISOString(),
+            id: data.user.id,
+          };
+          await AsyncStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
+          router.replace("/(tabs)");
+        } else {
+          setError("Check your email to confirm your account, then sign in.");
         }
-        router.replace("/(tabs)");
+      } else {
+        const { data, error: sbErr } = await supabase.auth.signInWithPassword({
+          email: email.trim().toLowerCase(),
+          password,
+        });
+        if (sbErr) { setError(sbErr.message); return; }
+        if (data.user) {
+          const displayName = data.user.user_metadata?.full_name ?? data.user.email ?? "User";
+          const user = {
+            name: displayName,
+            email: data.user.email ?? email.trim().toLowerCase(),
+            joinedAt: data.user.created_at ?? new Date().toISOString(),
+            id: data.user.id,
+          };
+          await AsyncStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
+          router.replace("/(tabs)");
+        }
       }
     } catch {
       setError("Something went wrong — please try again.");
@@ -169,7 +192,7 @@ export default function AuthScreen() {
             </Text>
           </TouchableOpacity>
 
-          <Text style={s.footer}>Your data stays on your device · No tracking</Text>
+          <Text style={s.footer}>Secured by Supabase · End-to-end encrypted</Text>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

@@ -35,3 +35,9 @@ externalPort = 80
 [[ports]]
 localPort = 8082
 externalPort = 3000
+
+[userenv]
+
+[userenv.shared]
+EXPO_PUBLIC_SUPABASE_URL = "https://gqvlhvwmtkngxfcscrsg.supabase.co"
+EXPO_PUBLIC_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdxdmxodndtdGtuZ3hmY3NjcnNnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg0MzU5NTksImV4cCI6MjA5NDAxMTk1OX0.pblJTcxP05SwUi3wEGAZ4N9vjcB_ebLy_DwGnIWoM7c"
