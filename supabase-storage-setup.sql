@@ -1,0 +1,51 @@
+-- ============================================================
+-- StyleSense AI — Supabase Storage Setup
+-- Run this once in: Supabase Dashboard → SQL Editor → Run
+-- ============================================================
+
+-- 1. Create a PRIVATE bucket for profile photos (max 5 MB per file)
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES (
+  'profile-photos',
+  'profile-photos',
+  false,
+  5242880,
+  ARRAY['text/plain']
+)
+ON CONFLICT (id) DO NOTHING;
+
+-- 2. Only the authenticated owner can UPLOAD their own photo
+CREATE POLICY "Owner can upload profile photo"
+ON storage.objects FOR INSERT
+TO authenticated
+WITH CHECK (
+  bucket_id = 'profile-photos'
+  AND (storage.foldername(name))[1] = auth.uid()::text
+);
+
+-- 3. Only the authenticated owner can READ their own photo
+CREATE POLICY "Owner can view profile photo"
+ON storage.objects FOR SELECT
+TO authenticated
+USING (
+  bucket_id = 'profile-photos'
+  AND (storage.foldername(name))[1] = auth.uid()::text
+);
+
+-- 4. Only the authenticated owner can REPLACE their own photo
+CREATE POLICY "Owner can update profile photo"
+ON storage.objects FOR UPDATE
+TO authenticated
+USING (
+  bucket_id = 'profile-photos'
+  AND (storage.foldername(name))[1] = auth.uid()::text
+);
+
+-- 5. Only the authenticated owner can DELETE their own photo
+CREATE POLICY "Owner can delete profile photo"
+ON storage.objects FOR DELETE
+TO authenticated
+USING (
+  bucket_id = 'profile-photos'
+  AND (storage.foldername(name))[1] = auth.uid()::text
+);

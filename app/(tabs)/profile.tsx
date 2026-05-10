@@ -19,6 +19,7 @@ import { useMutation } from "@tanstack/react-query";
 import colors from "@/constants/colors";
 import StyleProgressChart, { MonthPoint } from "@/components/StyleProgressChart";
 import { supabase } from "@/lib/supabase";
+import { saveProfilePhoto, loadProfilePhoto, deleteProfilePhoto } from "@/lib/photoStorage";
 
 // ── Hair try-on helpers ──────────────────────────────────────────────────────
 
@@ -128,7 +129,7 @@ export default function ProfileScreen() {
       const [userData, wardrobeData, photo, dnaRaw] = await Promise.all([
         AsyncStorage.getItem(AUTH_USER_KEY),
         AsyncStorage.getItem(WARDROBE_KEY),
-        AsyncStorage.getItem(MY_PHOTO_KEY),
+        loadProfilePhoto(),
         AsyncStorage.getItem(DNA_KEY),
       ]);
 
@@ -208,7 +209,7 @@ export default function ProfileScreen() {
     if (!picked.canceled) {
       const uri = picked.assets[0].uri;
       setProfilePhoto(uri);
-      await AsyncStorage.setItem(MY_PHOTO_KEY, uri);
+      await saveProfilePhoto(uri);
     }
   };
 
@@ -220,13 +221,13 @@ export default function ProfileScreen() {
     if (!picked.canceled) {
       const uri = picked.assets[0].uri;
       setProfilePhoto(uri);
-      await AsyncStorage.setItem(MY_PHOTO_KEY, uri);
+      await saveProfilePhoto(uri);
     }
   };
 
   const removePhoto = async () => {
     setPhotoPickerOpen(false);
-    await AsyncStorage.removeItem(MY_PHOTO_KEY);
+    await deleteProfilePhoto();
     setProfilePhoto(null);
   };
 
