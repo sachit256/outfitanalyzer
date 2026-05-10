@@ -32,7 +32,7 @@ const SLIDES = [
     tag:      "YOUR WARDROBE",
     title:    "Own Your\nCloset\nCompletely.",
     body:     "Build a smart digital wardrobe. Get celebrity look dupes on a budget and shop trends you'll actually wear.",
-    accent:   "#9B7FE8",
+    accent:   colors.primary,
     Visual:   Slide2Visual,
   },
   {
@@ -94,9 +94,9 @@ function Slide2Visual() {
       <View style={vis.gridWrap}>
         {[
           { Icon: Shirt,   label: "Tops",      color: colors.primary },
-          { Icon: Crown,   label: "Celebrity", color: "#9B7FE8" },
-          { Icon: ShoppingBag, label: "Shop",  color: "#5B9BD5" },
-          { Icon: Fingerprint, label: "DNA",   color: colors.accent },
+          { Icon: Crown,   label: "Celebrity", color: colors.primary },
+          { Icon: ShoppingBag, label: "Shop",  color: colors.primary },
+          { Icon: Fingerprint, label: "DNA",   color: colors.primary },
         ].map(({ Icon, label, color }, i) => (
           <View key={i} style={[vis.gridCard, { borderColor: color + "30" }]}>
             <View style={[vis.gridIcon, { backgroundColor: color + "16" }]}>

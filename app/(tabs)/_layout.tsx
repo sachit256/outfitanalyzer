@@ -19,7 +19,13 @@ const RIGHT_TABS = [
 ];
 const TAB_ORDER = ["index", "dna", "wardrobe", "celebrity"];
 
-function CustomTabBar({ state, navigation, onMusePress }: any) {
+const BAR_H  = Platform.OS === "ios" ? 78 : 64;
+const BTN_SZ = 58;
+
+// Muse button bottom edge sits inside the bar, top protrudes ~25px above bar
+const MUSE_WRAP_BOTTOM = Platform.OS === "ios" ? 30 : 16;
+
+function CustomTabBar({ state, navigation }: any) {
   const focused = (name: string) => TAB_ORDER[state.index] === name;
 
   const Tab = ({ name, label, Icon }: typeof LEFT_TABS[0]) => {
@@ -39,24 +45,10 @@ function CustomTabBar({ state, navigation, onMusePress }: any) {
   };
 
   return (
-    <View style={tb.wrapper}>
-      {/* Muse raised button — positioned above the bar */}
-      <View style={tb.museRaisedWrap} pointerEvents="box-none">
-        <TouchableOpacity style={tb.museBtn} onPress={onMusePress} activeOpacity={0.85}>
-          <Wand2 size={22} color={colors.bg} strokeWidth={2.2} />
-        </TouchableOpacity>
-        <Text style={tb.museLabel}>MUSE</Text>
-      </View>
-
-      {/* The actual bar */}
-      <View style={tb.bar}>
-        {LEFT_TABS.map(t => <Tab key={t.name} {...t} />)}
-
-        {/* Center spacer for Muse button gap */}
-        <View style={tb.centerGap} />
-
-        {RIGHT_TABS.map(t => <Tab key={t.name} {...t} />)}
-      </View>
+    <View style={tb.bar}>
+      {LEFT_TABS.map(t  => <Tab key={t.name} {...t} />)}
+      <View style={tb.centerGap} />
+      {RIGHT_TABS.map(t => <Tab key={t.name} {...t} />)}
     </View>
   );
 }
@@ -66,9 +58,9 @@ export default function TabLayout() {
   const openMuse = () => museRef.current?.open();
 
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <Tabs
-        tabBar={(props) => <CustomTabBar {...props} onMusePress={openMuse} />}
+        tabBar={(props) => <CustomTabBar {...props} />}
         screenOptions={{ headerShown: false }}
       >
         <Tabs.Screen name="index"     options={{ title: "Analyze"   }} />
@@ -77,63 +69,62 @@ export default function TabLayout() {
         <Tabs.Screen name="celebrity" options={{ title: "Celebrity" }} />
         <Tabs.Screen name="profile"   options={{ href: null }}         />
       </Tabs>
+
+      {/* Muse button — rendered at root level so it's never clipped */}
+      <View style={ms.wrap}>
+        <TouchableOpacity style={ms.btn} onPress={openMuse} activeOpacity={0.85}>
+          <Wand2 size={22} color={colors.bg} strokeWidth={2.2} />
+        </TouchableOpacity>
+        <Text style={ms.label}>MUSE</Text>
+      </View>
+
       <StyleMuse ref={museRef} />
     </View>
   );
 }
 
-const BAR_H  = Platform.OS === "ios" ? 78 : 64;
-const BTN_SZ = 58;
-const LIFT   = 26;
+// ── Muse button (root-level) ─────────────────────────────────────────────────
 
-const tb = StyleSheet.create({
-  wrapper: {
-    position: "relative",
-    backgroundColor: "transparent",
-    height: BAR_H + LIFT,
-  },
-  museRaisedWrap: {
+const ms = StyleSheet.create({
+  wrap: {
     position: "absolute",
-    top: 0,
+    bottom: MUSE_WRAP_BOTTOM,
     left: 0,
     right: 0,
     alignItems: "center",
-    zIndex: 10,
+    zIndex: 100,
+    pointerEvents: "box-none",
   },
-  museBtn: {
+  btn: {
     width: BTN_SZ,
     height: BTN_SZ,
     borderRadius: BTN_SZ / 2,
     backgroundColor: colors.primary,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.6,
-    shadowRadius: 14,
-    elevation: 12,
+    elevation: 14,
     borderWidth: 3,
     borderColor: "#0C0C0C",
   },
-  museLabel: {
+  label: {
     marginTop: 3,
     fontSize: 8,
     fontWeight: "800",
     color: colors.primary,
     letterSpacing: 2,
   },
+});
+
+// ── Tab bar ──────────────────────────────────────────────────────────────────
+
+const tb = StyleSheet.create({
   bar: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: BAR_H,
+    flexDirection: "row",
+    alignItems: "flex-start",
     backgroundColor: "#0C0C0C",
     borderTopWidth: 1,
     borderTopColor: colors.separator,
-    flexDirection: "row",
-    alignItems: "flex-start",
-    paddingTop: 10,
+    paddingTop: 8,
     paddingBottom: Platform.OS === "ios" ? 20 : 6,
     paddingHorizontal: 6,
   },
