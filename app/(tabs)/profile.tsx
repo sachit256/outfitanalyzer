@@ -22,18 +22,38 @@ import { supabase, saveProfilePhoto, loadProfilePhoto, deleteProfilePhoto } from
 
 // ── Hair try-on helpers ──────────────────────────────────────────────────────
 
-const HAIR_STYLES = [
-  { id: "bob",      label: "Bob Cut",       desc: "a sleek chin-length bob cut with clean blunt ends" },
-  { id: "waves",    label: "Beach Waves",   desc: "loose natural beach waves with tousled texture" },
-  { id: "curly",    label: "Curly Natural", desc: "voluminous natural curls with a defined curl pattern" },
-  { id: "straight", label: "Sleek Straight",desc: "pin-straight glossy smooth hair, perfectly sleek" },
-  { id: "pixie",    label: "Pixie Cut",     desc: "a short chic pixie cut with textured top layers" },
-  { id: "layers",   label: "Long Layers",   desc: "long hair with soft cascading layers and feathered ends" },
-  { id: "braids",   label: "Box Braids",    desc: "neat box braids styled down with natural-looking scalp" },
-  { id: "bun",      label: "High Bun",      desc: "an elegant sleek high bun with smooth pulled-back hair" },
-  { id: "bangs",    label: "Curtain Bangs", desc: "trendy curtain bangs parted in the middle framing the face" },
-  { id: "updo",     label: "Elegant Updo",  desc: "a sophisticated updo with loose face-framing tendrils" },
-] as const;
+type HairStyle = { id: string; label: string; desc: string };
+type HairGender = "female" | "male";
+
+const FEMALE_STYLES: HairStyle[] = [
+  { id: "lob",      label: "Lob",            desc: "a collarbone-length lob (long bob) with soft ends and face-framing layers" },
+  { id: "bob",      label: "Bob Cut",         desc: "a sleek chin-length bob cut with clean blunt ends" },
+  { id: "waves",    label: "Beach Waves",     desc: "loose natural beach waves with tousled sun-kissed texture" },
+  { id: "curly",    label: "Curly Natural",   desc: "voluminous natural curls with a defined curl pattern and frizz-free finish" },
+  { id: "straight", label: "Sleek Straight",  desc: "pin-straight glossy smooth hair falling perfectly sleek" },
+  { id: "pixie",    label: "Pixie Cut",       desc: "a chic feminine pixie cut with textured top layers and soft sides" },
+  { id: "layers",   label: "Long Layers",     desc: "long hair with soft cascading layers, feathered ends and volume at the crown" },
+  { id: "braids",   label: "Box Braids",      desc: "neat protective box braids styled down past the shoulders" },
+  { id: "bun",      label: "High Bun",        desc: "an elegant sleek high bun with smooth pulled-back hair and baby hairs" },
+  { id: "bangs",    label: "Curtain Bangs",   desc: "trendy curtain bangs parted softly in the middle, framing the face" },
+  { id: "updo",     label: "Elegant Updo",    desc: "a sophisticated updo with loose romantic curls and face-framing tendrils" },
+  { id: "shag",     label: "Shag Cut",        desc: "a textured shag with choppy layers, curtain bangs and effortless lived-in look" },
+];
+
+const MALE_STYLES: HairStyle[] = [
+  { id: "crew",     label: "Crew Cut",        desc: "a clean short crew cut with tapered sides and a neat finish" },
+  { id: "buzz",     label: "Buzz Cut",        desc: "a uniform close-cropped buzz cut all over the head" },
+  { id: "undercut", label: "Undercut",        desc: "a sharp undercut with closely shaved sides and longer textured hair on top" },
+  { id: "pompadour",label: "Pompadour",       desc: "a classic men's pompadour swept back with volume at the front and tapered sides" },
+  { id: "fade",     label: "Skin Fade",       desc: "a high skin fade with short textured hair on top blending seamlessly" },
+  { id: "sidepart", label: "Side Part",       desc: "a clean side part with combed hair, classic and polished" },
+  { id: "slicked",  label: "Slicked Back",    desc: "slicked-back hair combed away from the face with a natural sheen" },
+  { id: "quiff",    label: "Textured Quiff",  desc: "a textured quiff with lifted volume at the front and tapered sides" },
+  { id: "crop",     label: "French Crop",     desc: "a neat French crop with a short textured fringe across the forehead" },
+  { id: "manbun",   label: "Man Bun",         desc: "a tidy half-up man bun with loose sides and natural texture" },
+  { id: "curly",    label: "Curly Top",       desc: "natural curls on top with close-cropped sides for a modern look" },
+  { id: "ivy",      label: "Ivy League",      desc: "an Ivy League cut, slightly longer than a crew cut, neatly combed to the side" },
+];
 
 async function toBase64Hair(uri: string): Promise<string> {
   if (uri.startsWith("data:")) return uri;
@@ -72,10 +92,11 @@ async function toBase64Hair(uri: string): Promise<string> {
   });
 }
 
-const AUTH_USER_KEY = "auth_user";
-const WARDROBE_KEY  = "wardrobe_items";
-const MY_PHOTO_KEY  = "my_profile_photo";
-const DNA_KEY       = "style_dna_history";
+const AUTH_USER_KEY   = "auth_user";
+const WARDROBE_KEY    = "wardrobe_items";
+const MY_PHOTO_KEY    = "my_profile_photo";
+const DNA_KEY         = "style_dna_history";
+const HAIR_GENDER_KEY = "hair_tryon_gender";
 
 type AuthUser = { name: string; email: string; joinedAt: string };
 
@@ -93,22 +114,37 @@ export default function ProfileScreen() {
   const [photoPickerOpen, setPhotoPickerOpen] = useState(false);
 
   // ── Hair try-on state ──
-  const [hairStyleId, setHairStyleId]   = useState<string | null>(null);
-  const [hairCustom,  setHairCustom]    = useState("");
-  const [hairResult,  setHairResult]    = useState<string | null>(null);
+  const [hairGender,  setHairGenderState] = useState<HairGender>("female");
+  const [hairStyleId, setHairStyleId]     = useState<string | null>(null);
+  const [hairCustom,  setHairCustom]      = useState("");
+  const [hairResult,  setHairResult]      = useState<string | null>(null);
+
+  const setHairGender = async (g: HairGender) => {
+    setHairGenderState(g);
+    setHairStyleId(null);
+    setHairResult(null);
+    setHairCustom("");
+    await AsyncStorage.setItem(HAIR_GENDER_KEY, g);
+  };
+
+  const activeStyles = hairGender === "female" ? FEMALE_STYLES : MALE_STYLES;
 
   const hairMutation = useMutation({
-    mutationFn: async ({ styleDesc, photoUri }: { styleDesc: string; photoUri: string }) => {
+    mutationFn: async ({ styleDesc, gender, photoUri }: { styleDesc: string; gender: HairGender; photoUri: string }) => {
       const base64 = await toBase64Hair(photoUri);
+      const genderContext = gender === "female"
+        ? "a woman's hairstyle — feminine, styled appropriately for a woman"
+        : "a man's hairstyle — masculine, styled appropriately for a man";
       const prompt =
         `ABSOLUTE PRIORITY: The person's face must remain 100% IDENTICAL. ` +
-        `DO NOT change facial features, skin tone, or face structure in ANY way.\n\n` +
-        `Transform ONLY the hairstyle to: ${styleDesc}\n\n` +
+        `DO NOT change facial features, skin tone, face structure, or body in ANY way.\n\n` +
+        `Transform ONLY the hairstyle to: ${styleDesc}.\n` +
+        `This is ${genderContext}.\n\n` +
         `STRICT RULES:\n` +
         `- Face must look exactly the same — same eyes, nose, lips, skin tone\n` +
-        `- Keep the body, clothing, and background unchanged\n` +
-        `- ONLY change the hair style, length, and texture as described\n` +
-        `- Make the new hairstyle look photorealistic and natural\n` +
+        `- Keep clothing and background completely unchanged\n` +
+        `- ONLY change the hair style, length, cut and texture as described\n` +
+        `- Make the hairstyle look photorealistic, natural and gender-appropriate\n` +
         `- Zero facial modifications whatsoever`;
       const res = await fetch("https://toolkit.rork.com/images/edit/", {
         method: "POST",
@@ -125,12 +161,14 @@ export default function ProfileScreen() {
 
   useFocusEffect(useCallback(() => {
     (async () => {
-      const [userData, wardrobeData, photo, dnaRaw] = await Promise.all([
+      const [userData, wardrobeData, photo, dnaRaw, savedGender] = await Promise.all([
         AsyncStorage.getItem(AUTH_USER_KEY),
         AsyncStorage.getItem(WARDROBE_KEY),
         loadProfilePhoto(),
         AsyncStorage.getItem(DNA_KEY),
+        AsyncStorage.getItem(HAIR_GENDER_KEY),
       ]);
+      if (savedGender === "male" || savedGender === "female") setHairGenderState(savedGender);
 
       if (userData) {
         const u: AuthUser = JSON.parse(userData);
@@ -400,9 +438,27 @@ export default function ProfileScreen() {
             <View style={h.card}>
               <Text style={h.cardHint}>Pick a style preset or describe your own — AI will apply it to your photo</Text>
 
+              {/* Gender toggle */}
+              <View style={h.genderRow}>
+                <TouchableOpacity
+                  style={[h.genderBtn, hairGender === "female" && h.genderBtnActive]}
+                  onPress={() => setHairGender("female")}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[h.genderBtnTxt, hairGender === "female" && h.genderBtnTxtActive]}>Female</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[h.genderBtn, hairGender === "male" && h.genderBtnActive]}
+                  onPress={() => setHairGender("male")}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[h.genderBtnTxt, hairGender === "male" && h.genderBtnTxtActive]}>Male</Text>
+                </TouchableOpacity>
+              </View>
+
               {/* Style chips */}
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={h.chipsRow}>
-                {HAIR_STYLES.map(style => {
+                {activeStyles.map(style => {
                   const active = hairStyleId === style.id;
                   return (
                     <TouchableOpacity
@@ -433,11 +489,11 @@ export default function ProfileScreen() {
               <TouchableOpacity
                 style={[h.genBtn, (!hairStyleId && !hairCustom.trim()) && h.genBtnOff]}
                 onPress={() => {
-                  const found = HAIR_STYLES.find(st => st.id === hairStyleId);
+                  const found = activeStyles.find(st => st.id === hairStyleId);
                   const desc  = found ? found.desc : hairCustom.trim();
                   if (!desc || !profilePhoto) return;
                   setHairResult(null);
-                  hairMutation.mutate({ styleDesc: desc, photoUri: profilePhoto });
+                  hairMutation.mutate({ styleDesc: desc, gender: hairGender, photoUri: profilePhoto });
                 }}
                 disabled={(!hairStyleId && !hairCustom.trim()) || hairMutation.isPending}
                 activeOpacity={0.85}
@@ -742,6 +798,12 @@ const h = StyleSheet.create({
 
   card:        { backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.cardBorder, padding: 16, gap: 14 },
   cardHint:    { fontSize: 12, color: colors.textMuted, lineHeight: 18 },
+
+  genderRow:       { flexDirection: "row", gap: 8 },
+  genderBtn:       { flex: 1, alignItems: "center", paddingVertical: 9, borderRadius: 12, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.cardBorder },
+  genderBtnActive: { backgroundColor: colors.primary + "22", borderColor: colors.primary },
+  genderBtnTxt:    { fontSize: 13, fontWeight: "600" as const, color: colors.textSecondary },
+  genderBtnTxtActive: { color: colors.primary, fontWeight: "700" as const },
 
   chipsRow:    { flexDirection: "row", gap: 8, paddingVertical: 2 },
   chip:        { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.cardBorder },
