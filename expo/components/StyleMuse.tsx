@@ -1,4 +1,7 @@
-import React, { useState, useRef, useCallback, useEffect } from "react";
+import React, {
+  useState, useRef, useCallback, useEffect,
+  forwardRef, useImperativeHandle,
+} from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, Modal, KeyboardAvoidingView,
   Platform, TextInput, ScrollView, Animated, ActivityIndicator,
@@ -8,6 +11,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { generateText } from "@rork-ai/toolkit-sdk";
 import { Wand2, X, Send, Sparkles } from "lucide-react-native";
 import colors from "@/constants/colors";
+
+export type StyleMuseRef = { open: () => void };
 
 const ND   = Platform.OS !== "web";
 const { width: SW, height: SH } = Dimensions.get("window");
@@ -176,50 +181,26 @@ function TypingDots() {
   );
 }
 
-// ── Ripple ───────────────────────────────────────────────────────────────────
-
-function Ripple({ trigger, color }: { trigger: Animated.Value; color: string }) {
-  const scale   = trigger.interpolate({ inputRange: [0, 1], outputRange: [0, 60] });
-  const opacity = trigger.interpolate({ inputRange: [0, 0.4, 1], outputRange: [0.5, 0.2, 0] });
-  return (
-    <Animated.View pointerEvents="none" style={[rip.circle, { backgroundColor: color, transform: [{ scale }], opacity }]} />
-  );
-}
-
 // ── Main component ───────────────────────────────────────────────────────────
 
-export default function StyleMuse() {
-  const [open,     setOpen]     = useState(false);
-  const [messages, setMessages] = useState<Message[]>([]);
+const StyleMuse = forwardRef<StyleMuseRef, {}>((_, ref) => {
+  const [open,      setOpen]      = useState(false);
+  const [messages,  setMessages]  = useState<Message[]>([]);
   const [lastMsgId, setLastMsgId] = useState<string | null>(null);
-  const [input,    setInput]    = useState("");
-  const [loading,  setLoading]  = useState(false);
-  const scrollRef  = useRef<ScrollView>(null);
-  const inputRef   = useRef<TextInput>(null);
-  const pulseAnim  = useRef(new Animated.Value(1)).current;
-  const rippleAnim = useRef(new Animated.Value(0)).current;
+  const [input,     setInput]     = useState("");
+  const [loading,   setLoading]   = useState(false);
+  const scrollRef = useRef<ScrollView>(null);
+  const inputRef  = useRef<TextInput>(null);
 
-  // Pulse the FAB
-  useEffect(() => {
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, { toValue: 1.15, duration: 1500, useNativeDriver: ND }),
-        Animated.timing(pulseAnim, { toValue: 1,    duration: 1500, useNativeDriver: ND }),
-      ])
-    ).start();
-  }, []);
-
-  const fireRipple = useCallback(() => {
-    rippleAnim.setValue(0);
-    Animated.timing(rippleAnim, { toValue: 1, duration: 600, useNativeDriver: false }).start();
-  }, []);
+  useImperativeHandle(ref, () => ({
+    open: openChat,
+  }));
 
   const scrollToBottom = useCallback(() => {
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 80);
   }, []);
 
   const openChat = () => {
-    fireRipple();
     setOpen(true);
     if (!messages.length) {
       const id = Date.now().toString();
@@ -229,7 +210,6 @@ export default function StyleMuse() {
   };
 
   const closeChat = () => {
-    fireRipple();
     setLastMsgId(null);
     setOpen(false);
   };
@@ -274,19 +254,6 @@ export default function StyleMuse() {
 
   return (
     <>
-      {/* Floating action button */}
-      <View style={fab.wrap} pointerEvents="box-none">
-        <View style={fab.rippleWrap}>
-          <Ripple trigger={rippleAnim} color={colors.primary} />
-        </View>
-        <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
-          <TouchableOpacity style={fab.btn} onPress={openChat} activeOpacity={0.8}>
-            <Wand2 size={22} color={colors.bg} strokeWidth={2.2} />
-          </TouchableOpacity>
-        </Animated.View>
-        <Text style={fab.label}>MUSE</Text>
-      </View>
-
       {/* Chat sheet */}
       <Modal visible={open} animationType="slide" transparent presentationStyle="overFullScreen" onRequestClose={closeChat}>
         <View style={cs.overlay}>
@@ -383,35 +350,11 @@ export default function StyleMuse() {
       </Modal>
     </>
   );
-}
+});
+
+export default StyleMuse;
 
 // ── Styles ───────────────────────────────────────────────────────────────────
-
-const fab = StyleSheet.create({
-  wrap: {
-    position: "absolute", bottom: 90, right: 20,
-    alignItems: "center", gap: 4,
-  },
-  rippleWrap: {
-    position: "absolute", width: 56, height: 56,
-    borderRadius: 28, alignItems: "center", justifyContent: "center", overflow: "hidden",
-  },
-  btn: {
-    width: 56, height: 56, borderRadius: 28,
-    backgroundColor: colors.primary,
-    alignItems: "center", justifyContent: "center",
-    shadowColor: colors.primary, shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.55, shadowRadius: 14, elevation: 10,
-  },
-  label: { fontSize: 8, fontWeight: "800", color: colors.primary, letterSpacing: 2 },
-});
-
-const rip = StyleSheet.create({
-  circle: {
-    position: "absolute", width: 56, height: 56,
-    borderRadius: 28, alignSelf: "center",
-  },
-});
 
 const cs = StyleSheet.create({
   overlay: {
