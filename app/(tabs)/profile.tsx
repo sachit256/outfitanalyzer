@@ -1,7 +1,7 @@
 import React, { useState, useCallback } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  TextInput, Platform, Image,
+  TextInput, Platform, Image, ActivityIndicator,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "@react-navigation/native";
@@ -12,10 +12,64 @@ import {
   LogOut, Edit3, Sparkles, Shirt, Crown, Camera,
   ChevronRight, Bell, Shield, HelpCircle, Star, Check,
   PlayCircle, TrendingUp, User, ImagePlus, X,
+  Scissors, Wand2, RotateCcw,
 } from "lucide-react-native";
 import { Modal, Alert } from "react-native";
+import { useMutation } from "@tanstack/react-query";
 import colors from "@/constants/colors";
 import StyleProgressChart, { MonthPoint } from "@/components/StyleProgressChart";
+
+// ── Hair try-on helpers ──────────────────────────────────────────────────────
+
+const HAIR_STYLES = [
+  { id: "bob",      label: "Bob Cut",       desc: "a sleek chin-length bob cut with clean blunt ends" },
+  { id: "waves",    label: "Beach Waves",   desc: "loose natural beach waves with tousled texture" },
+  { id: "curly",    label: "Curly Natural", desc: "voluminous natural curls with a defined curl pattern" },
+  { id: "straight", label: "Sleek Straight",desc: "pin-straight glossy smooth hair, perfectly sleek" },
+  { id: "pixie",    label: "Pixie Cut",     desc: "a short chic pixie cut with textured top layers" },
+  { id: "layers",   label: "Long Layers",   desc: "long hair with soft cascading layers and feathered ends" },
+  { id: "braids",   label: "Box Braids",    desc: "neat box braids styled down with natural-looking scalp" },
+  { id: "bun",      label: "High Bun",      desc: "an elegant sleek high bun with smooth pulled-back hair" },
+  { id: "bangs",    label: "Curtain Bangs", desc: "trendy curtain bangs parted in the middle framing the face" },
+  { id: "updo",     label: "Elegant Updo",  desc: "a sophisticated updo with loose face-framing tendrils" },
+] as const;
+
+async function toBase64Hair(uri: string): Promise<string> {
+  if (uri.startsWith("data:")) return uri;
+  if (Platform.OS === "web") {
+    return new Promise<string>((resolve, reject) => {
+      const img = new (window as any).Image() as HTMLImageElement;
+      img.onload = () => {
+        try {
+          const canvas = document.createElement("canvas");
+          const MAX = 1024;
+          const scale = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight));
+          canvas.width  = Math.round(img.naturalWidth  * scale);
+          canvas.height = Math.round(img.naturalHeight * scale);
+          const ctx = canvas.getContext("2d");
+          if (!ctx) { reject(new Error("No canvas ctx")); return; }
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL("image/jpeg", 0.75));
+        } catch (e) { reject(e); }
+      };
+      img.onerror = () => reject(new Error("Image load failed"));
+      img.src = uri;
+    });
+  }
+  return new Promise<string>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.responseType = "blob";
+    xhr.onload = () => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result as string);
+      reader.onerror  = reject;
+      reader.readAsDataURL(xhr.response);
+    };
+    xhr.onerror = () => reject(new Error("XHR failed"));
+    xhr.open("GET", uri);
+    xhr.send();
+  });
+}
 
 const AUTH_USER_KEY = "auth_user";
 const WARDROBE_KEY  = "wardrobe_items";
@@ -36,6 +90,37 @@ export default function ProfileScreen() {
   const [isMonthly,      setIsMonthly]      = useState(false);
   const [chartWidth,     setChartWidth]     = useState(0);
   const [photoPickerOpen, setPhotoPickerOpen] = useState(false);
+
+  // ── Hair try-on state ──
+  const [hairStyleId, setHairStyleId]   = useState<string | null>(null);
+  const [hairCustom,  setHairCustom]    = useState("");
+  const [hairResult,  setHairResult]    = useState<string | null>(null);
+
+  const hairMutation = useMutation({
+    mutationFn: async ({ styleDesc, photoUri }: { styleDesc: string; photoUri: string }) => {
+      const base64 = await toBase64Hair(photoUri);
+      const prompt =
+        `ABSOLUTE PRIORITY: The person's face must remain 100% IDENTICAL. ` +
+        `DO NOT change facial features, skin tone, or face structure in ANY way.\n\n` +
+        `Transform ONLY the hairstyle to: ${styleDesc}\n\n` +
+        `STRICT RULES:\n` +
+        `- Face must look exactly the same — same eyes, nose, lips, skin tone\n` +
+        `- Keep the body, clothing, and background unchanged\n` +
+        `- ONLY change the hair style, length, and texture as described\n` +
+        `- Make the new hairstyle look photorealistic and natural\n` +
+        `- Zero facial modifications whatsoever`;
+      const res = await fetch("https://toolkit.rork.com/images/edit/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt, images: [{ type: "image", image: base64 }], aspectRatio: "3:4" }),
+      });
+      if (!res.ok) throw new Error("Generation failed");
+      const data = await res.json();
+      return `data:${data.image.mimeType};base64,${data.image.base64Data}`;
+    },
+    onSuccess: (uri) => setHairResult(uri),
+    onError: () => Alert.alert("Hair Try-On", "Generation failed — please try again."),
+  });
 
   useFocusEffect(useCallback(() => {
     (async () => {
@@ -299,6 +384,117 @@ export default function ProfileScreen() {
           </View>
         </View>
 
+        {/* ── Hair Try-On ── */}
+        {profilePhoto ? (
+          <View style={s.section}>
+            <View style={s.sectionRow}>
+              <Text style={s.sectionLabel}>HAIR TRY-ON</Text>
+              <View style={h.badge}>
+                <Scissors size={10} color={colors.primary} strokeWidth={2.5} />
+                <Text style={h.badgeTxt}>AI Powered</Text>
+              </View>
+            </View>
+
+            <View style={h.card}>
+              <Text style={h.cardHint}>Pick a style preset or describe your own — AI will apply it to your photo</Text>
+
+              {/* Style chips */}
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={h.chipsRow}>
+                {HAIR_STYLES.map(style => {
+                  const active = hairStyleId === style.id;
+                  return (
+                    <TouchableOpacity
+                      key={style.id}
+                      style={[h.chip, active && h.chipActive]}
+                      onPress={() => { setHairStyleId(active ? null : style.id); setHairCustom(""); setHairResult(null); }}
+                      activeOpacity={0.75}
+                    >
+                      <Text style={[h.chipTxt, active && h.chipTxtActive]}>{style.label}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+
+              {/* Custom input */}
+              <View style={h.inputRow}>
+                <Scissors size={14} color={colors.textMuted} strokeWidth={2} />
+                <TextInput
+                  style={h.input}
+                  placeholder="Or describe a custom style…"
+                  placeholderTextColor={colors.textMuted}
+                  value={hairCustom}
+                  onChangeText={v => { setHairCustom(v); setHairStyleId(null); setHairResult(null); }}
+                />
+              </View>
+
+              {/* Generate button */}
+              <TouchableOpacity
+                style={[h.genBtn, (!hairStyleId && !hairCustom.trim()) && h.genBtnOff]}
+                onPress={() => {
+                  const found = HAIR_STYLES.find(st => st.id === hairStyleId);
+                  const desc  = found ? found.desc : hairCustom.trim();
+                  if (!desc || !profilePhoto) return;
+                  setHairResult(null);
+                  hairMutation.mutate({ styleDesc: desc, photoUri: profilePhoto });
+                }}
+                disabled={(!hairStyleId && !hairCustom.trim()) || hairMutation.isPending}
+                activeOpacity={0.85}
+              >
+                {hairMutation.isPending ? (
+                  <ActivityIndicator size="small" color={colors.bg} />
+                ) : (
+                  <>
+                    <Wand2 size={15} color={colors.bg} strokeWidth={2.2} />
+                    <Text style={h.genBtnTxt}>Try This Style</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+
+              {hairMutation.isPending && (
+                <Text style={h.loadingHint}>Styling your hair… this takes about 20 seconds</Text>
+              )}
+
+              {/* Before / After result */}
+              {hairResult && (
+                <View style={h.resultWrap}>
+                  <View style={h.resultRow}>
+                    <View style={h.resultPane}>
+                      <Text style={h.resultLabel}>BEFORE</Text>
+                      <Image source={{ uri: profilePhoto }} style={h.resultImg} resizeMode="cover" />
+                    </View>
+                    <View style={h.resultDivider} />
+                    <View style={h.resultPane}>
+                      <Text style={[h.resultLabel, { color: colors.primary }]}>AFTER</Text>
+                      <Image source={{ uri: hairResult }} style={h.resultImg} resizeMode="cover" />
+                    </View>
+                  </View>
+                  <TouchableOpacity
+                    style={h.retryBtn}
+                    onPress={() => { setHairResult(null); setHairStyleId(null); setHairCustom(""); }}
+                    activeOpacity={0.7}
+                  >
+                    <RotateCcw size={12} color={colors.textMuted} strokeWidth={2} />
+                    <Text style={h.retryTxt}>Try another style</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
+          </View>
+        ) : (
+          <View style={s.section}>
+            <View style={s.sectionRow}>
+              <Text style={s.sectionLabel}>HAIR TRY-ON</Text>
+            </View>
+            <View style={h.lockedCard}>
+              <View style={h.lockedIcon}>
+                <Scissors size={22} color={colors.primary} strokeWidth={1.5} />
+              </View>
+              <Text style={h.lockedTitle}>Add Your Photo First</Text>
+              <Text style={h.lockedHint}>Upload a photo above to try on different hairstyles with AI</Text>
+            </View>
+          </View>
+        )}
+
         {/* Photo picker modal */}
         <Modal visible={photoPickerOpen} transparent animationType="fade" onRequestClose={() => setPhotoPickerOpen(false)}>
           <TouchableOpacity style={s.pickerOverlay} activeOpacity={1} onPress={() => setPhotoPickerOpen(false)}>
@@ -535,4 +731,43 @@ const s = StyleSheet.create({
   pickerOptLabel:   { fontSize: 15, fontWeight: "700" as const, color: colors.textPrimary },
   pickerOptHint:    { fontSize: 12, color: colors.textMuted, marginTop: 2 },
   pickerDivider:    { height: 1, backgroundColor: colors.separator, marginHorizontal: 20 },
+});
+
+// ── Hair try-on styles ────────────────────────────────────────────────────────
+const h = StyleSheet.create({
+  badge:       { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.primary + "15", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, borderWidth: 1, borderColor: colors.primary + "30" },
+  badgeTxt:    { fontSize: 10, fontWeight: "700" as const, color: colors.primary, letterSpacing: 0.5 },
+
+  card:        { backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.cardBorder, padding: 16, gap: 14 },
+  cardHint:    { fontSize: 12, color: colors.textMuted, lineHeight: 18 },
+
+  chipsRow:    { flexDirection: "row", gap: 8, paddingVertical: 2 },
+  chip:        { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.cardBorder },
+  chipActive:  { backgroundColor: colors.primary + "20", borderColor: colors.primary },
+  chipTxt:     { fontSize: 13, fontWeight: "600" as const, color: colors.textSecondary },
+  chipTxtActive:{ color: colors.primary, fontWeight: "700" as const },
+
+  inputRow:    { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: colors.bg, borderRadius: 12, borderWidth: 1, borderColor: colors.cardBorder, paddingHorizontal: 12, paddingVertical: 10 },
+  input:       { flex: 1, fontSize: 14, color: colors.textPrimary },
+
+  genBtn:      { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: colors.primary, borderRadius: 14, paddingVertical: 14 },
+  genBtnOff:   { opacity: 0.4 },
+  genBtnTxt:   { fontSize: 15, fontWeight: "800" as const, color: colors.bg, letterSpacing: 0.2 },
+
+  loadingHint: { fontSize: 12, color: colors.textMuted, textAlign: "center" },
+
+  resultWrap:  { gap: 12 },
+  resultRow:   { flexDirection: "row", borderRadius: 14, overflow: "hidden", borderWidth: 1, borderColor: colors.cardBorder },
+  resultPane:  { flex: 1 },
+  resultDivider:{ width: 1, backgroundColor: colors.cardBorder },
+  resultLabel: { fontSize: 10, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 1.5, textAlign: "center", paddingVertical: 7, backgroundColor: colors.bg + "CC" },
+  resultImg:   { width: "100%", aspectRatio: 3 / 4 },
+
+  retryBtn:    { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
+  retryTxt:    { fontSize: 13, color: colors.textMuted, fontWeight: "600" as const },
+
+  lockedCard:  { backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.cardBorder, alignItems: "center", paddingVertical: 28, paddingHorizontal: 20, gap: 10 },
+  lockedIcon:  { width: 56, height: 56, borderRadius: 16, backgroundColor: colors.primary + "12", borderWidth: 1, borderColor: colors.primary + "25", alignItems: "center", justifyContent: "center" },
+  lockedTitle: { fontSize: 15, fontWeight: "700" as const, color: colors.textPrimary },
+  lockedHint:  { fontSize: 13, color: colors.textMuted, textAlign: "center", lineHeight: 20 },
 });
