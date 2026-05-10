@@ -393,7 +393,7 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
       setTryOnResult(null);
       setTryOnImage(null);
       tryOnMutation.reset();
-      const { saveProfilePhoto: savePhoto } = await import("@/lib/photoStorage");
+      const { saveProfilePhoto: savePhoto } = await import("@/supabase/photoStorage");
       await savePhoto(uri);
     }
   };

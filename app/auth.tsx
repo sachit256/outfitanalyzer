@@ -8,7 +8,7 @@ import { router } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Sparkles, Mail, Lock, User, Eye, EyeOff } from "lucide-react-native";
 import colors from "@/constants/colors";
-import { supabase } from "@/lib/supabase";
+import { supabase } from "@/supabase";
 
 export const AUTH_USER_KEY = "auth_user";
 

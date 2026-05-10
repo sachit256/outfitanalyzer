@@ -1,0 +1,29 @@
+# Supabase CLI project configuration
+# Docs: https://supabase.com/docs/guides/local-development
+
+project_id = "gqvlhvwmtkngxfcscrsg"
+
+[api]
+enabled     = true
+port        = 54321
+schemas     = ["public", "storage"]
+max_rows    = 1000
+
+[db]
+port        = 54322
+shadow_port = 54320
+major_version = 15
+
+[auth]
+site_url               = "http://localhost:8081"
+additional_redirect_urls = []
+jwt_expiry             = 3600
+enable_signup          = true
+
+[auth.email]
+enable_signup          = true
+double_confirm_changes = true
+enable_confirmations   = true
+
+[storage]
+enabled = true

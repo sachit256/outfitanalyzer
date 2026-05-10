@@ -1,4 +1,4 @@
-import { supabase } from "./supabase";
+import { supabase } from "./client";
 import CryptoJS from "crypto-js";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
@@ -73,8 +73,8 @@ async function uriToBase64(uri: string): Promise<string> {
 
 /**
  * Save a profile photo.
- * 1. Writes the raw URI to AsyncStorage immediately (fast, used by all tabs).
- * 2. Encrypts the image and uploads the ciphertext to Supabase Storage.
+ * 1. Writes the raw URI to AsyncStorage immediately (fast — used by all tabs).
+ * 2. Encrypts the image on-device and uploads the ciphertext to Supabase Storage.
  */
 export async function saveProfilePhoto(uri: string): Promise<void> {
   await AsyncStorage.setItem(LOCAL_KEY, uri);
@@ -101,8 +101,8 @@ export async function saveProfilePhoto(uri: string): Promise<void> {
 
 /**
  * Load a profile photo.
- * Returns the cached local value immediately, then pulls the cloud copy,
- * decrypts it, refreshes the cache, and returns the decrypted data URI.
+ * Returns the local cache first (fast), then syncs from Supabase (decrypts
+ * on-device), refreshes the cache, and returns the decrypted data URI.
  */
 export async function loadProfilePhoto(): Promise<string | null> {
   const local = await AsyncStorage.getItem(LOCAL_KEY);
@@ -131,7 +131,7 @@ export async function loadProfilePhoto(): Promise<string | null> {
 }
 
 /**
- * Delete the profile photo from both local storage and Supabase.
+ * Delete the profile photo from both local device storage and Supabase.
  */
 export async function deleteProfilePhoto(): Promise<void> {
   await AsyncStorage.removeItem(LOCAL_KEY);

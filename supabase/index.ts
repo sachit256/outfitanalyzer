@@ -1,0 +1,5 @@
+// Single entry point for all Supabase utilities.
+// Import from "@/supabase" anywhere in the app.
+
+export { supabase } from "./client";
+export { saveProfilePhoto, loadProfilePhoto, deleteProfilePhoto } from "./photoStorage";

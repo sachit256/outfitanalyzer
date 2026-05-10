@@ -1,9 +1,12 @@
--- ============================================================
--- StyleSense AI — Supabase Storage Setup
--- Run this once in: Supabase Dashboard → SQL Editor → Run
--- ============================================================
+-- ================================================================
+-- Migration: Storage RLS Policies for Profile Photos
+-- Created:   2026-05-10
+-- ================================================================
+-- Run in Supabase Dashboard → SQL Editor, or apply automatically
+-- with the Supabase CLI: `supabase db push`
+-- ================================================================
 
--- 1. Create a PRIVATE bucket for profile photos (max 5 MB per file)
+-- 1. Create a PRIVATE bucket (max 5 MB, encrypted text payload)
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 VALUES (
   'profile-photos',

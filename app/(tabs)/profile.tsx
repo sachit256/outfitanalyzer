@@ -18,8 +18,7 @@ import { Modal, Alert } from "react-native";
 import { useMutation } from "@tanstack/react-query";
 import colors from "@/constants/colors";
 import StyleProgressChart, { MonthPoint } from "@/components/StyleProgressChart";
-import { supabase } from "@/lib/supabase";
-import { saveProfilePhoto, loadProfilePhoto, deleteProfilePhoto } from "@/lib/photoStorage";
+import { supabase, saveProfilePhoto, loadProfilePhoto, deleteProfilePhoto } from "@/supabase";
 
 // ── Hair try-on helpers ──────────────────────────────────────────────────────
 
