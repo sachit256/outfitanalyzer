@@ -8,6 +8,7 @@ import { Sparkles, Star, Zap, TrendingUp, Lock, ChevronRight, Fingerprint, Info 
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import ActionBar from "@/components/ActionBar";
 import colors from "@/constants/colors";
+import { loadStylePreferences, StylePreferences, DEFAULT_PREFS, hasPreferences, COLOUR_OPTIONS } from "@/lib/stylePreferences";
 
 const ND = Platform.OS !== "web";
 
@@ -76,6 +77,7 @@ export default function DNAScreen() {
   const router = useRouter();
   const [analyses, setAnalyses] = useState<StoredAnalysis[]>([]);
   const [loading, setLoading]   = useState(true);
+  const [prefs,   setPrefs]     = useState<StylePreferences>({ ...DEFAULT_PREFS });
 
   const shimmer     = useRef(new Animated.Value(0)).current;
   const floatAnim   = useRef(new Animated.Value(0)).current;
@@ -92,8 +94,12 @@ export default function DNAScreen() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const raw = await AsyncStorage.getItem("style_dna_history");
+      const [raw, p] = await Promise.all([
+        AsyncStorage.getItem("style_dna_history"),
+        loadStylePreferences(),
+      ]);
       setAnalyses(raw ? JSON.parse(raw) : []);
+      setPrefs(p);
     } catch { setAnalyses([]); }
     setLoading(false);
   };
@@ -395,6 +401,72 @@ export default function DNAScreen() {
           </Animated.View>
         )}
 
+        {/* YOUR PREFERENCES */}
+        {hasPreferences(prefs) && (
+          <Animated.View style={{ opacity: contentFade }}>
+            <View style={styles.sectionRow}><View style={styles.dot} /><Text style={styles.sectionTitle}>YOUR PREFERENCES</Text></View>
+            <View style={styles.prefsCard}>
+              <Text style={styles.prefsHint}>These are factored into every AI analysis and suggestion</Text>
+              {prefs.styleVibes.length > 0 && (
+                <View style={styles.prefRow}>
+                  <Text style={styles.prefKey}>Vibes</Text>
+                  <View style={styles.prefChips}>
+                    {prefs.styleVibes.map(v => (
+                      <View key={v} style={styles.prefChip}><Text style={styles.prefChipTxt}>{v}</Text></View>
+                    ))}
+                  </View>
+                </View>
+              )}
+              {prefs.favouriteColors.length > 0 && (
+                <View style={styles.prefRow}>
+                  <Text style={styles.prefKey}>Colours</Text>
+                  <View style={styles.prefChips}>
+                    {prefs.favouriteColors.map(c => {
+                      const hex = COLOUR_OPTIONS.find(o => o.label === c)?.hex ?? "#888";
+                      return (
+                        <View key={c} style={styles.prefColorItem}>
+                          <View style={[styles.prefColorDot, { backgroundColor: hex }]} />
+                          <Text style={styles.prefChipTxt}>{c}</Text>
+                        </View>
+                      );
+                    })}
+                  </View>
+                </View>
+              )}
+              {prefs.occasions.length > 0 && (
+                <View style={styles.prefRow}>
+                  <Text style={styles.prefKey}>Occasions</Text>
+                  <View style={styles.prefChips}>
+                    {prefs.occasions.map(o => (
+                      <View key={o} style={styles.prefChip}><Text style={styles.prefChipTxt}>{o}</Text></View>
+                    ))}
+                  </View>
+                </View>
+              )}
+              {(prefs.budget || prefs.fitPreference) && (
+                <View style={styles.prefRow}>
+                  {prefs.budget ? (
+                    <>
+                      <Text style={styles.prefKey}>Budget</Text>
+                      <View style={styles.prefChips}>
+                        <View style={styles.prefChip}><Text style={styles.prefChipTxt}>{prefs.budget}</Text></View>
+                      </View>
+                    </>
+                  ) : null}
+                </View>
+              )}
+              {prefs.fitPreference ? (
+                <View style={styles.prefRow}>
+                  <Text style={styles.prefKey}>Fit</Text>
+                  <View style={styles.prefChips}>
+                    <View style={styles.prefChip}><Text style={styles.prefChipTxt}>{prefs.fitPreference}</Text></View>
+                  </View>
+                </View>
+              ) : null}
+            </View>
+          </Animated.View>
+        )}
+
         {/* HISTORY */}
         <Animated.View style={{ opacity: contentFade }}>
           <View style={styles.sectionRow}><View style={styles.dot} /><Text style={styles.sectionTitle}>ANALYSIS HISTORY</Text></View>
@@ -547,6 +619,17 @@ const styles = StyleSheet.create({
   historyDate:   { fontSize: 11, color: colors.textMuted },
   historyScore:  { backgroundColor: colors.card, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1, borderColor: colors.cardBorder },
   historyScoreTxt:{ fontSize: 13, fontWeight: "700" as const, color: colors.primary },
+
+  // Preferences
+  prefsCard:     { backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.cardBorder, padding: 16, gap: 12 },
+  prefsHint:     { fontSize: 12, color: colors.textMuted, lineHeight: 17 },
+  prefRow:       { flexDirection: "row", alignItems: "flex-start", gap: 10, flexWrap: "wrap" },
+  prefKey:       { fontSize: 12, fontWeight: "700" as const, color: colors.primary, minWidth: 64, paddingTop: 6, textTransform: "uppercase" as const, letterSpacing: 0.3 },
+  prefChips:     { flexDirection: "row", flexWrap: "wrap", gap: 6, flex: 1 },
+  prefChip:      { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, backgroundColor: colors.primary + "14", borderWidth: 1, borderColor: colors.primary + "33" },
+  prefChipTxt:   { fontSize: 12, color: colors.primary, fontWeight: "600" as const },
+  prefColorItem: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 12, backgroundColor: colors.primary + "14", borderWidth: 1, borderColor: colors.primary + "33" },
+  prefColorDot:  { width: 10, height: 10, borderRadius: 5, borderWidth: 1, borderColor: "rgba(255,255,255,0.2)" },
 
   // More CTA
   moreBtn:     { flexDirection: "row", alignItems: "center", justifyContent: "center", backgroundColor: colors.primary + "14", borderRadius: 16, paddingVertical: 14, paddingHorizontal: 20, gap: 8, borderWidth: 1, borderColor: colors.primary + "33" },

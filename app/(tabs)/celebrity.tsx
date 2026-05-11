@@ -17,6 +17,7 @@ import { z } from "zod";
 import ActionBar from "@/components/ActionBar";
 import MagicalLoader from "@/components/MagicalLoader";
 import colors from "@/constants/colors";
+import { loadStylePreferences, buildPrefsPromptSnippet, StylePreferences, DEFAULT_PREFS } from "@/lib/stylePreferences";
 
 const { width } = Dimensions.get("window");
 const ND = Platform.OS !== "web";
@@ -296,8 +297,11 @@ export default function CelebrityScreen() {
   const pressIn  = (a: Animated.Value) => Animated.spring(a, { toValue: 0.92, useNativeDriver: ND, speed: 40, bounciness: 4 }).start();
   const pressOut = (a: Animated.Value) => Animated.spring(a, { toValue: 1,    useNativeDriver: ND, speed: 20, bounciness: 8 }).start();
 
+  const prefsRef = React.useRef<StylePreferences>({ ...DEFAULT_PREFS });
+
   useFocusEffect(useCallback(() => {
     AsyncStorage.getItem(MY_PHOTO_KEY).then((val) => { if (val) setMyPhoto(val); });
+    loadStylePreferences().then(p => { prefsRef.current = p; });
   }, []));
 
   const animateScore = (score: number) => {
@@ -348,7 +352,7 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
           messages: [{ role: "user", content: [
             { type: "image", image: celebBase64 },
             { type: "image", image: myBase64 },
-            { type: "text",  text: "TWO photos are shown. FIRST = celebrity outfit. SECOND = the person who wants to wear it. Analyze how this outfit looks on this specific person without changing their face. Consider their body type, skin tone, hair, face shape. Provide: 1) compatibility_score 1-10, 2) A bold one-sentence verdict, 3) overall_vibe_on_you (2 sentences of how they'd look), 4) what_works (3 specifics), 5) what_to_adjust (2-3 tweaks for their features), 6) color_compatibility (how outfit colors work with their complexion), 7) fit_advice (tailored to their build), 8) confidence_boost (encouraging closing statement)." },
+            { type: "text",  text: `TWO photos are shown. FIRST = celebrity outfit. SECOND = the person who wants to wear it. Analyze how this outfit looks on this specific person without changing their face. Consider their body type, skin tone, hair, face shape. Provide: 1) compatibility_score 1-10, 2) A bold one-sentence verdict, 3) overall_vibe_on_you (2 sentences of how they'd look), 4) what_works (3 specifics), 5) what_to_adjust (2-3 tweaks for their features), 6) color_compatibility (how outfit colors work with their complexion), 7) fit_advice (tailored to their build), 8) confidence_boost (encouraging closing statement).${buildPrefsPromptSnippet(prefsRef.current)}` },
           ]}],
           schema: tryOnSchema,
         }),

@@ -14,6 +14,7 @@ import MagicalLoader from "@/components/MagicalLoader";
 import ActionBar from "@/components/ActionBar";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import colors from "@/constants/colors";
+import { loadStylePreferences, buildPrefsPromptSnippet, StylePreferences, DEFAULT_PREFS } from "@/lib/stylePreferences";
 
 const ND = Platform.OS !== "web";
 
@@ -51,12 +52,14 @@ export default function AnalyzeTab() {
 
   const [profilePhoto,   setProfilePhoto]   = useState<string | null>(null);
   const [profileInitials,setProfileInitials] = useState("?");
+  const prefsRef = React.useRef<StylePreferences>({ ...DEFAULT_PREFS });
 
   useFocusEffect(useCallback(() => {
     (async () => {
-      const [userData, photo] = await Promise.all([
+      const [userData, photo, prefs] = await Promise.all([
         AsyncStorage.getItem(AUTH_USER_KEY),
         AsyncStorage.getItem(MY_PHOTO_KEY),
+        loadStylePreferences(),
       ]);
       if (userData) {
         const u = JSON.parse(userData);
@@ -65,6 +68,7 @@ export default function AnalyzeTab() {
         );
       }
       setProfilePhoto(photo);
+      prefsRef.current = prefs;
     })();
   }, []));
 
@@ -155,10 +159,11 @@ export default function AnalyzeTab() {
         reader.onloadend = () => resolve(reader.result as string);
         reader.readAsDataURL(blob);
       });
+      const prefsSnippet = buildPrefsPromptSnippet(prefsRef.current);
       const analysis = await generateObject({
         messages: [{ role: "user", content: [
           { type: "image", image: base64 },
-          { type: "text", text: "Analyze this outfit in detail: 1) Rate 1-10, 2) Style category, 3) 3-4 strengths, 4) 3-4 improvements, 5) Color analysis, 6) Fit analysis, 7) Hairstyle assessment + 3-4 suggestions, 8) 3 alternative looks, 9) 3 style enhancements with title, description, items to add, and 2-3 shopping_items (name, type, search_query for finding online). Be specific and constructive with fashion-forward market trend insights." },
+          { type: "text", text: `Analyze this outfit in detail: 1) Rate 1-10, 2) Style category, 3) 3-4 strengths, 4) 3-4 improvements, 5) Color analysis, 6) Fit analysis, 7) Hairstyle assessment + 3-4 suggestions, 8) 3 alternative looks, 9) 3 style enhancements with title, description, items to add, and 2-3 shopping_items (name, type, search_query for finding online). Be specific and constructive with fashion-forward market trend insights.${prefsSnippet}` },
         ]}],
         schema: analysisSchema,
       });

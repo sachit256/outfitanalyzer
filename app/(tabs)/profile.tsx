@@ -19,6 +19,7 @@ import { useMutation } from "@tanstack/react-query";
 import colors from "@/constants/colors";
 import StyleProgressChart, { MonthPoint } from "@/components/StyleProgressChart";
 import { supabase, saveProfilePhoto, loadProfilePhoto, deleteProfilePhoto } from "@/supabase";
+import StylePreferencesModal from "@/components/StylePreferencesModal";
 
 // ── Hair try-on helpers ──────────────────────────────────────────────────────
 
@@ -112,6 +113,8 @@ export default function ProfileScreen() {
   const [isMonthly,      setIsMonthly]      = useState(false);
   const [chartWidth,     setChartWidth]     = useState(0);
   const [photoPickerOpen, setPhotoPickerOpen] = useState(false);
+
+  const [showPrefsModal, setShowPrefsModal] = useState(false);
 
   // ── Hair try-on state ──
   const [hairGender,  setHairGenderState] = useState<HairGender>("female");
@@ -286,10 +289,10 @@ export default function ProfileScreen() {
     : null;
   const trendUp = trend !== null && trend >= 0;
 
-  const PREFS = [
-    { Icon: Bell,      label: "Notifications",     hint: "Manage your alerts"      },
-    { Icon: Star,      label: "Style Preferences", hint: "Customise your taste"    },
-    { Icon: Shield,    label: "Privacy",           hint: "Data & permissions"      },
+  const PREFS: { Icon: any; label: string; hint: string; onPress?: () => void }[] = [
+    { Icon: Bell,   label: "Notifications",     hint: "Manage your alerts",    onPress: undefined },
+    { Icon: Star,   label: "Style Preferences", hint: "Personalise AI results", onPress: () => setShowPrefsModal(true) },
+    { Icon: Shield, label: "Privacy",           hint: "Data & permissions",    onPress: undefined },
   ];
 
   const SUPPORT = [
@@ -553,6 +556,12 @@ export default function ProfileScreen() {
           </View>
         )}
 
+        {/* Style Preferences modal */}
+        <StylePreferencesModal
+          visible={showPrefsModal}
+          onClose={() => setShowPrefsModal(false)}
+        />
+
         {/* Photo picker modal */}
         <Modal visible={photoPickerOpen} transparent animationType="fade" onRequestClose={() => setPhotoPickerOpen(false)}>
           <TouchableOpacity style={s.pickerOverlay} activeOpacity={1} onPress={() => setPhotoPickerOpen(false)}>
@@ -641,8 +650,8 @@ export default function ProfileScreen() {
         <View style={s.section}>
           <Text style={s.sectionLabel}>PREFERENCES</Text>
           <View style={s.menuCard}>
-            {PREFS.map(({ Icon, label, hint }, i) => (
-              <TouchableOpacity key={label} style={[s.menuRow, i > 0 && s.menuBorder]} activeOpacity={0.7}>
+            {PREFS.map(({ Icon, label, hint, onPress }, i) => (
+              <TouchableOpacity key={label} style={[s.menuRow, i > 0 && s.menuBorder]} activeOpacity={0.7} onPress={onPress ?? undefined}>
                 <View style={s.menuIconWrap}><Icon size={16} color={colors.primary} strokeWidth={1.8} /></View>
                 <View style={s.menuText}>
                   <Text style={s.menuLabel}>{label}</Text>
