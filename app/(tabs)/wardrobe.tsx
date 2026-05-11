@@ -4,13 +4,14 @@ import {
   TouchableOpacity, Animated, Platform, Image, Dimensions, Alert, Modal,
 } from "react-native";
 import { useFocusEffect } from "expo-router";
-import { Plus, Shirt, Zap, X, Sparkles, Camera, ImageIcon, CheckCircle2, Circle, Info } from "lucide-react-native";
+import { Plus, Shirt, Zap, X, Sparkles, Camera, ImageIcon, CheckCircle2, Circle, Info, Cloud, CloudOff } from "lucide-react-native";
 import * as ImagePicker from "expo-image-picker";
 import { generateObject } from "@rork-ai/toolkit-sdk";
 import { z } from "zod";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import ActionBar from "@/components/ActionBar";
 import colors from "@/constants/colors";
+import { supabase, uploadWardrobeImage, deleteWardrobeImage, refreshWardrobeSignedUrl } from "@/supabase";
 
 const ND = Platform.OS !== "web";
 const { width } = Dimensions.get("window");
@@ -26,7 +27,10 @@ type WardrobeItem = {
   color: string;
   style: string;
   description: string;
+  /** base64 data URL (fresh scans before upload) or Supabase signed URL (after upload). */
   imageUri: string;
+  /** Supabase storage path — shared by all items from the same scan. */
+  storagePath?: string;
   addedAt: string;
 };
 
@@ -117,6 +121,7 @@ export default function WardrobeScreen() {
   const [items,         setItems]         = useState<WardrobeItem[]>([]);
   const [filter,        setFilter]        = useState("All");
   const [loading,       setLoading]       = useState(true);
+  const [syncing,       setSyncing]       = useState(false);
   const [scanning,      setScanning]      = useState(false);
   const [scanImg,       setScanImg]       = useState<string | null>(null);
   const [scanDots,      setScanDots]      = useState(".");
@@ -139,15 +144,62 @@ export default function WardrobeScreen() {
   const scanLineLoop = useRef<any>(null);
   const cornerLoop   = useRef<any>(null);
 
-  useFocusEffect(useCallback(() => { loadItems(); }, []));
+  useFocusEffect(useCallback(() => {
+    loadItems();
+  }, []));
 
   const loadItems = async () => {
     setLoading(true);
     try {
       const raw = await AsyncStorage.getItem(WARDROBE_KEY);
-      setItems(raw ? JSON.parse(raw) : []);
-    } catch { setItems([]); }
+      const loaded: WardrobeItem[] = raw ? JSON.parse(raw) : [];
+      setItems(loaded);
+      // Refresh Supabase signed URLs in background (non-blocking)
+      refreshAllSignedUrls(loaded);
+    } catch {
+      setItems([]);
+    }
     setLoading(false);
+  };
+
+  /**
+   * For every item that has a Supabase storagePath, regenerate a fresh 1-year
+   * signed URL. Runs silently in the background — never blocks the UI.
+   * Deduplicates so each unique storage path is only fetched once.
+   */
+  const refreshAllSignedUrls = async (loadedItems: WardrobeItem[]) => {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) return;
+
+    const uniquePaths = [
+      ...new Set(loadedItems.map(i => i.storagePath).filter(Boolean) as string[])
+    ];
+    if (!uniquePaths.length) return;
+
+    setSyncing(true);
+    try {
+      const urlMap: Record<string, string> = {};
+      await Promise.all(
+        uniquePaths.map(async (path) => {
+          const url = await refreshWardrobeSignedUrl(path);
+          if (url) urlMap[path] = url;
+        })
+      );
+
+      if (!Object.keys(urlMap).length) return;
+
+      setItems(prev => {
+        const refreshed = prev.map(item =>
+          item.storagePath && urlMap[item.storagePath]
+            ? { ...item, imageUri: urlMap[item.storagePath] }
+            : item
+        );
+        AsyncStorage.setItem(WARDROBE_KEY, JSON.stringify(refreshed));
+        return refreshed;
+      });
+    } finally {
+      setSyncing(false);
+    }
   };
 
   useEffect(() => {
@@ -214,6 +266,7 @@ export default function WardrobeScreen() {
     startScanAnimation(uri);
     try {
       const base64 = await toBase64(uri);
+
       const result = await generateObject({
         messages: [{ role: "user", content: [
           { type: "image", image: base64 },
@@ -227,15 +280,13 @@ export default function WardrobeScreen() {
       stopScanAnimation();
 
       if (result.items.length === 1) {
-        // Single item — add directly
-        await addItemsToWardrobe([result.items[0]], base64);
+        await addItemsToWardrobe([result.items[0] as DetectedItem], base64);
       } else {
-        // Multiple items — show selection sheet
         setPendingBase64(base64);
         setDetected(result.items as DetectedItem[]);
         setSelectedIdxs(new Set(result.items.map((_, i) => i)));
       }
-    } catch (err) {
+    } catch {
       stopScanAnimation();
       Alert.alert(
         "Scan Failed",
@@ -245,34 +296,63 @@ export default function WardrobeScreen() {
     }
   };
 
+  /**
+   * Add one or more detected items to the wardrobe.
+   *
+   * Phase 1 (instant): items are added with the base64 data URL so the user
+   *   sees their images immediately.
+   * Phase 2 (background): the image is uploaded to Supabase Storage ONCE
+   *   (shared across all items from the same scan), then imageUri is swapped
+   *   to the Supabase signed URL and storagePath is recorded for future
+   *   signed-URL refresh and deletion.
+   */
   const addItemsToWardrobe = async (detectedList: DetectedItem[], base64: string) => {
-    const now = new Date().toISOString();
+    const now    = new Date().toISOString();
+    const scanId = `scan_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+
     const newItems: WardrobeItem[] = detectedList.map(d => ({
-      id:          `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      id:          `item_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       name:        d.name,
       category:    d.category,
       color:       d.color,
       style:       d.style,
       description: d.description,
-      imageUri:    base64,
+      imageUri:    base64,   // immediate — shown before upload completes
       addedAt:     now,
     }));
+
+    // ── Phase 1: instant add ──────────────────────────────────────────────────
     setItems(prev => {
       const updated = [...newItems, ...prev];
       AsyncStorage.setItem(WARDROBE_KEY, JSON.stringify(updated));
       return updated;
     });
     Animated.timing(gridFade, { toValue: 1, duration: 500, useNativeDriver: ND }).start();
+
+    // ── Phase 2: upload once, upgrade all items from this scan ───────────────
+    const itemIds = new Set(newItems.map(i => i.id));
+    uploadWardrobeImage(scanId, base64).then(result => {
+      if (!result) return; // no session / network — base64 stays as fallback
+      setItems(prev => {
+        const updated = prev.map(item =>
+          itemIds.has(item.id)
+            ? { ...item, imageUri: result.signedUrl, storagePath: result.path }
+            : item
+        );
+        AsyncStorage.setItem(WARDROBE_KEY, JSON.stringify(updated));
+        return updated;
+      });
+    });
   };
 
   const confirmMultiAdd = async () => {
     if (!detected || !pendingBase64) return;
     const toAdd = detected.filter((_, i) => selectedIdxs.has(i));
-    if (toAdd.length === 0) { setDetected(null); setPendingBase64(null); return; }
-    await addItemsToWardrobe(toAdd, pendingBase64);
     setDetected(null);
     setPendingBase64(null);
     setSelectedIdxs(new Set());
+    if (toAdd.length === 0) return;
+    await addItemsToWardrobe(toAdd, pendingBase64);
   };
 
   const toggleDetected = (idx: number) => {
@@ -296,7 +376,7 @@ export default function WardrobeScreen() {
   const pickFromCamera = async () => {
     setSourceOpen(false);
     const { status } = await ImagePicker.requestCameraPermissionsAsync();
-    if (status !== "granted") { Alert.alert("Permission needed", "Camera access is required to take photos."); return; }
+    if (status !== "granted") { Alert.alert("Permission needed", "Camera access is required."); return; }
     const result = await ImagePicker.launchCameraAsync({ quality: 0.7 });
     if (!result.canceled) doScan(result.assets[0].uri);
   };
@@ -305,7 +385,6 @@ export default function WardrobeScreen() {
     setSourceOpen(false);
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== "granted") { Alert.alert("Permission needed", "Photo library access is required."); return; }
-    // No allowsEditing / aspect — user can upload a full pile/wardrobe photo
     const result = await ImagePicker.launchImageLibraryAsync({ quality: 0.7 });
     if (!result.canceled) doScan(result.assets[0].uri);
   };
@@ -324,9 +403,21 @@ export default function WardrobeScreen() {
     );
   };
 
-  const removeItem = async (id: string) => {
+  /**
+   * Remove an item from the wardrobe.
+   * Only deletes from Supabase Storage if no other wardrobe item shares the
+   * same storagePath (i.e. came from the same scan / photo upload).
+   */
+  const removeItem = (id: string) => {
     setItems(prev => {
+      const target  = prev.find(i => i.id === id);
       const updated = prev.filter(i => i.id !== id);
+
+      if (target?.storagePath) {
+        const stillUsed = updated.some(i => i.storagePath === target.storagePath);
+        if (!stillUsed) deleteWardrobeImage(target.storagePath);
+      }
+
       AsyncStorage.setItem(WARDROBE_KEY, JSON.stringify(updated));
       return updated;
     });
@@ -335,6 +426,7 @@ export default function WardrobeScreen() {
   // ── Derived ─────────────────────────────────────────────────────────────────
 
   const filtered    = filter === "All" ? items : items.filter(i => i.category === filter);
+  const cloudCount  = items.filter(i => !!i.storagePath).length;
   const scanLineY   = scanLine.interpolate({ inputRange: [0, 1], outputRange: [0, 260] });
   const cornerOp    = cornerAnim.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] });
   const emptyFloatY = emptyFloat.interpolate({ inputRange: [0, 1], outputRange: [0, -8] });
@@ -399,8 +491,8 @@ export default function WardrobeScreen() {
 
             <ScrollView showsVerticalScrollIndicator={false} style={styles.multiList}>
               {detected.map((d, i) => {
-                const selected = selectedIdxs.has(i);
-                const catColor = CAT_COLORS[d.category] || colors.primary;
+                const selected  = selectedIdxs.has(i);
+                const catColor  = CAT_COLORS[d.category] || colors.primary;
                 return (
                   <TouchableOpacity
                     key={i}
@@ -460,13 +552,13 @@ export default function WardrobeScreen() {
         </View>
       )}
 
-      {/* ── Source picker sheet ── */}
+      {/* ── Source picker ── */}
       <Modal visible={sourceOpen} transparent animationType="fade" onRequestClose={() => setSourceOpen(false)}>
         <TouchableOpacity style={styles.pickerOverlay} activeOpacity={1} onPress={() => setSourceOpen(false)}>
           <View style={styles.pickerSheet}>
             <View style={styles.pickerHandle} />
             <Text style={styles.pickerTitle}>Add to Wardrobe</Text>
-            <Text style={styles.pickerSub}>You can photograph a single item or a whole pile — AI detects everything</Text>
+            <Text style={styles.pickerSub}>One item or a full pile — AI detects everything and saves to your cloud wardrobe</Text>
             <TouchableOpacity style={styles.pickerOpt} onPress={pickFromCamera} activeOpacity={0.7}>
               <View style={styles.pickerOptIcon}><Camera size={18} color={colors.primary} strokeWidth={1.8} /></View>
               <View style={styles.pickerOptText}>
@@ -510,9 +602,15 @@ export default function WardrobeScreen() {
                       <Text style={styles.detailDesc}>{viewItem.description}</Text>
                     </View>
                   )}
-                  <Text style={styles.detailDate}>
-                    Added {new Date(viewItem.addedAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
-                  </Text>
+                  <View style={styles.detailFooterRow}>
+                    <Text style={styles.detailDate}>
+                      Added {new Date(viewItem.addedAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
+                    </Text>
+                    {viewItem.storagePath
+                      ? <View style={styles.cloudBadge}><Cloud size={11} color={colors.success} strokeWidth={2} /><Text style={styles.cloudBadgeTxt}>Cloud</Text></View>
+                      : <View style={styles.cloudBadge}><CloudOff size={11} color={colors.textMuted} strokeWidth={2} /><Text style={[styles.cloudBadgeTxt, { color: colors.textMuted }]}>Local only</Text></View>
+                    }
+                  </View>
                   <TouchableOpacity style={styles.detailRemoveBtn} onPress={() => confirmRemove(viewItem)} activeOpacity={0.8}>
                     <X size={14} color={colors.accent} strokeWidth={2.5} />
                     <Text style={styles.detailRemoveTxt}>Remove from Wardrobe</Text>
@@ -527,7 +625,11 @@ export default function WardrobeScreen() {
       {/* ── Action bar ── */}
       <ActionBar
         title="Wardrobe"
-        subtitle={`${items.length} item${items.length !== 1 ? "s" : ""} · tap any item for details`}
+        subtitle={
+          syncing
+            ? `Syncing ${cloudCount} item${cloudCount !== 1 ? "s" : ""} to cloud…`
+            : `${items.length} item${items.length !== 1 ? "s" : ""} · ${cloudCount} in cloud`
+        }
         rightContent={
           <Animated.View style={{ transform: [{ scale: addBtnScale }] }}>
             <TouchableOpacity style={styles.addBtn} onPress={handleAdd} disabled={scanning} activeOpacity={0.85}>
@@ -568,14 +670,14 @@ export default function WardrobeScreen() {
           <View style={styles.emptyText}>
             <Text style={styles.emptyTitle}>Your Digital Wardrobe</Text>
             <Text style={styles.emptySub}>
-              Photograph one item or a whole pile — AI identifies every individual piece automatically.
+              Photograph one item or a whole pile — AI identifies every piece and saves everything to your private cloud wardrobe.
             </Text>
           </View>
           <View style={styles.howCard}>
             {[
               { icon: <Camera   size={14} color={colors.primary} strokeWidth={2} />, text: "Take a photo or pick from your gallery — pile or single item" },
               { icon: <Zap      size={14} color={colors.primary} strokeWidth={2} />, text: "AI scans and identifies every clothing item it can see" },
-              { icon: <Sparkles size={14} color={colors.primary} strokeWidth={1.5} />, text: "Choose which items to save, then browse and filter your wardrobe" },
+              { icon: <Cloud    size={14} color={colors.primary} strokeWidth={1.5} />, text: "Items are saved to your private cloud — available on any device" },
             ].map((step, i) => (
               <View key={i} style={[styles.howRow, i < 2 && { borderBottomWidth: 1, borderBottomColor: colors.separator }]}>
                 <View style={styles.howIcon}>{step.icon}</View>
@@ -601,11 +703,7 @@ export default function WardrobeScreen() {
           ) : (
             <View style={styles.gridRow}>
               {filtered.map((item, i) => (
-                <TouchableOpacity
-                  key={item.id}
-                  activeOpacity={0.9}
-                  onPress={() => setViewItem(item)}
-                >
+                <TouchableOpacity key={item.id} activeOpacity={0.9} onPress={() => setViewItem(item)}>
                   <Animated.View style={[styles.tile, { opacity: i < 4 ? gridFade : 1 }]}>
                     <Image source={{ uri: item.imageUri }} style={styles.tileImg} resizeMode="cover" />
                     <TouchableOpacity
@@ -618,6 +716,12 @@ export default function WardrobeScreen() {
                     <View style={[styles.tileCatBadge, { backgroundColor: (CAT_COLORS[item.category] || colors.primary) + "DD" }]}>
                       <Text style={styles.tileCatText}>{item.category}</Text>
                     </View>
+                    {/* Cloud sync indicator on tile */}
+                    {item.storagePath && (
+                      <View style={styles.tileCloud}>
+                        <Cloud size={9} color={colors.success} strokeWidth={2.5} />
+                      </View>
+                    )}
                     <View style={styles.tileFooter}>
                       <Text style={styles.tileName} numberOfLines={1}>{item.name}</Text>
                       <Text style={styles.tileColor} numberOfLines={1}>{item.color} · {item.style}</Text>
@@ -693,6 +797,7 @@ const styles = StyleSheet.create({
   tileRemove:   { position: "absolute", top: 8, right: 8, width: 26, height: 26, borderRadius: 13, backgroundColor: "rgba(0,0,0,0.65)", alignItems: "center", justifyContent: "center" },
   tileCatBadge: { position: "absolute", top: 8, left: 8, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
   tileCatText:  { fontSize: 10, fontWeight: "700" as const, color: "#fff" },
+  tileCloud:    { position: "absolute", bottom: 46, right: 8, width: 18, height: 18, borderRadius: 9, backgroundColor: colors.success + "22", alignItems: "center", justifyContent: "center" },
   tileFooter:   { padding: 10, gap: 3 },
   tileName:     { fontSize: 13, fontWeight: "700" as const, color: colors.textPrimary },
   tileColor:    { fontSize: 11, color: colors.textMuted },
@@ -700,32 +805,32 @@ const styles = StyleSheet.create({
   noFilterText: { fontSize: 14, color: colors.textMuted, textAlign: "center" },
 
   // Multi-item selection
-  multiOverlay:  { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 200 },
-  multiBackdrop: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.7)" },
-  multiSheet:    { position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 1, borderColor: colors.cardBorder, maxHeight: "80%", paddingBottom: 32 },
-  multiHandle:   { width: 36, height: 4, borderRadius: 2, backgroundColor: colors.cardBorder, alignSelf: "center", marginTop: 12, marginBottom: 6 },
-  multiHeader:   { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 18, paddingVertical: 10 },
-  multiHeaderLeft:{ flexDirection: "row", alignItems: "center", gap: 8 },
-  multiTitle:    { fontSize: 17, fontWeight: "800" as const, color: colors.textPrimary },
-  multiClose:    { width: 30, height: 30, borderRadius: 10, backgroundColor: colors.bg, alignItems: "center", justifyContent: "center" },
-  multiSub:      { fontSize: 12, color: colors.textMuted, paddingHorizontal: 18, marginBottom: 10 },
-  multiList:     { paddingHorizontal: 14 },
-  multiItem:     { flexDirection: "row", alignItems: "flex-start", gap: 12, backgroundColor: colors.bg, borderRadius: 14, borderWidth: 1, borderColor: colors.cardBorder, padding: 14, marginBottom: 8 },
+  multiOverlay:     { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 200 },
+  multiBackdrop:    { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.7)" },
+  multiSheet:       { position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 1, borderColor: colors.cardBorder, maxHeight: "80%", paddingBottom: 32 },
+  multiHandle:      { width: 36, height: 4, borderRadius: 2, backgroundColor: colors.cardBorder, alignSelf: "center", marginTop: 12, marginBottom: 6 },
+  multiHeader:      { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 18, paddingVertical: 10 },
+  multiHeaderLeft:  { flexDirection: "row", alignItems: "center", gap: 8 },
+  multiTitle:       { fontSize: 17, fontWeight: "800" as const, color: colors.textPrimary },
+  multiClose:       { width: 30, height: 30, borderRadius: 10, backgroundColor: colors.bg, alignItems: "center", justifyContent: "center" },
+  multiSub:         { fontSize: 12, color: colors.textMuted, paddingHorizontal: 18, marginBottom: 10 },
+  multiList:        { paddingHorizontal: 14 },
+  multiItem:        { flexDirection: "row", alignItems: "flex-start", gap: 12, backgroundColor: colors.bg, borderRadius: 14, borderWidth: 1, borderColor: colors.cardBorder, padding: 14, marginBottom: 8 },
   multiItemSelected:{ borderColor: colors.primary + "66", backgroundColor: colors.primary + "08" },
-  multiItemLeft: { flexDirection: "row", alignItems: "flex-start", gap: 12, flex: 1 },
-  multiItemInfo: { flex: 1, gap: 3 },
-  multiItemNameRow:{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
-  multiItemName: { fontSize: 14, fontWeight: "700" as const, color: colors.textPrimary },
-  multiCatBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, borderWidth: 1 },
-  multiCatTxt:   { fontSize: 10, fontWeight: "700" as const },
-  multiItemColor:{ fontSize: 12, color: colors.textMuted },
-  multiItemDesc: { fontSize: 12, color: colors.textSecondary, lineHeight: 17, marginTop: 2 },
-  multiActions:  { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingTop: 12 },
-  multiSelectAll:{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.cardBorder },
+  multiItemLeft:    { flexDirection: "row", alignItems: "flex-start", gap: 12, flex: 1 },
+  multiItemInfo:    { flex: 1, gap: 3 },
+  multiItemNameRow: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
+  multiItemName:    { fontSize: 14, fontWeight: "700" as const, color: colors.textPrimary },
+  multiCatBadge:    { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, borderWidth: 1 },
+  multiCatTxt:      { fontSize: 10, fontWeight: "700" as const },
+  multiItemColor:   { fontSize: 12, color: colors.textMuted },
+  multiItemDesc:    { fontSize: 12, color: colors.textSecondary, lineHeight: 17, marginTop: 2 },
+  multiActions:     { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingTop: 12 },
+  multiSelectAll:   { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.cardBorder },
   multiSelectAllTxt:{ fontSize: 13, fontWeight: "600" as const, color: colors.textSecondary },
-  multiAddBtn:   { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: colors.primary, borderRadius: 14, paddingVertical: 13 },
-  multiAddBtnOff:{ opacity: 0.4 },
-  multiAddBtnTxt:{ fontSize: 15, fontWeight: "800" as const, color: colors.bg },
+  multiAddBtn:      { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: colors.primary, borderRadius: 14, paddingVertical: 13 },
+  multiAddBtnOff:   { opacity: 0.4 },
+  multiAddBtnTxt:   { fontSize: 15, fontWeight: "800" as const, color: colors.bg },
 
   // Source picker
   pickerOverlay:   { flex: 1, backgroundColor: "rgba(0,0,0,0.7)", justifyContent: "flex-end" },
@@ -740,7 +845,7 @@ const styles = StyleSheet.create({
   pickerOptHint:   { fontSize: 12, color: colors.textMuted },
   pickerDivider:   { height: 1, backgroundColor: colors.separator, marginHorizontal: 4 },
 
-  // Item detail
+  // Item detail modal
   detailOverlay:   { flex: 1, backgroundColor: "rgba(0,0,0,0.75)", justifyContent: "flex-end" },
   detailSheet:     { backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, overflow: "hidden", borderWidth: 1, borderColor: colors.cardBorder, maxHeight: "85%" },
   detailClose:     { position: "absolute", top: 14, right: 14, zIndex: 10, width: 30, height: 30, borderRadius: 10, backgroundColor: "rgba(0,0,0,0.5)", alignItems: "center", justifyContent: "center" },
@@ -753,7 +858,10 @@ const styles = StyleSheet.create({
   detailMeta:      { fontSize: 13, color: colors.textMuted },
   detailDescRow:   { flexDirection: "row", alignItems: "flex-start", gap: 7, backgroundColor: colors.bg, borderRadius: 10, padding: 10 },
   detailDesc:      { fontSize: 13, color: colors.textSecondary, lineHeight: 19, flex: 1 },
-  detailDate:      { fontSize: 12, color: colors.textMuted, marginTop: 2 },
+  detailFooterRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  detailDate:      { fontSize: 12, color: colors.textMuted },
+  cloudBadge:      { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, backgroundColor: colors.success + "15" },
+  cloudBadgeTxt:   { fontSize: 11, fontWeight: "600" as const, color: colors.success },
   detailRemoveBtn: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6, paddingVertical: 13, borderRadius: 12, backgroundColor: colors.accent + "12", borderWidth: 1, borderColor: colors.accent + "30", justifyContent: "center" },
   detailRemoveTxt: { fontSize: 14, fontWeight: "700" as const, color: colors.accent },
 });

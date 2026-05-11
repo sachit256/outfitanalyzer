@@ -3,3 +3,4 @@
 
 export { supabase } from "./client";
 export { saveProfilePhoto, loadProfilePhoto, deleteProfilePhoto } from "./photoStorage";
+export { uploadWardrobeImage, deleteWardrobeImage, refreshWardrobeSignedUrl } from "./wardrobeStorage";
