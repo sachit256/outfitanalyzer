@@ -24,6 +24,19 @@ An AI-powered outfit analyzer and personal stylist app built with React Native (
 - Support menu: Help & FAQ, Rate the App
 - Sign Out button
 
+### Skin Analysis & Consultation (Premium)
+- Upload a clear front-facing portrait photo
+- AI dermatologist-grade analysis generating a full visual consultation sheet:
+  - **Facial Map**: annotated photo with colour-coded zone dots (Forehead, Under-Eye, Cheeks, Nose/T-Zone, Chin/Jawline) and per-zone observations
+  - **At a Glance**: Skin Type, Overall Condition, Undertone, Hydration %, Barrier Health %
+  - **Concerns**: up to 5 concern badges with icons (Texture, Redness, Dehydration, Fine Lines, Pores, etc.)
+  - **Skin Metrics**: colour-coded sliders for Texture, Pores, and Sensitivity (1–10)
+  - **Current vs Target Balance**: side-by-side photo thumbnails with current issues and target goals
+  - **Personalised Routine**: AM (5 steps) and PM (4 steps) scrollable product sequences with step-type badges (CLEANSE, HYDRATE, BALANCE, BARRIER SUPPORT, PROTECT, RENEW, SOOTHE)
+  - **Avoid / Caution**: 4 ingredients or habits to avoid for the detected skin type
+  - **Expert Notes**: 4 professional skincare tips
+- Premium-gated with paywall; accessible via Premium hub → `app/skin-analysis.tsx`
+
 ### Hair Try-On (inside Profile Tab)
 - Requires a profile photo to be set
 - Gender toggle (Female / Male) — switches the style presets accordingly and persists choice across sessions via AsyncStorage
@@ -73,6 +86,17 @@ An AI-powered outfit analyzer and personal stylist app built with React Native (
 - Items organised in a 2-column grid; filterable by All / Tops / Bottoms / Dresses / Outerwear / Shoes / Accessories
 - Graceful fallback: if upload fails (offline / no session), item stays in AsyncStorage with base64 — no crash
 
+### Notifications
+- Red badge on the Profile tab icon in the bottom nav whenever there are new notifications
+- Bell icon in the Profile screen ActionBar (also shows badge count) — taps open the notifications screen
+- Notifications screen: full-screen dark luxury list with type icons, timestamps, "Today / Earlier" grouping, pull-to-refresh, and "Mark all read" button
+- Two notification scopes: **personal** (`user_id = <user's UUID>`) and **broadcast** (`user_id IS NULL` — visible to all authenticated users)
+- Admin pushes notifications from Supabase Dashboard or via service-role API; no user INSERT policy
+- Real-time delivery via Supabase Realtime (INSERT + UPDATE events on the `notifications` table); new notifications appear instantly without a refresh
+- Badge count tracks new notifications since last time user opened the screen (`notif_last_seen_v1` AsyncStorage key); clears automatically 1.5 s after the screen mounts
+- Personal notifications (`is_read`) are also updated in the DB when marked read
+- Notification types: `system`, `style_tip`, `promo`, `ai_update`, `feature` — each with its own icon and colour
+
 ### Celebrity Match Tab
 - Upload any celebrity or influencer outfit photo
 - AI identifies every clothing and accessory item with detailed descriptions
@@ -81,6 +105,17 @@ An AI-powered outfit analyzer and personal stylist app built with React Native (
 - AI compatibility analysis personalised with Style Preferences (score 1–10, verdict, what works, fit advice, colour compatibility, confidence boost)
 - Collapsible AI analysis accordion — collapsed by default, expands on tap
 - Profile photo saved persistently across sessions via Supabase Storage
+
+## Notifications Architecture
+
+| Layer | Detail |
+|---|---|
+| Context | `context/NotificationsContext.tsx` — `NotificationsProvider` wraps the entire app; exposes `notifications`, `unreadCount`, `lastSeenAt`, `refresh`, `markAllSeen`, `markRead` |
+| Screen | `app/notifications.tsx` — stack screen (slides in from right); back button returns to Profile |
+| Badge | Bottom nav Profile tab (`app/(tabs)/_layout.tsx`) — red circle with count when `unreadCount > 0` |
+| Bell icon | Profile ActionBar right content — gold when unread, muted when none |
+| Realtime | `supabase.channel("notifications-live")` — listens for INSERT (personal + broadcast) and UPDATE events |
+| Storage | `notif_last_seen_v1` AsyncStorage key — ISO timestamp; used to compute `unreadCount` |
 
 ## Supabase Architecture
 

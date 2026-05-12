@@ -1,9 +1,8 @@
 import React, { useState, useCallback } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  TextInput, Platform, Image, ActivityIndicator,
+  TextInput, Platform, Image, ActivityIndicator, SafeAreaView, Modal, Alert,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "@react-navigation/native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
@@ -12,14 +11,15 @@ import {
   LogOut, Edit3, Sparkles, Shirt, Crown, Camera,
   ChevronRight, Bell, Shield, HelpCircle, Star, Check,
   PlayCircle, TrendingUp, User, ImagePlus, X,
-  Scissors, Wand2, RotateCcw,
+  Scissors, Wand2, RotateCcw, MessageSquare,
 } from "lucide-react-native";
-import { Modal, Alert } from "react-native";
 import { useMutation } from "@tanstack/react-query";
 import colors from "@/constants/colors";
+import ActionBar from "@/components/ActionBar";
 import StyleProgressChart, { MonthPoint } from "@/components/StyleProgressChart";
 import { supabase, saveProfilePhoto, loadProfilePhoto, deleteProfilePhoto } from "@/supabase";
 import StylePreferencesModal from "@/components/StylePreferencesModal";
+import FeedbackModal from "@/components/FeedbackModal";
 
 // ── Hair try-on helpers ──────────────────────────────────────────────────────
 
@@ -114,7 +114,8 @@ export default function ProfileScreen() {
   const [chartWidth,     setChartWidth]     = useState(0);
   const [photoPickerOpen, setPhotoPickerOpen] = useState(false);
 
-  const [showPrefsModal, setShowPrefsModal] = useState(false);
+  const [showPrefsModal,    setShowPrefsModal]    = useState(false);
+  const [showFeedbackModal, setShowFeedbackModal] = useState(false);
 
   // ── Hair try-on state ──
   const [hairGender,  setHairGenderState] = useState<HairGender>("female");
@@ -290,34 +291,38 @@ export default function ProfileScreen() {
   const trendUp = trend !== null && trend >= 0;
 
   const PREFS: { Icon: any; label: string; hint: string; onPress?: () => void }[] = [
-    { Icon: Bell,   label: "Notifications",     hint: "Manage your alerts",    onPress: undefined },
+    { Icon: Bell,   label: "Notifications",     hint: "Manage your alerts",    onPress: () => router.push("/notifications") },
     { Icon: Star,   label: "Style Preferences", hint: "Personalise AI results", onPress: () => setShowPrefsModal(true) },
     { Icon: Shield, label: "Privacy",           hint: "Data & permissions",    onPress: undefined },
   ];
 
   const SUPPORT = [
-    { Icon: HelpCircle,  label: "Help & FAQ",       hint: "Get answers quickly",       onPress: undefined                                      },
-    { Icon: Star,        label: "Rate the App",      hint: "Share your feedback",        onPress: undefined                                      },
-    { Icon: PlayCircle,  label: "Show Walkthrough",  hint: "Replay the onboarding tour", onPress: () => router.push("/onboarding" as any)        },
+    { Icon: HelpCircle,     label: "Help & FAQ",       hint: "Get answers quickly",           onPress: undefined                                      },
+    { Icon: MessageSquare,  label: "Send Feedback",    hint: "Suggestions & feature requests", onPress: () => setShowFeedbackModal(true)               },
+    { Icon: Star,           label: "Rate the App",     hint: "Share your experience",          onPress: undefined                                      },
+    { Icon: PlayCircle,     label: "Show Walkthrough", hint: "Replay the onboarding tour",     onPress: () => router.push("/onboarding" as any)        },
   ];
 
   return (
     <SafeAreaView style={s.container}>
+      <ActionBar
+        title="Profile"
+        subtitle="Your style identity"
+        rightContent={
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            {saved && (
+              <View style={s.savedBadge}>
+                <Check size={12} color={colors.success} strokeWidth={2.5} />
+                <Text style={s.savedTxt}>Saved</Text>
+              </View>
+            )}
+            <TouchableOpacity style={s.logoutIconBtn} onPress={logout}>
+              <LogOut size={16} color={colors.accent} strokeWidth={2} />
+            </TouchableOpacity>
+          </View>
+        }
+      />
       <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
-
-        {/* Header */}
-        <View style={s.header}>
-          <Text style={s.headerTitle}>Profile</Text>
-          {saved && (
-            <View style={s.savedBadge}>
-              <Check size={12} color={colors.success} strokeWidth={2.5} />
-              <Text style={s.savedTxt}>Saved</Text>
-            </View>
-          )}
-          <TouchableOpacity style={s.logoutIconBtn} onPress={logout}>
-            <LogOut size={16} color={colors.accent} strokeWidth={2} />
-          </TouchableOpacity>
-        </View>
 
         {/* Avatar + name */}
         <View style={s.avatarSection}>
@@ -378,6 +383,27 @@ export default function ProfileScreen() {
             <Crown size={18} color={colors.primary} strokeWidth={1.8} />
             <Text style={s.statNum}>—</Text>
             <Text style={s.statLabel}>Celeb Looks</Text>
+          </View>
+        </View>
+
+        {/* ── Premium ── */}
+        <View style={s.section}>
+          <Text style={s.sectionLabel}>PREMIUM</Text>
+          <View style={s.menuCard}>
+            <TouchableOpacity
+              style={s.menuRow}
+              activeOpacity={0.7}
+              onPress={() => router.push("/premium" as any)}
+            >
+              <View style={[s.menuIconWrap, { backgroundColor: colors.primary + "20", borderWidth: 0 }]}>
+                <Crown size={16} color={colors.primary} strokeWidth={1.8} />
+              </View>
+              <View style={s.menuText}>
+                <Text style={s.menuLabel}>StyleSense Premium</Text>
+                <Text style={s.menuHint}>9 AI analysis tools</Text>
+              </View>
+              <ChevronRight size={15} color={colors.textMuted} strokeWidth={1.8} />
+            </TouchableOpacity>
           </View>
         </View>
 
@@ -562,6 +588,12 @@ export default function ProfileScreen() {
           onClose={() => setShowPrefsModal(false)}
         />
 
+        {/* Feedback modal */}
+        <FeedbackModal
+          visible={showFeedbackModal}
+          onClose={() => setShowFeedbackModal(false)}
+        />
+
         {/* Photo picker modal */}
         <Modal visible={photoPickerOpen} transparent animationType="fade" onRequestClose={() => setPhotoPickerOpen(false)}>
           <TouchableOpacity style={s.pickerOverlay} activeOpacity={1} onPress={() => setPhotoPickerOpen(false)}>
@@ -701,8 +733,6 @@ const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   scroll:    { paddingBottom: 40 },
 
-  header:        { flexDirection: "row", alignItems: "center", paddingHorizontal: 20, paddingTop: 16, paddingBottom: 8 },
-  headerTitle:   { fontSize: 28, fontWeight: "800" as const, color: colors.textPrimary, letterSpacing: -0.5, flex: 1 },
   savedBadge:    { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: colors.success + "18", borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5, borderWidth: 1, borderColor: colors.success + "40", marginRight: 10 },
   savedTxt:      { fontSize: 12, fontWeight: "700" as const, color: colors.success },
   logoutIconBtn: { width: 36, height: 36, borderRadius: 10, backgroundColor: colors.accent + "15", borderWidth: 1, borderColor: colors.accent + "30", alignItems: "center", justifyContent: "center" },

@@ -179,8 +179,8 @@ export default function LandingScreen() {
       : await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== "granted") { alert("Permission required to access photos"); return; }
     const result = useCamera
-      ? await ImagePicker.launchCameraAsync({ allowsEditing: true, aspect: [3, 4], quality: 0.6 })
-      : await ImagePicker.launchImageLibraryAsync({ allowsEditing: true, aspect: [3, 4], quality: 0.6 });
+      ? await ImagePicker.launchCameraAsync({ quality: 0.8 })
+      : await ImagePicker.launchImageLibraryAsync({ quality: 0.8 });
     if (!result.canceled) analysisMutation.mutate(result.assets[0].uri);
   };
 

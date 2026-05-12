@@ -4,7 +4,9 @@
   "version": "1.0.0",
   "scripts": {
     "start": "bunx rork start -p mxj4hmtvtd9se889pfkrc --tunnel",
+    "start:lan": "bunx rork start -p mxj4hmtvtd9se889pfkrc",
     "start-web": "bunx rork start -p mxj4hmtvtd9se889pfkrc --web --tunnel",
+    "start-web:lan": "bunx rork start -p mxj4hmtvtd9se889pfkrc --web",
     "start-web-dev": "DEBUG=expo* bunx rork start -p mxj4hmtvtd9se889pfkrc --web --tunnel",
     "lint": "expo lint"
   },

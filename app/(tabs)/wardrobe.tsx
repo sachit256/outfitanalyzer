@@ -141,6 +141,10 @@ export default function WardrobeScreen() {
   const emptyPulse  = useRef(new Animated.Value(0)).current;
   const addBtnScale = useRef(new Animated.Value(1)).current;
   const addBtnGlow  = useRef(new Animated.Value(0)).current;
+  const pickerCamScale = useRef(new Animated.Value(1)).current;
+  const pickerGalScale = useRef(new Animated.Value(1)).current;
+  const pickerPressIn  = (a: Animated.Value) => Animated.spring(a, { toValue: 0.92, useNativeDriver: ND, speed: 40, bounciness: 4 }).start();
+  const pickerPressOut = (a: Animated.Value) => Animated.spring(a, { toValue: 1,    useNativeDriver: ND, speed: 20, bounciness: 8 }).start();
   const scanLineLoop = useRef<any>(null);
   const cornerLoop   = useRef<any>(null);
 
@@ -453,7 +457,7 @@ export default function WardrobeScreen() {
                 <View style={styles.scanLineGlow} />
               </Animated.View>
             )}
-            <View style={styles.scanGrid} pointerEvents="none">
+            <View style={[styles.scanGrid, { pointerEvents: "none" }]}>
               {[1, 2].map(i => <View key={i} style={[styles.scanGridH, { top: `${i * 33}%` as any }]} />)}
               {[1, 2].map(i => <View key={i} style={[styles.scanGridV, { left: `${i * 33}%` as any }]} />)}
             </View>
@@ -559,21 +563,26 @@ export default function WardrobeScreen() {
             <View style={styles.pickerHandle} />
             <Text style={styles.pickerTitle}>Add to Wardrobe</Text>
             <Text style={styles.pickerSub}>One item or a full pile — AI detects everything and saves to your cloud wardrobe</Text>
-            <TouchableOpacity style={styles.pickerOpt} onPress={pickFromCamera} activeOpacity={0.7}>
-              <View style={styles.pickerOptIcon}><Camera size={18} color={colors.primary} strokeWidth={1.8} /></View>
-              <View style={styles.pickerOptText}>
-                <Text style={styles.pickerOptLabel}>Take a Photo</Text>
-                <Text style={styles.pickerOptHint}>Use your camera now</Text>
-              </View>
-            </TouchableOpacity>
-            <View style={styles.pickerDivider} />
-            <TouchableOpacity style={styles.pickerOpt} onPress={pickFromGallery} activeOpacity={0.7}>
-              <View style={styles.pickerOptIcon}><ImageIcon size={18} color={colors.primary} strokeWidth={1.8} /></View>
-              <View style={styles.pickerOptText}>
-                <Text style={styles.pickerOptLabel}>Choose from Library</Text>
-                <Text style={styles.pickerOptHint}>Pick an existing photo — pile or single item</Text>
-              </View>
-            </TouchableOpacity>
+            <View style={styles.pickerTilesRow}>
+              <Animated.View style={[{ flex: 1.5 }, { transform: [{ scale: pickerCamScale }] }]}>
+                <TouchableOpacity style={styles.pickerCamTile} onPress={pickFromCamera}
+                  onPressIn={() => pickerPressIn(pickerCamScale)} onPressOut={() => pickerPressOut(pickerCamScale)} activeOpacity={1}>
+                  <View style={styles.pickerCamGlow} />
+                  <View style={styles.pickerCamIconWrap}><Camera size={28} color={colors.bg} strokeWidth={1.8} /></View>
+                  <Text style={styles.pickerCamTitle}>Take Photo</Text>
+                  <Text style={styles.pickerCamSub}>Use your camera</Text>
+                  <View style={styles.pickerCamArrow}><Text style={styles.pickerCamArrowTxt}>→</Text></View>
+                </TouchableOpacity>
+              </Animated.View>
+              <Animated.View style={[{ flex: 1 }, { transform: [{ scale: pickerGalScale }] }]}>
+                <TouchableOpacity style={styles.pickerGalTile} onPress={pickFromGallery}
+                  onPressIn={() => pickerPressIn(pickerGalScale)} onPressOut={() => pickerPressOut(pickerGalScale)} activeOpacity={1}>
+                  <View style={styles.pickerGalIconWrap}><ImageIcon size={24} color={colors.primary} strokeWidth={1.8} /></View>
+                  <Text style={styles.pickerGalTitle}>Gallery</Text>
+                  <Text style={styles.pickerGalSub}>Pick a photo</Text>
+                </TouchableOpacity>
+              </Animated.View>
+            </View>
           </View>
         </TouchableOpacity>
       </Modal>
@@ -833,17 +842,23 @@ const styles = StyleSheet.create({
   multiAddBtnTxt:   { fontSize: 15, fontWeight: "800" as const, color: colors.bg },
 
   // Source picker
-  pickerOverlay:   { flex: 1, backgroundColor: "rgba(0,0,0,0.7)", justifyContent: "flex-end" },
-  pickerSheet:     { backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 36, borderWidth: 1, borderColor: colors.cardBorder, gap: 4 },
-  pickerHandle:    { width: 36, height: 4, borderRadius: 2, backgroundColor: colors.cardBorder, alignSelf: "center", marginBottom: 12 },
-  pickerTitle:     { fontSize: 18, fontWeight: "800" as const, color: colors.textPrimary, textAlign: "center" },
-  pickerSub:       { fontSize: 12, color: colors.textMuted, textAlign: "center", lineHeight: 18, marginBottom: 10 },
-  pickerOpt:       { flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 14 },
-  pickerOptIcon:   { width: 44, height: 44, borderRadius: 13, backgroundColor: colors.primary + "15", borderWidth: 1, borderColor: colors.primary + "30", alignItems: "center", justifyContent: "center" },
-  pickerOptText:   { flex: 1, gap: 2 },
-  pickerOptLabel:  { fontSize: 15, fontWeight: "700" as const, color: colors.textPrimary },
-  pickerOptHint:   { fontSize: 12, color: colors.textMuted },
-  pickerDivider:   { height: 1, backgroundColor: colors.separator, marginHorizontal: 4 },
+  pickerOverlay:      { flex: 1, backgroundColor: "rgba(0,0,0,0.7)", justifyContent: "flex-end" },
+  pickerSheet:        { backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 36, borderWidth: 1, borderColor: colors.cardBorder, gap: 8 },
+  pickerHandle:       { width: 36, height: 4, borderRadius: 2, backgroundColor: colors.cardBorder, alignSelf: "center", marginBottom: 6 },
+  pickerTitle:        { fontSize: 18, fontWeight: "800" as const, color: colors.textPrimary, textAlign: "center" },
+  pickerSub:          { fontSize: 12, color: colors.textMuted, textAlign: "center", lineHeight: 18, marginBottom: 4 },
+  pickerTilesRow:     { flexDirection: "row", gap: 12 },
+  pickerCamTile:      { backgroundColor: colors.primary, borderRadius: 22, padding: 20, overflow: "hidden" as const, minHeight: 148, justifyContent: "flex-end", gap: 4 },
+  pickerCamGlow:      { position: "absolute" as const, top: 0, left: 0, right: 0, height: "45%", backgroundColor: "rgba(255,255,255,0.12)", borderTopLeftRadius: 22, borderTopRightRadius: 22 },
+  pickerCamIconWrap:  { width: 50, height: 50, borderRadius: 14, backgroundColor: "rgba(0,0,0,0.18)", alignItems: "center", justifyContent: "center", marginBottom: 6 },
+  pickerCamTitle:     { fontSize: 16, fontWeight: "800" as const, color: colors.bg },
+  pickerCamSub:       { fontSize: 11, color: "rgba(8,8,8,0.5)" as const },
+  pickerCamArrow:     { position: "absolute" as const, top: 14, right: 14, width: 28, height: 28, borderRadius: 14, backgroundColor: "rgba(0,0,0,0.14)", alignItems: "center", justifyContent: "center" },
+  pickerCamArrowTxt:  { fontSize: 14, color: colors.bg, fontWeight: "700" as const },
+  pickerGalTile:      { backgroundColor: colors.bg, borderRadius: 22, padding: 18, borderWidth: 1.5, borderColor: colors.primary + "44", minHeight: 148, justifyContent: "flex-end", gap: 4 },
+  pickerGalIconWrap:  { width: 46, height: 46, borderRadius: 13, backgroundColor: colors.primary + "15", borderWidth: 1, borderColor: colors.primary + "30", alignItems: "center", justifyContent: "center", marginBottom: 6 },
+  pickerGalTitle:     { fontSize: 15, fontWeight: "800" as const, color: colors.textPrimary },
+  pickerGalSub:       { fontSize: 11, color: colors.textMuted },
 
   // Item detail modal
   detailOverlay:   { flex: 1, backgroundColor: "rgba(0,0,0,0.75)", justifyContent: "flex-end" },

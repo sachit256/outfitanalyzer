@@ -1,15 +1,17 @@
-import React, { useRef, useState, useCallback } from "react";
+import React, { useRef, useState, useCallback, useEffect } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  SafeAreaView, Image, Dimensions, Platform, Linking, Animated,
+  SafeAreaView, Image, Dimensions, Platform, Linking, Animated, Alert,
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
+import * as MediaLibrary from "expo-media-library";
+import * as FileSystem from "expo-file-system";
 import { useFocusEffect } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   Crown, Image as ImageIcon, Camera, ExternalLink, Sparkles,
   Tag, RotateCcw, ShoppingBag, Star, User, CheckCircle2,
-  AlertCircle, ChevronDown, ChevronUp, Palette, Ruler,
+  AlertCircle, ChevronDown, ChevronUp, Palette, Ruler, Download,
 } from "lucide-react-native";
 import { useMutation } from "@tanstack/react-query";
 import { generateObject } from "@rork-ai/toolkit-sdk";
@@ -22,6 +24,7 @@ import { loadStylePreferences, buildPrefsPromptSnippet, StylePreferences, DEFAUL
 const { width } = Dimensions.get("window");
 const ND = Platform.OS !== "web";
 const MY_PHOTO_KEY = "my_profile_photo";
+const COMP_W = width - 32; // tryOnCard has marginHorizontal:16
 
 // ── Schemas ─────────────────────────────────────────────────────────────────
 
@@ -53,14 +56,14 @@ const tryOnSchema = z.object({
 });
 
 type CelebResult = z.infer<typeof celebSchema>;
-type TryOnResult  = z.infer<typeof tryOnSchema>;
+type TryOnResult = z.infer<typeof tryOnSchema>;
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 const RETAILERS = [
-  { name: "ASOS",   url: (q: string) => `https://www.asos.com/search/?q=${encodeURIComponent(q)}` },
-  { name: "Zara",   url: (q: string) => `https://www.zara.com/us/en/search?searchTerm=${encodeURIComponent(q)}` },
-  { name: "H&M",    url: (q: string) => `https://www2.hm.com/en_us/search-results.html?q=${encodeURIComponent(q)}` },
+  { name: "ASOS", url: (q: string) => `https://www.asos.com/search/?q=${encodeURIComponent(q)}` },
+  { name: "Zara", url: (q: string) => `https://www.zara.com/us/en/search?searchTerm=${encodeURIComponent(q)}` },
+  { name: "H&M", url: (q: string) => `https://www2.hm.com/en_us/search-results.html?q=${encodeURIComponent(q)}` },
   { name: "Amazon", url: (q: string) => `https://www.amazon.com/s?k=${encodeURIComponent(q)}+fashion` },
 ];
 
@@ -73,19 +76,19 @@ function getPriceColor(range: string) {
 
 function colorFromName(c: string): string {
   const lo = c.toLowerCase();
-  if (lo.includes("black"))                         return "#2a2a2a";
-  if (lo.includes("white"))                         return "#e8e8e8";
-  if (lo.includes("navy"))                          return "#1a2a4a";
-  if (lo.includes("red"))                           return "#c0392b";
-  if (lo.includes("blue"))                          return "#2980b9";
-  if (lo.includes("green"))                         return "#27ae60";
+  if (lo.includes("black")) return "#2a2a2a";
+  if (lo.includes("white")) return "#e8e8e8";
+  if (lo.includes("navy")) return "#1a2a4a";
+  if (lo.includes("red")) return "#c0392b";
+  if (lo.includes("blue")) return "#2980b9";
+  if (lo.includes("green")) return "#27ae60";
   if (lo.includes("beige") || lo.includes("cream")) return "#d4c5a0";
-  if (lo.includes("grey") || lo.includes("gray"))   return "#808080";
-  if (lo.includes("brown"))                         return "#7b5230";
-  if (lo.includes("pink"))                          return "#e91e8c";
-  if (lo.includes("purple"))                        return "#8e44ad";
-  if (lo.includes("yellow"))                        return "#f1c40f";
-  if (lo.includes("orange"))                        return "#e67e22";
+  if (lo.includes("grey") || lo.includes("gray")) return "#808080";
+  if (lo.includes("brown")) return "#7b5230";
+  if (lo.includes("pink")) return "#e91e8c";
+  if (lo.includes("purple")) return "#8e44ad";
+  if (lo.includes("yellow")) return "#f1c40f";
+  if (lo.includes("orange")) return "#e67e22";
   return colors.primary;
 }
 
@@ -103,7 +106,7 @@ async function toBase64(uri: string): Promise<string> {
           const canvas = document.createElement("canvas");
           const MAX = 1024;
           const scale = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight));
-          canvas.width  = Math.round(img.naturalWidth  * scale);
+          canvas.width = Math.round(img.naturalWidth * scale);
           canvas.height = Math.round(img.naturalHeight * scale);
           const ctx = canvas.getContext("2d");
           if (!ctx) { reject(new Error("No canvas context")); return; }
@@ -130,6 +133,85 @@ async function toBase64(uri: string): Promise<string> {
     xhr.open("GET", uri);
     xhr.send();
   });
+}
+
+// ── Sparkle flow animation ────────────────────────────────────────────────────
+
+const SPARK_CHARS = ["✦", "✧", "★", "✦", "·", "✧", "✦", "✦"];
+const SPARK_COLORS = [colors.primary, "#E8D090", "rgba(255,255,255,0.85)", colors.primary];
+
+function SparkleFlow({ active }: { active: boolean }) {
+  const NUM = 16;
+  const particles = useRef(
+    Array.from({ length: NUM }, (_, i) => ({
+      progress: new Animated.Value(0),
+      topPct:   10 + Math.round((i / (NUM - 1)) * 80),
+      delay:    i * 120,
+      char:     SPARK_CHARS[i % SPARK_CHARS.length],
+      fontSize: 8 + (i % 4) * 4,
+      colorIdx: i % 4,
+    }))
+  ).current;
+
+  useEffect(() => {
+    if (!active) {
+      particles.forEach(p => p.progress.setValue(0));
+      return;
+    }
+    const loops = particles.map(p =>
+      Animated.loop(
+        Animated.sequence([
+          Animated.delay(p.delay % 1000),
+          Animated.timing(p.progress, { toValue: 1, duration: 850 + (p.delay % 5) * 120, useNativeDriver: ND }),
+          Animated.timing(p.progress, { toValue: 0, duration: 0, useNativeDriver: ND }),
+        ])
+      )
+    );
+    loops.forEach(l => l.start());
+    return () => { loops.forEach(l => l.stop()); particles.forEach(p => p.progress.setValue(0)); };
+  }, [active]);
+
+  if (!active) return null;
+
+  return (
+    <View style={[StyleSheet.absoluteFill, { overflow: "hidden", pointerEvents: "none" }]}>
+      {particles.map((p, i) => {
+        const translateX = p.progress.interpolate({ inputRange: [0, 1], outputRange: [-24, COMP_W + 24] });
+        const opacity    = p.progress.interpolate({ inputRange: [0, 0.1, 0.75, 1], outputRange: [0, 1, 0.9, 0] });
+        const scale      = p.progress.interpolate({ inputRange: [0, 0.4, 1], outputRange: [0.3, 1.6, 0.4] });
+        return (
+          <Animated.Text
+            key={i}
+            style={{
+              position: "absolute" as const,
+              top: `${p.topPct}%` as any,
+              left: 0,
+              fontSize: p.fontSize,
+              color: SPARK_COLORS[p.colorIdx],
+              opacity,
+              transform: [{ translateX }, { scale }],
+              textShadow: `0 0 10px ${colors.primary}`,
+            }}
+          >
+            {p.char}
+          </Animated.Text>
+        );
+      })}
+      {/* central glow bloom */}
+      <View
+        style={{
+          position: "absolute" as const,
+          top: "20%",
+          left: "30%",
+          right: "30%",
+          height: "60%",
+          borderRadius: 60,
+          backgroundColor: colors.primary,
+          opacity: 0.07,
+        }}
+      />
+    </View>
+  );
 }
 
 // ── Collapsible analytics section ──────────────────────────────────────────
@@ -250,52 +332,53 @@ function AnalyticsAccordion({ result, scoreAnim }: { result: TryOnResult; scoreA
 
 const acc = StyleSheet.create({
   wrapper: { marginTop: 12, borderTopWidth: 1, borderTopColor: colors.separator },
-  header:  { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 14 },
+  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 14 },
   headerLeft: { flexDirection: "row", alignItems: "center", gap: 8 },
-  headerTitle:{ fontSize: 11, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2 },
-  scorePill:  { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, borderWidth: 1 },
-  scorePillTxt:{ fontSize: 11, fontWeight: "800" as const },
-  body:       {},
-  bodyInner:  { padding: 14, paddingTop: 0, gap: 14 },
+  headerTitle: { fontSize: 11, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2 },
+  scorePill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, borderWidth: 1 },
+  scorePillTxt: { fontSize: 11, fontWeight: "800" as const },
+  body: {},
+  bodyInner: { padding: 14, paddingTop: 0, gap: 14 },
   verdictBox: { borderWidth: 1, borderRadius: 12, padding: 12 },
   verdictTxt: { fontSize: 14, fontWeight: "700" as const, textAlign: "center", lineHeight: 21 },
-  scoreWrap:  { gap: 8 },
-  scoreTopRow:{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  scoreWrap: { gap: 8 },
+  scoreTopRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   scoreLabel: { fontSize: 10, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2 },
-  scoreVal:   { fontSize: 15, fontWeight: "800" as const },
+  scoreVal: { fontSize: 15, fontWeight: "800" as const },
   scoreTrack: { height: 5, backgroundColor: colors.surface, borderRadius: 3, overflow: "hidden" },
-  scoreFill:  { height: "100%", borderRadius: 3 },
-  vibeText:   { fontSize: 13, color: colors.textSecondary, lineHeight: 21 },
-  block:      { gap: 8 },
-  blockHeader:{ flexDirection: "row", alignItems: "center", gap: 7 },
+  scoreFill: { height: "100%", borderRadius: 3 },
+  vibeText: { fontSize: 13, color: colors.textSecondary, lineHeight: 21 },
+  block: { gap: 8 },
+  blockHeader: { flexDirection: "row", alignItems: "center", gap: 7 },
   blockTitle: { fontSize: 10, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2 },
-  listRow:    { flexDirection: "row", alignItems: "flex-start", gap: 10 },
-  dot:        { width: 5, height: 5, borderRadius: 3, marginTop: 8, flexShrink: 0 },
-  listTxt:    { fontSize: 13, color: colors.textSecondary, lineHeight: 20, flex: 1 },
-  twoCol:     { flexDirection: "row", gap: 10 },
-  colCard:    { backgroundColor: colors.surface, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: colors.cardBorder, gap: 6 },
-  colHeader:  { flexDirection: "row", alignItems: "center", gap: 6 },
-  colTitle:   { fontSize: 10, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2 },
-  colTxt:     { fontSize: 12, color: colors.textSecondary, lineHeight: 18 },
-  boostBox:   { flexDirection: "row", alignItems: "flex-start", gap: 8, backgroundColor: colors.primary + "0F", borderRadius: 12, padding: 12, borderWidth: 1, borderColor: colors.primary + "33" },
-  boostTxt:   { fontSize: 13, color: colors.primary, lineHeight: 19, flex: 1, fontStyle: "italic" as const },
+  listRow: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
+  dot: { width: 5, height: 5, borderRadius: 3, marginTop: 8, flexShrink: 0 },
+  listTxt: { fontSize: 13, color: colors.textSecondary, lineHeight: 20, flex: 1 },
+  twoCol: { flexDirection: "row", gap: 10 },
+  colCard: { backgroundColor: colors.surface, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: colors.cardBorder, gap: 6 },
+  colHeader: { flexDirection: "row", alignItems: "center", gap: 6 },
+  colTitle: { fontSize: 10, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2 },
+  colTxt: { fontSize: 12, color: colors.textSecondary, lineHeight: 18 },
+  boostBox: { flexDirection: "row", alignItems: "flex-start", gap: 8, backgroundColor: colors.primary + "0F", borderRadius: 12, padding: 12, borderWidth: 1, borderColor: colors.primary + "33" },
+  boostTxt: { fontSize: 13, color: colors.primary, lineHeight: 19, flex: 1, fontStyle: "italic" as const },
 });
 
 // ── Main Component ────────────────────────────────────────────────────────────
 
 export default function CelebrityScreen() {
-  const [photo,       setPhoto]       = useState<string | null>(null);
-  const [result,      setResult]      = useState<CelebResult | null>(null);
-  const [myPhoto,     setMyPhoto]     = useState<string | null>(null);
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [result, setResult] = useState<CelebResult | null>(null);
+  const [myPhoto, setMyPhoto] = useState<string | null>(null);
   const [tryOnResult, setTryOnResult] = useState<TryOnResult | null>(null);
-  const [tryOnImage,  setTryOnImage]  = useState<string | null>(null);
+  const [tryOnImage, setTryOnImage] = useState<string | null>(null);
+  const [showAfter, setShowAfter] = useState(true);
 
-  const camScale  = useRef(new Animated.Value(1)).current;
-  const galScale  = useRef(new Animated.Value(1)).current;
+  const camScale = useRef(new Animated.Value(1)).current;
+  const galScale = useRef(new Animated.Value(1)).current;
   const scoreAnim = useRef(new Animated.Value(0)).current;
 
-  const pressIn  = (a: Animated.Value) => Animated.spring(a, { toValue: 0.92, useNativeDriver: ND, speed: 40, bounciness: 4 }).start();
-  const pressOut = (a: Animated.Value) => Animated.spring(a, { toValue: 1,    useNativeDriver: ND, speed: 20, bounciness: 8 }).start();
+  const pressIn = (a: Animated.Value) => Animated.spring(a, { toValue: 0.92, useNativeDriver: ND, speed: 40, bounciness: 4 }).start();
+  const pressOut = (a: Animated.Value) => Animated.spring(a, { toValue: 1, useNativeDriver: ND, speed: 20, bounciness: 8 }).start();
 
   const prefsRef = React.useRef<StylePreferences>({ ...DEFAULT_PREFS });
 
@@ -311,13 +394,15 @@ export default function CelebrityScreen() {
 
   // ── Celeb analysis
   const mutation = useMutation({
-    mutationFn: async (uri: string) => {
-      const base64 = await toBase64(uri);
+    mutationFn: async ({ uri, base64Raw }: { uri: string; base64Raw?: string | null }) => {
+      const base64 = base64Raw ? `data:image/jpeg;base64,${base64Raw}` : await toBase64(uri);
       return generateObject({
-        messages: [{ role: "user", content: [
-          { type: "image", image: base64 },
-          { type: "text",  text: "This is a celebrity or influencer outfit photo. Analyze it and provide: 1) A creative look name, 2) The vibe in 2-3 words (e.g. 'Street Luxe', 'Red Carpet Glam'), 3) Style era (e.g. '2020s Minimalism'), 4) Overall aesthetic description (2-3 sentences), 5) Identify 4-6 key clothing/accessory items — for each: exact name, detailed description (fabric, cut, detail), dominant color, realistic price range to recreate affordably (e.g. 'Budget: $30-60'), a web search query to find it online, and a specific dupe tip (where to find the best affordable version). 6) Final styling notes on how to pull the whole look together." },
-        ]}],
+        messages: [{
+          role: "user", content: [
+            { type: "image", image: base64 },
+            { type: "text", text: "This is a celebrity or influencer outfit photo. Analyze it and provide: 1) A creative look name, 2) The vibe in 2-3 words (e.g. 'Street Luxe', 'Red Carpet Glam'), 3) Style era (e.g. '2020s Minimalism'), 4) Overall aesthetic description (2-3 sentences), 5) Identify 4-6 key clothing/accessory items — for each: exact name, detailed description (fabric, cut, detail), dominant color, realistic price range to recreate affordably (e.g. 'Budget: $30-60'), a web search query to find it online, and a specific dupe tip (where to find the best affordable version). 6) Final styling notes on how to pull the whole look together." },
+          ]
+        }],
         schema: celebSchema,
       });
     },
@@ -349,11 +434,13 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
           return `data:${d.image.mimeType};base64,${d.image.base64Data}` as string;
         }),
         generateObject({
-          messages: [{ role: "user", content: [
-            { type: "image", image: celebBase64 },
-            { type: "image", image: myBase64 },
-            { type: "text",  text: `TWO photos are shown. FIRST = celebrity outfit. SECOND = the person who wants to wear it. Analyze how this outfit looks on this specific person without changing their face. Consider their body type, skin tone, hair, face shape. Provide: 1) compatibility_score 1-10, 2) A bold one-sentence verdict, 3) overall_vibe_on_you (2 sentences of how they'd look), 4) what_works (3 specifics), 5) what_to_adjust (2-3 tweaks for their features), 6) color_compatibility (how outfit colors work with their complexion), 7) fit_advice (tailored to their build), 8) confidence_boost (encouraging closing statement).${buildPrefsPromptSnippet(prefsRef.current)}` },
-          ]}],
+          messages: [{
+            role: "user", content: [
+              { type: "image", image: celebBase64 },
+              { type: "image", image: myBase64 },
+              { type: "text", text: `TWO photos are shown. FIRST = celebrity outfit. SECOND = the person who wants to wear it. Analyze how this outfit looks on this specific person without changing their face. Consider their body type, skin tone, hair, face shape. Provide: 1) compatibility_score 1-10, 2) A bold one-sentence verdict, 3) overall_vibe_on_you (2 sentences of how they'd look), 4) what_works (3 specifics), 5) what_to_adjust (2-3 tweaks for their features), 6) color_compatibility (how outfit colors work with their complexion), 7) fit_advice (tailored to their build), 8) confidence_boost (encouraging closing statement).${buildPrefsPromptSnippet(prefsRef.current)}` },
+            ]
+          }],
           schema: tryOnSchema,
         }),
       ]);
@@ -374,12 +461,12 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
       : await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== "granted") { alert("Permission required"); return; }
     const picked = useCamera
-      ? await ImagePicker.launchCameraAsync({ quality: 0.8 })
-      : await ImagePicker.launchImageLibraryAsync({ quality: 0.8 });
+      ? await ImagePicker.launchCameraAsync({ quality: 0.8, base64: true })
+      : await ImagePicker.launchImageLibraryAsync({ quality: 0.8, base64: true });
     if (!picked.canceled) {
-      const uri = picked.assets[0].uri;
-      setPhoto(uri); setResult(null); setTryOnResult(null);
-      mutation.mutate(uri);
+      const asset = picked.assets[0];
+      setPhoto(asset.uri); setResult(null); setTryOnResult(null);
+      mutation.mutate({ uri: asset.uri, base64Raw: asset.base64 });
     }
   };
 
@@ -389,8 +476,8 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
       : await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== "granted") { alert("Permission required"); return; }
     const picked = useCamera
-      ? await ImagePicker.launchCameraAsync({ quality: 0.8 })
-      : await ImagePicker.launchImageLibraryAsync({ quality: 0.8 });
+      ? await ImagePicker.launchCameraAsync({ quality: 0.8, base64: true })
+      : await ImagePicker.launchImageLibraryAsync({ quality: 0.8, base64: true });
     if (!picked.canceled) {
       const uri = picked.assets[0].uri;
       setMyPhoto(uri);
@@ -410,7 +497,34 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
 
   const reset = () => {
     setPhoto(null); setResult(null); setTryOnResult(null); setTryOnImage(null);
-    mutation.reset(); tryOnMutation.reset();
+    mutation.reset(); tryOnMutation.reset(); setShowAfter(true);
+  };
+
+  const handleDownloadResult = async () => {
+    if (!tryOnImage) return;
+    try {
+      if (Platform.OS === "web") {
+        const link = document.createElement("a");
+        link.href = tryOnImage;
+        link.download = `celebrity_look_${Date.now()}.jpg`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      } else {
+        const { status } = await MediaLibrary.requestPermissionsAsync();
+        if (status !== "granted") {
+          Alert.alert("Permission Required", "Please grant photo library access to save images.");
+          return;
+        }
+        const fileUri = `${FileSystem.cacheDirectory}celebrity_look_${Date.now()}.jpg`;
+        const base64Data = tryOnImage.startsWith("data:") ? tryOnImage.split(",")[1] : tryOnImage;
+        await FileSystem.writeAsStringAsync(fileUri, base64Data, { encoding: FileSystem.EncodingType.Base64 });
+        await MediaLibrary.saveToLibraryAsync(fileUri);
+        Alert.alert("Saved!", "AI look saved to your photo library.");
+      }
+    } catch {
+      Alert.alert("Error", "Could not save the image. Please try again.");
+    }
   };
 
   // ── Render ──────────────────────────────────────────────────────────────────
@@ -467,10 +581,10 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
           <View style={s.howCard}>
             <Text style={s.howTitle}>HOW IT WORKS</Text>
             {[
-              { n: "1", t: "Upload celeb photo",    d: "Any outfit from Instagram, TikTok or red carpet" },
-              { n: "2", t: "AI identifies items",   d: "Every clothing piece and accessory broken down" },
+              { n: "1", t: "Upload celeb photo", d: "Any outfit from Instagram, TikTok or red carpet" },
+              { n: "2", t: "AI identifies items", d: "Every clothing piece and accessory broken down" },
               { n: "3", t: "Shop affordable dupes", d: "Direct links to ASOS, Zara, H&M, Amazon & more" },
-              { n: "4", t: "Try it on yourself",    d: "Upload your photo — see how YOU look in the outfit" },
+              { n: "4", t: "Try it on yourself", d: "Upload your photo — see how YOU look in the outfit" },
             ].map((step) => (
               <View key={step.n} style={s.howRow}>
                 <View style={s.howNum}><Text style={s.howNumTxt}>{step.n}</Text></View>
@@ -499,7 +613,7 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
 
           {/* Celebrity photo — full image, no cropping */}
           <View style={s.celebPhotoWrap}>
-            <Image source={{ uri: photo }} style={s.celebPhoto} resizeMode="contain" />
+            <Image source={{ uri: photo }} style={s.celebPhoto} resizeMode="cover" />
             <View style={s.photoOverlay}>
               <View style={s.lookBadge}>
                 <Crown size={13} color={colors.bg} strokeWidth={2} />
@@ -524,72 +638,125 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
             </View>
 
             <View style={s.tryOnCard}>
-              {/* ── COMPARISON: two full photos side by side, contain mode ── */}
+              {/* ── COMPARISON: two photos side by side ── */}
               <View style={s.compRow}>
-                {/* Celebrity photo */}
+                {/* Celebrity slot */}
                 <View style={s.compSlot}>
-                  <View style={s.compImgWrap}>
-                    <Image source={{ uri: photo }} style={s.compImg} resizeMode="contain" />
-                  </View>
+                  <Image source={{ uri: photo }} style={s.compImg} resizeMode="cover" />
                   <View style={s.compLabel}>
                     <Crown size={10} color={colors.primary} strokeWidth={2} />
                     <Text style={s.compLabelTxt}>Celebrity</Text>
                   </View>
                 </View>
 
-                {/* Divider */}
-                <View style={s.compDivider}>
-                  <View style={s.compDividerLine} />
-                  <View style={s.compArrowCircle}>
-                    <Text style={s.compArrowTxt}>→</Text>
+                {/* Divider — pulses gold during generation */}
+                <View style={[s.compDivider, tryOnMutation.isPending && s.compDividerActive]}>
+                  <View style={[s.compDividerLine, tryOnMutation.isPending && { backgroundColor: colors.primary + "70" }]} />
+                  <View style={[s.compArrowCircle, tryOnMutation.isPending && { backgroundColor: colors.primary + "44", borderColor: colors.primary }]}>
+                    {tryOnMutation.isPending
+                      ? <Sparkles size={13} color={colors.primary} strokeWidth={2} />
+                      : <Text style={s.compArrowTxt}>→</Text>
+                    }
                   </View>
-                  <View style={s.compDividerLine} />
+                  <View style={[s.compDividerLine, tryOnMutation.isPending && { backgroundColor: colors.primary + "70" }]} />
                 </View>
 
-                {/* My photo */}
+                {/* You slot — before / after toggle once AI result arrives */}
                 <View style={s.compSlot}>
-                  {myPhoto ? (
-                    <>
-                      <View style={s.compImgWrap}>
-                        <Image source={{ uri: myPhoto }} style={s.compImg} resizeMode="contain" />
+                  {tryOnImage ? (
+                    /* ── After result: tappable toggle ── */
+                    <TouchableOpacity style={{ flex: 1 }} onPress={() => setShowAfter(p => !p)} activeOpacity={0.85}>
+                      <Image
+                        source={{ uri: showAfter ? tryOnImage : myPhoto! }}
+                        style={s.compImg}
+                        resizeMode="cover"
+                      />
+                      {/* Before / After label */}
+                      <View style={[s.compLabel, showAfter ? s.compLabelAfter : s.compLabelBefore]}>
+                        {showAfter ? (
+                          <>
+                            <Sparkles size={10} color={colors.bg} strokeWidth={2} />
+                            <Text style={[s.compLabelTxt, { color: colors.bg }]}>AI Look</Text>
+                          </>
+                        ) : (
+                          <>
+                            <User size={10} color={colors.textSecondary} strokeWidth={2} />
+                            <Text style={s.compLabelTxt}>Original</Text>
+                          </>
+                        )}
                       </View>
+                      {/* Tap hint */}
+                      <View style={s.tapHint}>
+                        <Text style={s.tapHintTxt}>tap to {showAfter ? "see original" : "see AI look"}</Text>
+                      </View>
+                      {/* Download button */}
+                      <TouchableOpacity style={s.dlBtn} onPress={handleDownloadResult}>
+                        <Download size={13} color="#fff" strokeWidth={2} />
+                      </TouchableOpacity>
+                    </TouchableOpacity>
+                  ) : myPhoto ? (
+                    /* ── Photo picked, not yet generated ── */
+                    <>
+                      <Image
+                        source={{ uri: myPhoto }}
+                        style={[s.compImg, tryOnMutation.isPending && { opacity: 0.28 }]}
+                        resizeMode="cover"
+                      />
+                      {/* Blur/dim overlay during generation */}
+                      {tryOnMutation.isPending && <View style={s.pendingOverlay} />}
                       <View style={[s.compLabel, { backgroundColor: colors.primary + "CC" }]}>
                         <User size={10} color={colors.bg} strokeWidth={2} />
                         <Text style={[s.compLabelTxt, { color: colors.bg }]}>You</Text>
                       </View>
-                      <TouchableOpacity style={s.changeBtn} onPress={() => pickMyPhoto(false)}>
-                        <Text style={s.changeBtnTxt}>Change</Text>
-                      </TouchableOpacity>
+                      {!tryOnMutation.isPending && (
+                        <TouchableOpacity style={s.changeBtn} onPress={() => pickMyPhoto(false)}>
+                          <Text style={s.changeBtnTxt}>Change</Text>
+                        </TouchableOpacity>
+                      )}
                     </>
                   ) : (
+                    /* ── Empty: no photo yet ── */
                     <View style={s.compEmpty}>
                       <User size={32} color={colors.textMuted} strokeWidth={1.2} />
                       <Text style={s.compEmptyTxt}>Your photo</Text>
-                      <Text style={s.compEmptyHint}>No cropping • Full image</Text>
+                      <Text style={s.compEmptyHint}>Tap to upload</Text>
                     </View>
                   )}
                 </View>
+
+                {/* ── Sparkle magic flow during generation ── */}
+                <SparkleFlow active={tryOnMutation.isPending} />
               </View>
 
               {/* ── Upload / Analyse CTA ── */}
-              {!tryOnResult && !tryOnMutation.isPending && (
+              {!tryOnImage && !tryOnMutation.isPending && (
                 <View style={s.ctaSection}>
                   {!myPhoto ? (
                     <>
                       <Text style={s.ctaHint}>Upload YOUR photo to see exactly how this outfit looks on you</Text>
-                      <View style={s.uploadRow}>
-                        <TouchableOpacity style={s.uploadBtn} onPress={() => pickMyPhoto(true)}>
-                          <Camera size={16} color={colors.bg} strokeWidth={2} />
-                          <Text style={s.uploadBtnTxt}>Take Photo</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity style={s.uploadOutline} onPress={() => pickMyPhoto(false)}>
-                          <ImageIcon size={15} color={colors.primary} strokeWidth={2} />
-                          <Text style={s.uploadOutlineTxt}>From Gallery</Text>
-                        </TouchableOpacity>
+                      <View style={s.tilesRow}>
+                        <Animated.View style={[{ flex: 1.5 }, { transform: [{ scale: camScale }] }]}>
+                          <TouchableOpacity style={s.cameraTile} onPress={() => pickMyPhoto(true)}
+                            onPressIn={() => pressIn(camScale)} onPressOut={() => pressOut(camScale)} activeOpacity={1}>
+                            <View style={s.camGlow} />
+                            <View style={s.camIconWrap}><Camera size={28} color={colors.bg} strokeWidth={1.8} /></View>
+                            <Text style={s.camTitle}>Take Photo</Text>
+                            <Text style={s.camSub}>Use your camera</Text>
+                            <View style={s.camArrow}><Text style={s.camArrowTxt}>→</Text></View>
+                          </TouchableOpacity>
+                        </Animated.View>
+                        <Animated.View style={[{ flex: 1 }, { transform: [{ scale: galScale }] }]}>
+                          <TouchableOpacity style={s.galTile} onPress={() => pickMyPhoto(false)}
+                            onPressIn={() => pressIn(galScale)} onPressOut={() => pressOut(galScale)} activeOpacity={1}>
+                            <View style={s.galIconWrap}><ImageIcon size={24} color={colors.primary} strokeWidth={1.8} /></View>
+                            <Text style={s.galTitle}>Gallery</Text>
+                            <Text style={s.galSub}>Pick a photo</Text>
+                          </TouchableOpacity>
+                        </Animated.View>
                       </View>
                     </>
                   ) : (
-                    <TouchableOpacity style={s.analyzeBtn} onPress={() => runTryOn(myPhoto!, photo!)}>
+                    <TouchableOpacity style={s.analyzeBtn} onPress={() => { setShowAfter(true); runTryOn(myPhoto!, photo!); }}>
                       <Sparkles size={16} color={colors.bg} strokeWidth={2} />
                       <Text style={s.analyzeBtnTxt}>Try This Look On Me</Text>
                     </TouchableOpacity>
@@ -598,31 +765,25 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
                 </View>
               )}
 
+              {/* ── Loading label during generation ── */}
               {tryOnMutation.isPending && (
                 <View style={s.loadingRow}>
                   <Sparkles size={14} color={colors.primary} strokeWidth={2} />
-                  <Text style={s.loadingTxt}>Seeing how this look suits you...</Text>
+                  <Text style={s.loadingTxt}>Weaving the magic on you...</Text>
                 </View>
               )}
 
-              {/* ── Generated look image ── */}
-              {tryOnImage && (
-                <View style={s.genSection}>
-                  <View style={s.genHeader}>
-                    <Sparkles size={11} color={colors.primary} strokeWidth={2} />
-                    <Text style={s.genLabel}>AI GENERATED LOOK</Text>
-                    <View style={s.genBadge}>
-                      <Text style={s.genBadgeTxt}>✦ Face Preserved</Text>
-                    </View>
-                  </View>
-                  <View style={s.genImgWrap}>
-                    <Image source={{ uri: tryOnImage }} style={s.genImg} resizeMode="contain" />
-                  </View>
-                  <Text style={s.genNote}>Celebrity outfit styled on you by AI</Text>
-                  <TouchableOpacity style={s.regenBtn} onPress={() => runTryOn(myPhoto!, photo!)}>
+              {/* ── Regenerate row once result is shown ── */}
+              {tryOnImage && !tryOnMutation.isPending && (
+                <View style={s.regenRow}>
+                  <TouchableOpacity style={s.regenBtn} onPress={() => { setShowAfter(true); runTryOn(myPhoto!, photo!); }}>
                     <RotateCcw size={13} color={colors.textSecondary} strokeWidth={2} />
                     <Text style={s.regenTxt}>Regenerate</Text>
                   </TouchableOpacity>
+                  <View style={s.faceBadge}>
+                    <Sparkles size={10} color={colors.primary} strokeWidth={2} />
+                    <Text style={s.faceBadgeTxt}>Face Preserved</Text>
+                  </View>
                 </View>
               )}
 
@@ -714,55 +875,54 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
       )}
 
       <MagicalLoader text="Identifying celebrity look & finding dupes..." fullScreen visible={mutation.isPending} />
-      <MagicalLoader text="Generating your look with AI..." fullScreen visible={tryOnMutation.isPending} />
     </SafeAreaView>
   );
 }
 
 // ── Styles ────────────────────────────────────────────────────────────────────
 
-const CELEB_H = width * 1.15;
-const COMP_H  = 280;
+const CELEB_H = width * 1.3;
+const COMP_H = Math.round(width * 0.72);
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
-  resetBtn:  { width: 34, height: 34, borderRadius: 10, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, alignItems: "center", justifyContent: "center" },
+  resetBtn: { width: 34, height: 34, borderRadius: 10, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, alignItems: "center", justifyContent: "center" },
 
   // Empty
-  emptyWrap:  { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 40, gap: 20 },
-  heroIcon:   { alignSelf: "center", width: 90, height: 90, borderRadius: 30, backgroundColor: colors.card, borderWidth: 1.5, borderColor: colors.primary + "44", alignItems: "center", justifyContent: "center" },
-  heroGlow:   { position: "absolute", width: 90, height: 90, borderRadius: 45, backgroundColor: colors.primary, opacity: 0.1 },
+  emptyWrap: { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 40, gap: 20 },
+  heroIcon: { alignSelf: "center", width: 90, height: 90, borderRadius: 30, backgroundColor: colors.card, borderWidth: 1.5, borderColor: colors.primary + "44", alignItems: "center", justifyContent: "center" },
+  heroGlow: { position: "absolute", width: 90, height: 90, borderRadius: 45, backgroundColor: colors.primary, opacity: 0.1 },
   emptyTitle: { fontSize: 26, fontWeight: "800" as const, color: colors.textPrimary, textAlign: "center", letterSpacing: -0.5 },
-  emptySub:   { fontSize: 14, color: colors.textSecondary, textAlign: "center", lineHeight: 22 },
-  pillsRow:   { flexDirection: "row", gap: 8, justifyContent: "center", flexWrap: "wrap" },
-  pill:       { paddingHorizontal: 14, paddingVertical: 6, backgroundColor: colors.card, borderRadius: 20, borderWidth: 1, borderColor: colors.cardBorder },
-  pillText:   { fontSize: 12, fontWeight: "600" as const, color: colors.textSecondary },
-  tilesRow:   { flexDirection: "row", gap: 12 },
+  emptySub: { fontSize: 14, color: colors.textSecondary, textAlign: "center", lineHeight: 22 },
+  pillsRow: { flexDirection: "row", gap: 8, justifyContent: "center", flexWrap: "wrap" },
+  pill: { paddingHorizontal: 14, paddingVertical: 6, backgroundColor: colors.card, borderRadius: 20, borderWidth: 1, borderColor: colors.cardBorder },
+  pillText: { fontSize: 12, fontWeight: "600" as const, color: colors.textSecondary },
+  tilesRow: { flexDirection: "row", gap: 12 },
   cameraTile: { backgroundColor: colors.primary, borderRadius: 22, padding: 20, overflow: "hidden", minHeight: 155, justifyContent: "flex-end", gap: 4 },
-  camGlow:    { position: "absolute", top: 0, left: 0, right: 0, height: "45%", backgroundColor: "rgba(255,255,255,0.12)", borderTopLeftRadius: 22, borderTopRightRadius: 22 },
-  camIconWrap:{ width: 50, height: 50, borderRadius: 14, backgroundColor: "rgba(0,0,0,0.16)", alignItems: "center", justifyContent: "center", marginBottom: 8 },
-  camTitle:   { fontSize: 17, fontWeight: "800" as const, color: colors.bg },
-  camSub:     { fontSize: 11, color: "rgba(8,8,8,0.5)" },
-  camArrow:   { position: "absolute", top: 14, right: 14, width: 28, height: 28, borderRadius: 14, backgroundColor: "rgba(0,0,0,0.14)", alignItems: "center", justifyContent: "center" },
-  camArrowTxt:{ fontSize: 14, color: colors.bg, fontWeight: "700" as const },
-  galTile:    { backgroundColor: colors.card, borderRadius: 22, padding: 18, borderWidth: 1.5, borderColor: colors.primary + "44", minHeight: 155, justifyContent: "flex-end", gap: 4 },
-  galIconWrap:{ width: 48, height: 48, borderRadius: 14, backgroundColor: colors.primary + "15", borderWidth: 1, borderColor: colors.primary + "30", alignItems: "center", justifyContent: "center", marginBottom: 8 },
-  galTitle:   { fontSize: 16, fontWeight: "800" as const, color: colors.textPrimary },
-  galSub:     { fontSize: 11, color: colors.textMuted },
-  errorBox:   { backgroundColor: "#2A0A0A", borderRadius: 12, padding: 14, borderWidth: 1, borderColor: "#5C1A1A" },
-  errorText:  { fontSize: 13, color: colors.accent, textAlign: "center" },
-  howCard:    { backgroundColor: colors.card, borderRadius: 18, padding: 18, borderWidth: 1, borderColor: colors.cardBorder, gap: 14 },
-  howTitle:   { fontSize: 11, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2 },
-  howRow:     { flexDirection: "row", alignItems: "flex-start", gap: 14 },
-  howNum:     { width: 26, height: 26, borderRadius: 8, backgroundColor: colors.primary + "20", borderWidth: 1, borderColor: colors.primary + "40", alignItems: "center", justifyContent: "center" },
-  howNumTxt:  { fontSize: 12, fontWeight: "800" as const, color: colors.primary },
-  howStep:    { fontSize: 13, fontWeight: "700" as const, color: colors.textPrimary, marginBottom: 2 },
-  howDesc:    { fontSize: 12, color: colors.textMuted, lineHeight: 18 },
-  privacyNote:{ fontSize: 12, color: colors.textMuted, textAlign: "center", letterSpacing: 0.4 },
+  camGlow: { position: "absolute", top: 0, left: 0, right: 0, height: "45%", backgroundColor: "rgba(255,255,255,0.12)", borderTopLeftRadius: 22, borderTopRightRadius: 22 },
+  camIconWrap: { width: 50, height: 50, borderRadius: 14, backgroundColor: "rgba(0,0,0,0.16)", alignItems: "center", justifyContent: "center", marginBottom: 8 },
+  camTitle: { fontSize: 17, fontWeight: "800" as const, color: colors.bg },
+  camSub: { fontSize: 11, color: "rgba(8,8,8,0.5)" },
+  camArrow: { position: "absolute", top: 14, right: 14, width: 28, height: 28, borderRadius: 14, backgroundColor: "rgba(0,0,0,0.14)", alignItems: "center", justifyContent: "center" },
+  camArrowTxt: { fontSize: 14, color: colors.bg, fontWeight: "700" as const },
+  galTile: { backgroundColor: colors.card, borderRadius: 22, padding: 18, borderWidth: 1.5, borderColor: colors.primary + "44", minHeight: 155, justifyContent: "flex-end", gap: 4 },
+  galIconWrap: { width: 48, height: 48, borderRadius: 14, backgroundColor: colors.primary + "15", borderWidth: 1, borderColor: colors.primary + "30", alignItems: "center", justifyContent: "center", marginBottom: 8 },
+  galTitle: { fontSize: 16, fontWeight: "800" as const, color: colors.textPrimary },
+  galSub: { fontSize: 11, color: colors.textMuted },
+  errorBox: { backgroundColor: "#2A0A0A", borderRadius: 12, padding: 14, borderWidth: 1, borderColor: "#5C1A1A" },
+  errorText: { fontSize: 13, color: colors.accent, textAlign: "center" },
+  howCard: { backgroundColor: colors.card, borderRadius: 18, padding: 18, borderWidth: 1, borderColor: colors.cardBorder, gap: 14 },
+  howTitle: { fontSize: 11, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2 },
+  howRow: { flexDirection: "row", alignItems: "flex-start", gap: 14 },
+  howNum: { width: 26, height: 26, borderRadius: 8, backgroundColor: colors.primary + "20", borderWidth: 1, borderColor: colors.primary + "40", alignItems: "center", justifyContent: "center" },
+  howNumTxt: { fontSize: 12, fontWeight: "800" as const, color: colors.primary },
+  howStep: { fontSize: 13, fontWeight: "700" as const, color: colors.textPrimary, marginBottom: 2 },
+  howDesc: { fontSize: 12, color: colors.textMuted, lineHeight: 18 },
+  privacyNote: { fontSize: 12, color: colors.textMuted, textAlign: "center", letterSpacing: 0.4 },
 
   // Analyzing
-  analyzingWrap:    { flex: 1, backgroundColor: colors.bg },
-  analyzingImg:     { width: "100%", height: "100%" },
+  analyzingWrap: { flex: 1, backgroundColor: colors.bg },
+  analyzingImg: { width: "100%", height: "100%" },
   analyzingOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.bg, opacity: 0.55 },
 
   // Results
@@ -770,95 +930,91 @@ const s = StyleSheet.create({
 
   // Celebrity photo — contain, full image shown
   celebPhotoWrap: { width, height: CELEB_H, backgroundColor: "#0a0a0a", position: "relative" },
-  celebPhoto:     { width: "100%", height: "100%" },
-  photoOverlay:   { position: "absolute", bottom: 14, left: 14, right: 14, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" },
-  lookBadge:      { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.primary, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 22, maxWidth: "68%" },
-  lookBadgeTxt:   { fontSize: 13, fontWeight: "800" as const, color: colors.bg, flexShrink: 1 },
-  vibeBadge:      { backgroundColor: "rgba(0,0,0,0.8)", paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20, borderWidth: 1, borderColor: colors.cardBorder },
-  vibeTxt:        { fontSize: 11, fontWeight: "700" as const, color: colors.textSecondary },
-  eraBadge:       { position: "absolute", top: 12, right: 12, backgroundColor: "rgba(0,0,0,0.75)", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, borderWidth: 1, borderColor: colors.cardBorder },
-  eraText:        { fontSize: 11, color: colors.textMuted, fontWeight: "600" as const },
+  celebPhoto: { width: "100%", height: "100%" },
+  photoOverlay: { position: "absolute", bottom: 14, left: 14, right: 14, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" },
+  lookBadge: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.primary, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 22, maxWidth: "68%" },
+  lookBadgeTxt: { fontSize: 13, fontWeight: "800" as const, color: colors.bg, flexShrink: 1 },
+  vibeBadge: { backgroundColor: "rgba(0,0,0,0.8)", paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20, borderWidth: 1, borderColor: colors.cardBorder },
+  vibeTxt: { fontSize: 11, fontWeight: "700" as const, color: colors.textSecondary },
+  eraBadge: { position: "absolute", top: 12, right: 12, backgroundColor: "rgba(0,0,0,0.75)", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, borderWidth: 1, borderColor: colors.cardBorder },
+  eraText: { fontSize: 11, color: colors.textMuted, fontWeight: "600" as const },
 
   // Shared
-  card:         { marginHorizontal: 16, marginTop: 14, backgroundColor: colors.card, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.cardBorder, gap: 10 },
-  section:      { marginTop: 20 },
-  rowLabel:     { flexDirection: "row", alignItems: "center", gap: 8 },
-  labelTxt:     { fontSize: 11, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2 },
-  dot:          { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.primary },
+  card: { marginHorizontal: 16, marginTop: 14, backgroundColor: colors.card, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.cardBorder, gap: 10 },
+  section: { marginTop: 20 },
+  rowLabel: { flexDirection: "row", alignItems: "center", gap: 8 },
+  labelTxt: { fontSize: 11, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2 },
+  dot: { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.primary },
   aestheticTxt: { fontSize: 14, color: colors.textSecondary, lineHeight: 22 },
 
   // Try-on card
   tryOnCard: { marginHorizontal: 16, marginTop: 12, backgroundColor: colors.card, borderRadius: 18, borderWidth: 1.5, borderColor: colors.primary + "44", overflow: "hidden" },
 
-  // Comparison row — two photos side by side, contain mode
-  compRow:    { flexDirection: "row", height: COMP_H },
-  compSlot:   { flex: 1, position: "relative", backgroundColor: "#0d0d0d" },
-  compImgWrap:{ flex: 1, backgroundColor: "#0d0d0d" },
-  compImg:    { width: "100%", height: "100%" },
-  compLabel:  { position: "absolute", bottom: 0, left: 0, right: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, backgroundColor: "rgba(0,0,0,0.75)", paddingVertical: 7 },
-  compLabelTxt:{ fontSize: 11, fontWeight: "700" as const, color: colors.textSecondary },
-  compEmpty:  { flex: 1, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", gap: 8 },
+  // Comparison row
+  compRow: { flexDirection: "row", height: COMP_H, position: "relative" },
+  compSlot: { flex: 1, overflow: "hidden", backgroundColor: "#111" },
+  compImg: { width: "100%", height: "100%" },
+  compLabel: { position: "absolute", bottom: 0, left: 0, right: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, backgroundColor: "rgba(0,0,0,0.72)", paddingVertical: 7 },
+  compLabelAfter: { backgroundColor: colors.primary + "CC" },
+  compLabelBefore: { backgroundColor: "rgba(0,0,0,0.72)" },
+  compLabelTxt: { fontSize: 11, fontWeight: "700" as const, color: colors.textSecondary },
+  compEmpty: { flex: 1, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", gap: 8 },
   compEmptyTxt: { fontSize: 13, fontWeight: "600" as const, color: colors.textMuted },
-  compEmptyHint:{ fontSize: 11, color: colors.textMuted, opacity: 0.6 },
-  changeBtn:  { position: "absolute", top: 8, right: 8, backgroundColor: "rgba(0,0,0,0.75)", paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8, borderWidth: 1, borderColor: colors.cardBorder },
-  changeBtnTxt:{ fontSize: 10, fontWeight: "700" as const, color: colors.textSecondary },
-  compDivider: { width: 28, alignItems: "center", justifyContent: "center", backgroundColor: colors.bg, gap: 6 },
+  compEmptyHint: { fontSize: 11, color: colors.textMuted, opacity: 0.6 },
+  changeBtn: { position: "absolute", top: 8, right: 8, backgroundColor: "rgba(0,0,0,0.78)", paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8, borderWidth: 1, borderColor: colors.cardBorder },
+  changeBtnTxt: { fontSize: 10, fontWeight: "700" as const, color: colors.textSecondary },
+  compDivider: { width: 28, alignItems: "center", justifyContent: "center", backgroundColor: colors.bg, gap: 6, zIndex: 2 },
+  compDividerActive: { backgroundColor: "#0d0a02" },
   compDividerLine: { flex: 1, width: 1, backgroundColor: colors.separator },
   compArrowCircle: { width: 26, height: 26, borderRadius: 13, backgroundColor: colors.primary + "22", borderWidth: 1, borderColor: colors.primary + "55", alignItems: "center", justifyContent: "center" },
-  compArrowTxt:{ fontSize: 13, color: colors.primary, fontWeight: "700" as const },
+  compArrowTxt: { fontSize: 13, color: colors.primary, fontWeight: "700" as const },
+  tapHint: { position: "absolute", top: 8, left: 0, right: 0, alignItems: "center" },
+  tapHintTxt: { fontSize: 9, fontWeight: "600" as const, color: "rgba(255,255,255,0.55)", letterSpacing: 0.3 },
+  dlBtn: { position: "absolute", top: 6, right: 6, width: 30, height: 30, borderRadius: 10, backgroundColor: "rgba(0,0,0,0.72)", borderWidth: 1, borderColor: "rgba(255,255,255,0.15)", alignItems: "center", justifyContent: "center" },
+  pendingOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(6,4,2,0.62)" },
 
   // CTA section
-  ctaSection:   { padding: 14, gap: 10, borderTopWidth: 1, borderTopColor: colors.separator },
-  ctaHint:      { fontSize: 13, color: colors.textSecondary, textAlign: "center", lineHeight: 20 },
-  uploadRow:    { flexDirection: "row", gap: 10 },
-  uploadBtn:    { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 13 },
-  uploadBtnTxt: { fontSize: 13, fontWeight: "800" as const, color: colors.bg },
-  uploadOutline:{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, borderWidth: 1.5, borderColor: colors.primary + "66", borderRadius: 12, paddingVertical: 13 },
-  uploadOutlineTxt: { fontSize: 13, fontWeight: "700" as const, color: colors.primary },
-  analyzeBtn:   { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 14 },
-  analyzeBtnTxt:{ fontSize: 14, fontWeight: "800" as const, color: colors.bg },
-  tryOnErr:     { fontSize: 12, color: colors.accent, textAlign: "center" },
-  loadingRow:   { flexDirection: "row", alignItems: "center", gap: 10, padding: 18, justifyContent: "center", borderTopWidth: 1, borderTopColor: colors.separator },
-  loadingTxt:   { fontSize: 13, color: colors.primary, fontWeight: "600" as const },
+  ctaSection: { padding: 14, gap: 12, borderTopWidth: 1, borderTopColor: colors.separator },
+  ctaHint: { fontSize: 13, color: colors.textSecondary, textAlign: "center", lineHeight: 20 },
+  analyzeBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 14 },
+  analyzeBtnTxt: { fontSize: 14, fontWeight: "800" as const, color: colors.bg },
+  tryOnErr: { fontSize: 12, color: colors.accent, textAlign: "center" },
+  loadingRow: { flexDirection: "row", alignItems: "center", gap: 10, padding: 16, justifyContent: "center", borderTopWidth: 1, borderTopColor: colors.separator },
+  loadingTxt: { fontSize: 13, color: colors.primary, fontWeight: "600" as const },
 
-  // Generated look
-  genSection:  { borderTopWidth: 1, borderTopColor: colors.separator },
-  genHeader:   { flexDirection: "row", alignItems: "center", gap: 8, padding: 14, paddingBottom: 10 },
-  genLabel:    { fontSize: 11, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2, flex: 1 },
-  genBadge:    { backgroundColor: colors.primary + "20", paddingHorizontal: 9, paddingVertical: 3, borderRadius: 10, borderWidth: 1, borderColor: colors.primary + "44" },
-  genBadgeTxt: { fontSize: 10, fontWeight: "700" as const, color: colors.primary },
-  genImgWrap:  { width: "100%", height: 400, backgroundColor: "#090909" },
-  genImg:      { width: "100%", height: "100%" },
-  genNote:     { fontSize: 12, color: colors.textMuted, textAlign: "center", paddingHorizontal: 14, paddingTop: 10 },
-  regenBtn:    { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.separator, marginTop: 10 },
-  regenTxt:    { fontSize: 12, fontWeight: "600" as const, color: colors.textSecondary },
+  // Regenerate row
+  regenRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.separator },
+  regenBtn: { flexDirection: "row", alignItems: "center", gap: 6 },
+  regenTxt: { fontSize: 12, fontWeight: "600" as const, color: colors.textSecondary },
+  faceBadge: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: colors.primary + "18", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, borderWidth: 1, borderColor: colors.primary + "40" },
+  faceBadgeTxt: { fontSize: 10, fontWeight: "700" as const, color: colors.primary },
 
   // Items
   itemCard: { marginHorizontal: 16, marginBottom: 12, backgroundColor: colors.card, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.cardBorder, gap: 10 },
-  itemHeader:  { flexDirection: "row", alignItems: "flex-start", gap: 12 },
-  itemNum:     { width: 26, height: 26, borderRadius: 8, backgroundColor: colors.primary + "20", borderWidth: 1, borderColor: colors.primary + "44", alignItems: "center", justifyContent: "center" },
-  itemNumTxt:  { fontSize: 12, fontWeight: "800" as const, color: colors.primary },
-  itemName:    { fontSize: 15, fontWeight: "700" as const, color: colors.textPrimary, flex: 1 },
-  itemMeta:    { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 },
-  colorDot:    { width: 11, height: 11, borderRadius: 6, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)" },
-  itemColor:   { fontSize: 12, color: colors.textMuted },
-  priceTag:    { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 12, borderWidth: 1, marginLeft: "auto" as any },
-  priceTxt:    { fontSize: 11, fontWeight: "700" as const },
-  itemDesc:    { fontSize: 13, color: colors.textSecondary, lineHeight: 20 },
-  dupeTip:     { flexDirection: "row", alignItems: "flex-start", gap: 7, backgroundColor: colors.primary + "0D", borderRadius: 10, padding: 10, borderWidth: 1, borderColor: colors.primary + "22" },
-  dupeTipTxt:  { fontSize: 12, color: colors.primary, lineHeight: 18, flex: 1, fontStyle: "italic" as const },
-  pill2:       { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.surface, marginRight: 6 },
-  pill2Txt:    { fontSize: 12, fontWeight: "700" as const, color: colors.textSecondary },
+  itemHeader: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+  itemNum: { width: 26, height: 26, borderRadius: 8, backgroundColor: colors.primary + "20", borderWidth: 1, borderColor: colors.primary + "44", alignItems: "center", justifyContent: "center" },
+  itemNumTxt: { fontSize: 12, fontWeight: "800" as const, color: colors.primary },
+  itemName: { fontSize: 15, fontWeight: "700" as const, color: colors.textPrimary, flex: 1 },
+  itemMeta: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 },
+  colorDot: { width: 11, height: 11, borderRadius: 6, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)" },
+  itemColor: { fontSize: 12, color: colors.textMuted },
+  priceTag: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 12, borderWidth: 1, marginLeft: "auto" as any },
+  priceTxt: { fontSize: 11, fontWeight: "700" as const },
+  itemDesc: { fontSize: 13, color: colors.textSecondary, lineHeight: 20 },
+  dupeTip: { flexDirection: "row", alignItems: "flex-start", gap: 7, backgroundColor: colors.primary + "0D", borderRadius: 10, padding: 10, borderWidth: 1, borderColor: colors.primary + "22" },
+  dupeTipTxt: { fontSize: 12, color: colors.primary, lineHeight: 18, flex: 1, fontStyle: "italic" as const },
+  pill2: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.surface, marginRight: 6 },
+  pill2Txt: { fontSize: 12, fontWeight: "700" as const, color: colors.textSecondary },
 
-  bottomRow:     { flexDirection: "row", gap: 10, marginHorizontal: 16, marginTop: 20, marginBottom: 8 },
-  bottomBtn:     { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: colors.primary, borderRadius: 14, paddingVertical: 15 },
-  bottomBtnTxt:  { fontSize: 14, fontWeight: "800" as const, color: colors.bg },
+  bottomRow: { flexDirection: "row", gap: 10, marginHorizontal: 16, marginTop: 20, marginBottom: 8 },
+  bottomBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: colors.primary, borderRadius: 14, paddingVertical: 15 },
+  bottomBtnTxt: { fontSize: 14, fontWeight: "800" as const, color: colors.bg },
   bottomOutline: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 18, borderRadius: 14, paddingVertical: 15, borderWidth: 1.5, borderColor: colors.cardBorder },
   bottomOutlineTxt: { fontSize: 13, fontWeight: "600" as const, color: colors.textSecondary },
 
-  errFull:  { flex: 1, alignItems: "center", justifyContent: "center", padding: 40, gap: 12 },
+  errFull: { flex: 1, alignItems: "center", justifyContent: "center", padding: 40, gap: 12 },
   errTitle: { fontSize: 18, fontWeight: "700" as const, color: colors.textPrimary },
-  errSub:   { fontSize: 14, color: colors.textMuted, textAlign: "center" },
+  errSub: { fontSize: 14, color: colors.textMuted, textAlign: "center" },
   retryBtn: { marginTop: 8, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, borderRadius: 14, paddingHorizontal: 28, paddingVertical: 13 },
   retryTxt: { fontSize: 14, fontWeight: "700" as const, color: colors.textPrimary },
 });

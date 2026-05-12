@@ -14,6 +14,7 @@ import {
   TextInput,
   KeyboardAvoidingView,
   Modal,
+  useWindowDimensions,
 } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import {
@@ -40,12 +41,12 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import * as Sharing from "expo-sharing";
 import * as MediaLibrary from "expo-media-library";
-import { File, Paths } from "expo-file-system";
+import * as FileSystem from "expo-file-system";
 import MagicalLoader from "@/components/MagicalLoader";
 import BottomNav from "@/components/BottomNav";
 import colors from "@/constants/colors";
 
-const { width } = Dimensions.get("window");
+const { width: SCREEN_W } = Dimensions.get("window");
 
 const RETAILERS = [
   { name: "ASOS", color: "#2C2C2C", url: (q: string) => `https://www.asos.com/search/?q=${encodeURIComponent(q)}` },
@@ -98,11 +99,13 @@ const STYLE_TABS = [
 export default function ResultsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
+  const { width: winW, height: winH } = useWindowDimensions();
   const [activeTab, setActiveTab] = useState("strengths");
   const [promptText, setPromptText] = useState("");
   const [generatedLooks, setGeneratedLooks] = useState<GeneratedLook[]>([]);
   const [activeImage, setActiveImage] = useState<string>("");
   const [selectedLook, setSelectedLook] = useState<GeneratedLook | null>(null);
+  const [heroIntrinsic, setHeroIntrinsic] = useState<{ w: number; h: number } | null>(null);
   const scrollRef = useRef<ScrollView>(null);
 
   const analysis = useMemo(() => {
@@ -118,6 +121,22 @@ export default function ResultsScreen() {
   React.useEffect(() => {
     setActiveImage(imageUri);
   }, [imageUri]);
+
+  const displayUri = activeImage || imageUri;
+  React.useEffect(() => {
+    setHeroIntrinsic(null);
+  }, [displayUri]);
+
+  /** Fit width for portrait shots (no side gutters); cap height so the block stays compact on tall photos. */
+  const heroDisplayHeight = useMemo(() => {
+    const fallbackAr = 4 / 3;
+    const ar =
+      heroIntrinsic && heroIntrinsic.w > 0 ? heroIntrinsic.h / heroIntrinsic.w : fallbackAr;
+    const naturalFullWidth = winW * ar;
+    const maxH = Math.min(winH * 0.4, winW * 1.05);
+    const minH = winW * 0.42;
+    return Math.round(Math.max(minH, Math.min(naturalFullWidth, maxH)));
+  }, [heroIntrinsic, winW, winH]);
 
   const promptMutation = useMutation({
     mutationFn: async ({ userPrompt, imageBase64 }: { userPrompt: string; imageBase64: string }) => {
@@ -158,9 +177,9 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
       if (isAvailable) {
         if (uri.startsWith("data:")) {
           const base64Data = uri.split(",")[1];
-          const file = new File(Paths.cache, `style_${Date.now()}.jpg`);
-          file.write(Uint8Array.from(atob(base64Data), (c) => c.charCodeAt(0)));
-          await Sharing.shareAsync(file.uri);
+          const fileUri = `${FileSystem.cacheDirectory}style_${Date.now()}.jpg`;
+          await FileSystem.writeAsStringAsync(fileUri, base64Data, { encoding: FileSystem.EncodingType.Base64 });
+          await Sharing.shareAsync(fileUri);
         } else {
           await Sharing.shareAsync(uri);
         }
@@ -184,9 +203,9 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
         if (status !== "granted") { Alert.alert("Permission Required", "Grant permission to save images"); return; }
         if (uri.startsWith("data:")) {
           const base64Data = uri.split(",")[1];
-          const file = new File(Paths.cache, `${title.replace(/\s+/g, "_")}_${Date.now()}.jpg`);
-          file.write(Uint8Array.from(atob(base64Data), (c) => c.charCodeAt(0)));
-          await MediaLibrary.saveToLibraryAsync(file.uri);
+          const fileUri = `${FileSystem.cacheDirectory}${title.replace(/\s+/g, "_")}_${Date.now()}.jpg`;
+          await FileSystem.writeAsStringAsync(fileUri, base64Data, { encoding: FileSystem.EncodingType.Base64 });
+          await MediaLibrary.saveToLibraryAsync(fileUri);
         } else {
           await MediaLibrary.saveToLibraryAsync(uri);
         }
@@ -275,9 +294,23 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView ref={scrollRef} style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
 
-          {/* Image */}
-          <View style={styles.imageSection}>
-            <Image source={{ uri: activeImage || imageUri }} style={styles.mainImage} resizeMode="contain" />
+          {/* Hero: sharp contain + blurred cover fill (no crop on main image; less harsh than black bars) */}
+          <View style={[styles.heroPhotoWrap, { width: winW, height: heroDisplayHeight }]}>
+            <Image
+              source={{ uri: displayUri }}
+              style={styles.heroPhotoBackdrop}
+              resizeMode="cover"
+              blurRadius={Platform.OS === "ios" ? 28 : 18}
+            />
+            <Image
+              source={{ uri: displayUri }}
+              style={styles.heroPhoto}
+              resizeMode="contain"
+              onLoad={(e) => {
+                const { width: iw, height: ih } = e.nativeEvent.source;
+                if (iw > 0 && ih > 0) setHeroIntrinsic({ w: iw, h: ih });
+              }}
+            />
             <View style={styles.imageOverlay}>
               <View style={styles.categoryChip}>
                 <Text style={styles.categoryText}>{analysis.style_category}</Text>
@@ -546,8 +579,6 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
   );
 }
 
-const IMG = width * 1.05;
-
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   header: {
@@ -566,10 +597,19 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   scrollContent: { paddingBottom: 48 },
 
-  imageSection: { width, height: IMG, backgroundColor: colors.card, position: "relative" },
-  mainImage: { width: "100%", height: "100%" },
+  heroPhotoWrap: {
+    position: "relative",
+    overflow: "hidden",
+    backgroundColor: colors.surface,
+  },
+  heroPhotoBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    transform: [{ scale: 1.12 }],
+  },
+  heroPhoto: { width: "100%", height: "100%", zIndex: 1 },
   imageOverlay: {
     position: "absolute", bottom: 14, left: 14, right: 14,
+    zIndex: 2,
     flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end",
   },
   categoryChip: {
@@ -585,6 +625,7 @@ const styles = StyleSheet.create({
   ratingChipText: { fontSize: 13, fontWeight: "800" as const, color: colors.bg },
   resetBtn: {
     position: "absolute", top: 12, right: 12,
+    zIndex: 3,
     backgroundColor: "rgba(0,0,0,0.65)", paddingHorizontal: 12, paddingVertical: 6,
     borderRadius: 12, borderWidth: 1, borderColor: colors.cardBorder,
   },
@@ -618,8 +659,8 @@ const styles = StyleSheet.create({
   // Looks scroll
   looksScroll: { marginTop: 4 },
   looksScrollContent: { paddingRight: 4, gap: 10, flexDirection: "row" },
-  lookCard: { width: 120, borderRadius: 14, overflow: "hidden", backgroundColor: colors.card },
-  lookCardImage: { width: 120, height: 154, backgroundColor: colors.surface },
+  lookCard: { width: 120, borderRadius: 14, overflow: "hidden", backgroundColor: "#0a0a0a" },
+  lookCardImage: { width: 120, height: 160, backgroundColor: "#0a0a0a" },
   lookCardBadge: {
     position: "absolute", top: 8, right: 8,
     backgroundColor: colors.primary, borderRadius: 8,
@@ -703,8 +744,12 @@ const styles = StyleSheet.create({
   modalClose: { width: 32, height: 32, borderRadius: 10, backgroundColor: colors.card, alignItems: "center", justifyContent: "center" },
 
   beforeAfterRow: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, gap: 8, marginBottom: 16 },
-  beforeAfterItem: { flex: 1, position: "relative", borderRadius: 14, overflow: "hidden" },
-  beforeAfterImage: { width: "100%", height: 200, backgroundColor: colors.card },
+  beforeAfterItem: { flex: 1, position: "relative", borderRadius: 14, overflow: "hidden", backgroundColor: "#0a0a0a" },
+  beforeAfterImage: {
+    width: "100%",
+    height: Math.min(300, Math.round((((SCREEN_W - 56) / 2) * 4) / 3)),
+    backgroundColor: "#0a0a0a",
+  },
   beforeAfterArrow: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, alignItems: "center", justifyContent: "center" },
   beforeAfterLabel: {
     position: "absolute", bottom: 8, left: 8,

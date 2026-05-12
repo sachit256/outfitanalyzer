@@ -150,15 +150,43 @@ export default function AnalyzeTab() {
     ])).start();
   }, []);
 
-  const analysisMutation = useMutation({
-    mutationFn: async (imageUri: string) => {
-      const response = await fetch(imageUri);
-      const blob = await response.blob();
-      const base64 = await new Promise<string>((resolve) => {
+  const toBase64 = (uri: string): Promise<string> => {
+    if (uri.startsWith("data:")) return Promise.resolve(uri);
+    if (Platform.OS === "web") {
+      return new Promise((resolve, reject) => {
+        const img = new (window as any).Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => {
+          const canvas = document.createElement("canvas");
+          canvas.width = img.naturalWidth;
+          canvas.height = img.naturalHeight;
+          (canvas.getContext("2d") as CanvasRenderingContext2D).drawImage(img, 0, 0);
+          resolve(canvas.toDataURL("image/jpeg", 0.85));
+        };
+        img.onerror = reject;
+        img.src = uri;
+      });
+    }
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.responseType = "blob";
+      xhr.onload = () => {
         const reader = new FileReader();
         reader.onloadend = () => resolve(reader.result as string);
-        reader.readAsDataURL(blob);
-      });
+        reader.onerror = reject;
+        reader.readAsDataURL(xhr.response);
+      };
+      xhr.onerror = () => reject(new Error("XHR failed"));
+      xhr.open("GET", uri);
+      xhr.send();
+    });
+  };
+
+  const analysisMutation = useMutation({
+    mutationFn: async ({ uri, base64Raw }: { uri: string; base64Raw?: string | null }) => {
+      const base64 = base64Raw
+        ? `data:image/jpeg;base64,${base64Raw}`
+        : await toBase64(uri);
       const prefsSnippet = buildPrefsPromptSnippet(prefsRef.current);
       const analysis = await generateObject({
         messages: [{ role: "user", content: [
@@ -167,7 +195,7 @@ export default function AnalyzeTab() {
         ]}],
         schema: analysisSchema,
       });
-      return { analysis, imageUri, base64 };
+      return { analysis, imageUri: uri, base64 };
     },
     onSuccess: async (data) => {
       try {
@@ -195,9 +223,9 @@ export default function AnalyzeTab() {
       : await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== "granted") { alert("Permission required to access photos"); return; }
     const result = useCamera
-      ? await ImagePicker.launchCameraAsync({ allowsEditing: true, aspect: [3, 4], quality: 0.6 })
-      : await ImagePicker.launchImageLibraryAsync({ allowsEditing: true, aspect: [3, 4], quality: 0.6 });
-    if (!result.canceled) analysisMutation.mutate(result.assets[0].uri);
+      ? await ImagePicker.launchCameraAsync({ quality: 0.8, base64: true })
+      : await ImagePicker.launchImageLibraryAsync({ quality: 0.8, base64: true });
+    if (!result.canceled) analysisMutation.mutate({ uri: result.assets[0].uri, base64Raw: result.assets[0].base64 });
   };
 
   // Auto-trigger picker if navigated here with an action param
@@ -250,10 +278,10 @@ export default function AnalyzeTab() {
 
       <View style={styles.content}>
         <Animated.View style={[styles.badgeWrap, { opacity: badgeFade, transform: [{ translateY: badgeY }] }]}>
-          <View style={styles.topBadge}>
+          {/* <View style={styles.topBadge}>
             <View style={styles.liveDot} />
             <Text style={styles.topBadgeText}>AI POWERED STYLIST</Text>
-          </View>
+          </View> */}
         </Animated.View>
 
         <Animated.View style={[styles.hero, { opacity: logoFade, transform: [{ translateY: logoY }] }]}>
@@ -354,7 +382,7 @@ const styles = StyleSheet.create({
   pulseRing:       { position: "absolute", width: 100, height: 100, borderRadius: 50,  borderWidth: 1.5, borderColor: colors.primary, top: 0, left: 0, zIndex: 1 },
   iconRing:        { width: 100, height: 100, borderRadius: 50, borderWidth: 1.5, borderColor: colors.primary, alignItems: "center", justifyContent: "center", zIndex: 2 },
   iconInner:       { width: 78,  height: 78,  borderRadius: 39, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, alignItems: "center", justifyContent: "center" },
-  titleBlock:      { alignItems: "center" },
+  titleBlock:      { alignItems: "center", marginTop: 22 },
   title:           { fontSize: 46, fontWeight: "800" as const, color: colors.textPrimary, letterSpacing: -2, lineHeight: 50 },
   titleAccent:     { fontSize: 46, fontWeight: "800" as const, color: colors.primary, letterSpacing: -2, lineHeight: 46, marginTop: -4 },
   subtitle:        { fontSize: 15, color: colors.textSecondary, textAlign: "center", lineHeight: 23 },
