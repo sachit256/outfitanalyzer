@@ -112,7 +112,8 @@ export default function ProfileScreen() {
   const [monthlyData,    setMonthlyData]    = useState<MonthPoint[]>([]);
   const [isMonthly,      setIsMonthly]      = useState(false);
   const [chartWidth,     setChartWidth]     = useState(0);
-  const [photoPickerOpen, setPhotoPickerOpen] = useState(false);
+  const [photoPickerOpen,  setPhotoPickerOpen]  = useState(false);
+  const [photoSyncing,     setPhotoSyncing]     = useState(false);
 
   const [showPrefsModal,    setShowPrefsModal]    = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
@@ -165,10 +166,18 @@ export default function ProfileScreen() {
 
   useFocusEffect(useCallback(() => {
     (async () => {
+      // Phase 1 — instant: load everything from AsyncStorage in parallel.
+      // loadProfilePhoto also fires a background cloud-sync; when it finishes
+      // the onCloudUpdate callback updates the avatar without a full re-render.
+      setPhotoSyncing(true);
       const [userData, wardrobeData, photo, dnaRaw, savedGender] = await Promise.all([
         AsyncStorage.getItem(AUTH_USER_KEY),
         AsyncStorage.getItem(WARDROBE_KEY),
-        loadProfilePhoto(),
+        loadProfilePhoto((cloudUri) => {
+          // Phase 2 — cloud update arrives in the background
+          setProfilePhoto(cloudUri);
+          setPhotoSyncing(false);
+        }),
         AsyncStorage.getItem(DNA_KEY),
         AsyncStorage.getItem(HAIR_GENDER_KEY),
       ]);
@@ -182,7 +191,12 @@ export default function ProfileScreen() {
       if (wardrobeData) {
         try { setWardrobeCount(JSON.parse(wardrobeData).length); } catch {}
       }
-      if (photo) setProfilePhoto(photo);
+      if (photo) {
+        setProfilePhoto(photo);
+      } else {
+        // No local cache — keep syncing indicator until cloud resolves
+        setPhotoSyncing(true);
+      }
 
       // Process DNA history into chart points
       const history: Array<{ date: string; rating: number }> = dnaRaw
@@ -328,11 +342,27 @@ export default function ProfileScreen() {
         <View style={s.avatarSection}>
           <TouchableOpacity style={s.avatarWrap} onPress={pickProfilePhoto} activeOpacity={0.85}>
             {profilePhoto ? (
-              <Image source={{ uri: profilePhoto }} style={s.avatarImg} resizeMode="cover" />
-            ) : (
+              <View style={s.avatarImgFrame}>
+                <Image
+                  source={{ uri: profilePhoto }}
+                  style={s.avatarImgBackdrop}
+                  resizeMode="cover"
+                  blurRadius={Platform.OS === "ios" ? 16 : 10}
+                />
+                <Image source={{ uri: profilePhoto }} style={s.avatarImg} resizeMode="contain" />
+              </View>
+            ) : photoSyncing ? (
+              <View style={[s.avatarCircle, s.avatarCircleSyncing]}>
+                <ActivityIndicator size="small" color={colors.primary} />
+              </View>
+            ) :  (
               <View style={s.avatarCircle}>
                 <Text style={s.avatarInitials}>{initials}</Text>
               </View>
+            )}
+            {/* Cloud-sync pulse ring — visible while fetching from Supabase */}
+            {photoSyncing && (
+              <View style={s.syncRing} />
             )}
             <View style={s.camBadge}>
               <Camera size={11} color={colors.bg} strokeWidth={2.5} />
@@ -738,12 +768,15 @@ const s = StyleSheet.create({
   logoutIconBtn: { width: 36, height: 36, borderRadius: 10, backgroundColor: colors.accent + "15", borderWidth: 1, borderColor: colors.accent + "30", alignItems: "center", justifyContent: "center" },
 
   avatarSection:  { alignItems: "center", paddingVertical: 20, gap: 6 },
-  avatarWrap:     { position: "relative", marginBottom: 6 },
-  avatarImg:      { width: 90, height: 90, borderRadius: 45, borderWidth: 2.5, borderColor: colors.primary + "80" },
-  avatarCircle:   { width: 90, height: 90, borderRadius: 45, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
-  avatarInitials: { fontSize: 32, fontWeight: "800" as const, color: colors.bg },
-  camBadge:       { position: "absolute", bottom: 2, right: 2, width: 26, height: 26, borderRadius: 13, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: colors.bg },
-
+  avatarWrap:          { position: "relative", marginBottom: 6 },
+  avatarImgFrame:      { width: 90, height: 90, borderRadius: 45, overflow: "hidden", borderWidth: 2.5, borderColor: colors.primary + "80", backgroundColor: colors.surface },
+  avatarImgBackdrop:   { ...StyleSheet.absoluteFillObject, opacity: 0.65, transform: [{ scale: 1.16 }] },
+  avatarImg:           { width: "100%", height: "100%" },
+  avatarCircle:        { width: 90, height: 90, borderRadius: 45, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
+  avatarCircleSyncing: { backgroundColor: colors.card, borderWidth: 2, borderColor: colors.primary + "44" },
+  avatarInitials:      { fontSize: 32, fontWeight: "800" as const, color: colors.bg },
+  syncRing:            { position: "absolute", top: -4, left: -4, width: 98, height: 98, borderRadius: 49, borderWidth: 2, borderColor: colors.primary + "55", borderStyle: "dashed" as const },
+  camBadge:            { position: "absolute", bottom: 2, right: 2, width: 26, height: 26, borderRadius: 13, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: colors.bg },
   nameRow:     { flexDirection: "row", alignItems: "center", gap: 8 },
   nameText:    { fontSize: 22, fontWeight: "800" as const, color: colors.textPrimary },
   editRow:     { flexDirection: "row", alignItems: "center", gap: 10 },
