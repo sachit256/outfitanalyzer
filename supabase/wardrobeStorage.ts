@@ -1,4 +1,5 @@
 import { supabase } from "./client";
+import { dataUrlToUploadBody } from "./uploadBody";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -7,19 +8,6 @@ const BUCKET  = "wardrobe-images";
 const EXPIRY  = 365 * 24 * 3600;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-/**
- * Convert a base64 data URL to a Blob suitable for Supabase Storage upload.
- * Falls back to JPEG if the MIME type cannot be parsed.
- */
-function dataUrlToBlob(dataUrl: string): Blob {
-  const [header, b64] = dataUrl.split(",");
-  const mime   = header.match(/:(.*?);/)?.[1] ?? "image/jpeg";
-  const binary = atob(b64);
-  const bytes  = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return new Blob([bytes], { type: mime });
-}
 
 // ─── Public API ───────────────────────────────────────────────────────────────
 
@@ -39,12 +27,12 @@ export async function uploadWardrobeImage(
   if (!session) return null;
 
   try {
-    const blob = dataUrlToBlob(dataUrl);
+    const body = dataUrlToUploadBody(dataUrl);
     const path = `${session.user.id}/${scanId}.jpg`;
 
     const { error: uploadErr } = await supabase.storage
       .from(BUCKET)
-      .upload(path, blob, { upsert: true, contentType: "image/jpeg" });
+      .upload(path, body, { upsert: true, contentType: "image/jpeg" });
 
     if (uploadErr) throw uploadErr;
 

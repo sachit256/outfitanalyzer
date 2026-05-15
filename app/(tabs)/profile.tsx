@@ -12,14 +12,23 @@ import {
   ChevronRight, Bell, Shield, HelpCircle, Star, Check,
   PlayCircle, TrendingUp, User, ImagePlus, X,
   Scissors, Wand2, RotateCcw, MessageSquare,
+  History,
 } from "lucide-react-native";
 import { useMutation } from "@tanstack/react-query";
 import colors from "@/constants/colors";
 import ActionBar from "@/components/ActionBar";
 import StyleProgressChart, { MonthPoint } from "@/components/StyleProgressChart";
-import { supabase, saveProfilePhoto, loadProfilePhoto, deleteProfilePhoto } from "@/supabase";
+import {
+  supabase,
+  saveProfilePhoto,
+  loadProfilePhoto,
+  deleteProfilePhoto,
+  listSavedAnalyses,
+  type SavedAnalysisRecord,
+} from "@/supabase";
 import StylePreferencesModal from "@/components/StylePreferencesModal";
 import FeedbackModal from "@/components/FeedbackModal";
+import SavedAnalysisViewerModal from "@/components/SavedAnalysisViewerModal";
 import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/mediaPermissions";
 
 // ── Hair try-on helpers ──────────────────────────────────────────────────────
@@ -118,6 +127,9 @@ export default function ProfileScreen() {
 
   const [showPrefsModal,    setShowPrefsModal]    = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
+  const [savedAnalyses,     setSavedAnalyses]     = useState<SavedAnalysisRecord[]>([]);
+  const [savedLoading,      setSavedLoading]      = useState(false);
+  const [selectedSaved,     setSelectedSaved]     = useState<SavedAnalysisRecord | null>(null);
 
   // ── Hair try-on state ──
   const [hairGender,  setHairGenderState] = useState<HairGender>("female");
@@ -171,7 +183,8 @@ export default function ProfileScreen() {
       // loadProfilePhoto also fires a background cloud-sync; when it finishes
       // the onCloudUpdate callback updates the avatar without a full re-render.
       setPhotoSyncing(true);
-      const [userData, wardrobeData, photo, dnaRaw, savedGender] = await Promise.all([
+      setSavedLoading(true);
+      const [userData, wardrobeData, photo, dnaRaw, savedGender, cloudSaved] = await Promise.all([
         AsyncStorage.getItem(AUTH_USER_KEY),
         AsyncStorage.getItem(WARDROBE_KEY),
         loadProfilePhoto(
@@ -180,7 +193,10 @@ export default function ProfileScreen() {
         ),
         AsyncStorage.getItem(DNA_KEY),
         AsyncStorage.getItem(HAIR_GENDER_KEY),
+        listSavedAnalyses(),
       ]);
+      setSavedAnalyses(cloudSaved);
+      setSavedLoading(false);
       if (savedGender === "male" || savedGender === "female") setHairGenderState(savedGender);
 
       if (userData) {
@@ -202,7 +218,7 @@ export default function ProfileScreen() {
       const history: Array<{ date: string; rating: number }> = dnaRaw
         ? JSON.parse(dnaRaw)
         : [];
-      setAnalysisCount(history.length);
+      setAnalysisCount(cloudSaved.length > 0 ? cloudSaved.length : history.length);
 
       const byMonth: Record<string, { scores: number[]; label: string }> = {};
       for (const entry of history) {
@@ -296,6 +312,18 @@ export default function ProfileScreen() {
   const joinedDate = user?.joinedAt
     ? new Date(user.joinedAt).toLocaleDateString("en-US", { month: "long", year: "numeric" })
     : "";
+
+  const openSavedResults = (item: SavedAnalysisRecord) => {
+    setSelectedSaved(null);
+    router.push({
+      pathname: "/results" as any,
+      params: {
+        imageUri: item.image_url,
+        imageBase64: item.image_url,
+        analysis: JSON.stringify(item.analysis_json),
+      },
+    } as any);
+  };
 
   const trend = monthlyData.length >= 2
     ? monthlyData[monthlyData.length - 1].avg - monthlyData[monthlyData.length - 2].avg
@@ -410,6 +438,55 @@ export default function ProfileScreen() {
             <Text style={s.statNum}>—</Text>
             <Text style={s.statLabel}>Celeb Looks</Text>
           </View>
+        </View>
+
+        {/* ── Saved analyses (Supabase) ── */}
+        <View style={s.section}>
+          <View style={s.sectionRow}>
+            <Text style={s.sectionLabel}>SAVED ANALYSES</Text>
+            {savedAnalyses.length > 0 && (
+              <View style={s.savedCountPill}>
+                <History size={11} color={colors.primary} strokeWidth={2} />
+                <Text style={s.savedCountTxt}>{savedAnalyses.length}</Text>
+              </View>
+            )}
+          </View>
+          <Text style={s.savedHint}>
+            Past outfit photos and reports — reopen anytime without using AI credits again.
+          </Text>
+          {savedLoading ? (
+            <View style={s.savedLoadingBox}>
+              <ActivityIndicator color={colors.primary} />
+              <Text style={s.savedLoadingTxt}>Loading your library…</Text>
+            </View>
+          ) : savedAnalyses.length === 0 ? (
+            <View style={s.savedEmpty}>
+              <Sparkles size={22} color={colors.primary} strokeWidth={1.5} />
+              <Text style={s.savedEmptyTitle}>No saved analyses yet</Text>
+              <Text style={s.savedEmptySub}>
+                Analyze an outfit on the home tab — it will appear here automatically.
+              </Text>
+            </View>
+          ) : (
+            <View style={s.savedGrid}>
+              {savedAnalyses.map((item) => (
+                <TouchableOpacity
+                  key={item.id}
+                  style={s.savedThumb}
+                  onPress={() => setSelectedSaved(item)}
+                  activeOpacity={0.88}
+                >
+                  <Image source={{ uri: item.image_url }} style={s.savedThumbImg} resizeMode="cover" />
+                  <View style={s.savedThumbOverlay}>
+                    <Text style={s.savedThumbScore}>{item.overall_rating ?? "—"}/10</Text>
+                    <Text style={s.savedThumbCat} numberOfLines={1}>
+                      {item.style_category ?? "Outfit"}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
         </View>
 
         {/* ── Premium ── */}
@@ -751,6 +828,17 @@ export default function ProfileScreen() {
 
         <Text style={s.versionTxt}>StyleSense AI · v1.0.0</Text>
       </ScrollView>
+
+      <SavedAnalysisViewerModal
+        item={selectedSaved}
+        onClose={() => setSelectedSaved(null)}
+        onViewResults={openSavedResults}
+        onDeleted={(id) => setSavedAnalyses((prev) => {
+          const next = prev.filter((x) => x.id !== id);
+          setAnalysisCount(next.length);
+          return next;
+        })}
+      />
     </SafeAreaView>
   );
 }
@@ -790,7 +878,26 @@ const s = StyleSheet.create({
   // ── Section layout
   section:      { marginTop: 22, paddingHorizontal: 20 },
   sectionRow:   { flexDirection: "row", alignItems: "center", marginBottom: 10 },
-  sectionLabel: { fontSize: 11, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2, flex: 1 },
+  sectionLabel: { fontSize: 11, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2, flex: 1, marginBottom: 10 },
+
+  savedHint:       { fontSize: 12, color: colors.textMuted, lineHeight: 18, marginBottom: 12, marginTop: -4 },
+  savedCountPill:  { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.primary + "16", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10, borderWidth: 1, borderColor: colors.primary + "35" },
+  savedCountTxt:   { fontSize: 11, fontWeight: "800", color: colors.primary },
+  savedLoadingBox: { alignItems: "center", paddingVertical: 28, gap: 10, backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, borderColor: colors.cardBorder },
+  savedLoadingTxt: { fontSize: 13, color: colors.textMuted },
+  savedEmpty:      { alignItems: "center", paddingVertical: 24, paddingHorizontal: 20, gap: 8, backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, borderColor: colors.cardBorder },
+  savedEmptyTitle: { fontSize: 15, fontWeight: "700", color: colors.textPrimary },
+  savedEmptySub:   { fontSize: 12, color: colors.textMuted, textAlign: "center", lineHeight: 18 },
+  savedGrid:       { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  savedThumb:      { width: "31%", aspectRatio: 0.78, borderRadius: 14, overflow: "hidden", backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.cardBorder },
+  savedThumbImg:   { width: "100%", height: "100%" },
+  savedThumbOverlay: {
+    position: "absolute", left: 0, right: 0, bottom: 0,
+    paddingHorizontal: 8, paddingVertical: 6,
+    backgroundColor: "rgba(0,0,0,0.55)",
+  },
+  savedThumbScore: { fontSize: 12, fontWeight: "800", color: colors.primary },
+  savedThumbCat:   { fontSize: 9, fontWeight: "600", color: colors.textSecondary, marginTop: 1 },
 
   // ── Trend badge
   trendBadge:     { flexDirection: "row", alignItems: "center", borderRadius: 8, paddingHorizontal: 9, paddingVertical: 4, borderWidth: 1 },

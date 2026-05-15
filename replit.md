@@ -126,15 +126,17 @@ An AI-powered outfit analyzer and personal stylist app built with React Native (
 
 ### Storage Buckets
 
-| Bucket | Access | Encryption | Used for |
-|---|---|---|---|
-| `profile-photos` | Private | AES-256 client-side | Profile photo (face data — highest sensitivity) |
-| `wardrobe-images` | Private | None (signed URL access control) | Wardrobe item photos |
+| Bucket | Access | Used for |
+|---|---|---|
+| `profile-photos` | Private (RLS) | Profile photo — JPEG, max 5 MB, owner-only |
+| `wardrobe-images` | Private (RLS) | Wardrobe item photos — JPEG/PNG/WebP, max 10 MB |
 
 #### Profile Photos (`profile-photos`)
-- Path: `{userId}/profile.enc`
-- Content: AES-256 ciphertext of base64 JPEG; key = `SHA256(userId + APP_SALT)`
-- Max file size: 5 MB (`text/plain` MIME — stores encrypted payload)
+- Path: `{userId}/profile.jpg`
+- Content: raw JPEG blob (access controlled by Supabase RLS)
+- Max file size: 5 MB (`image/jpeg`, `image/png`, `image/webp`)
+- Storage path pinned in Supabase `user_metadata.profile_photo_path` — enables cross-device recovery on fresh login
+- Two-phase load: AsyncStorage local cache returned instantly; Supabase download runs in the background and updates the UI when done
 - RLS: owner-only INSERT / SELECT / UPDATE / DELETE
 
 #### Wardrobe Images (`wardrobe-images`)
@@ -202,7 +204,7 @@ Dark luxury: near-black background `#080808`, gold accent `#C9A84C`, hot-red sec
 - Image-to-base64 on web uses canvas `toDataURL` (bypasses browser extension fetch interception)
 - State management via TanStack Query (`useMutation`)
 - Auth and cloud storage via Supabase (email/password auth, two private Storage buckets)
-- Profile photo encrypted client-side with AES-256 (crypto-js) before upload; key derived from `SHA256(userId + APP_SALT)`
+- Profile photo uploaded as JPEG to Supabase Storage; path pinned in `user_metadata.profile_photo_path` for cross-device recovery; two-phase load (AsyncStorage cache instant, Supabase download in background)
 - Wardrobe images stored as raw JPEG blobs; access controlled by Supabase RLS + signed URLs
 - Wardrobe scan: one upload per scan shared across all detected items; signed URLs refreshed on every tab focus
 - Optimistic UI pattern: items appear instantly from base64, then imageUri is silently upgraded to the Supabase signed URL after upload completes
@@ -214,7 +216,7 @@ Dark luxury: near-black background `#080808`, gold accent `#C9A84C`, hot-red sec
 
 Run each migration SQL file in **Supabase Dashboard → SQL Editor** in order:
 
-1. `supabase/migrations/20260510120000_storage_rls_policies.sql` — creates `profile-photos` bucket + RLS
+1. `supabase/migrations/20260512150000_profile_photo_jpeg.sql` — creates/updates `profile-photos` bucket for JPEG + RLS (**run this first — supersedes the old text/plain bucket**)
 2. `supabase/migrations/20260511130000_wardrobe_storage.sql` — creates `wardrobe-images` bucket + RLS
 
 ## Environment Variables
@@ -223,7 +225,7 @@ Run each migration SQL file in **Supabase Dashboard → SQL Editor** in order:
 |---|---|
 | `EXPO_PUBLIC_SUPABASE_URL` | Supabase project URL |
 | `EXPO_PUBLIC_SUPABASE_ANON_KEY` | Supabase anonymous (public) key |
-| `EXPO_PUBLIC_APP_SALT` | Salt used for client-side profile photo encryption key derivation |
+| `EXPO_PUBLIC_APP_SALT` | Legacy — no longer used (encryption removed from profile photos) |
 
 ## User Preferences
 - Production-ready dark luxury UI matching 2025 fashion market trends

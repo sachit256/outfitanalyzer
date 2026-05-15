@@ -58,7 +58,9 @@ import React, {
     const [loading,       setLoading]       = useState(false);
   
     const channelRef = useRef<RealtimeChannel | null>(null);
-    const userIdRef  = useRef<string | null>(null);
+    const userIdRef = useRef<string | null>(null);
+    const subscribedUserIdRef = useRef<string | null>(null);
+    const subscribeTaskRef = useRef<Promise<void> | null>(null);
   
     // ── Load lastSeenAt from storage ──────────────────────────────────────────
   
@@ -142,65 +144,86 @@ import React, {
     }, []);
   
     // ── Realtime subscription ────────────────────────────────────────────────
-  
-    const subscribe = useCallback(async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-  
-      if (channelRef.current) {
-        await supabase.removeChannel(channelRef.current);
-      }
-  
-      const ch = supabase
-        .channel("notifications-live")
-        .on(
-          "postgres_changes" as any,
-          { event: "INSERT", schema: "public", table: "notifications" },
-          (payload: any) => {
-            const notif = payload.new as AppNotification;
-            if (notif.user_id !== null && notif.user_id !== user.id) return;
-            setNotifications(prev => [notif, ...prev]);
-          }
-        )
-        .on(
-          "postgres_changes" as any,
-          { event: "UPDATE", schema: "public", table: "notifications" },
-          (payload: any) => {
-            const notif = payload.new as AppNotification;
-            if (notif.user_id !== user.id) return;
-            setNotifications(prev =>
-              prev.map(n => n.id === notif.id ? notif : n)
-            );
-          }
-        )
-        .subscribe();
-  
-      channelRef.current = ch;
+
+    const teardownChannel = useCallback(async () => {
+      const ch = channelRef.current;
+      channelRef.current = null;
+      subscribedUserIdRef.current = null;
+      if (ch) await supabase.removeChannel(ch);
     }, []);
+
+    const subscribe = useCallback(async () => {
+      const run = async () => {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return;
+        if (subscribedUserIdRef.current === user.id && channelRef.current) return;
+
+        await teardownChannel();
+
+        const uid = user.id;
+        const ch = supabase
+          .channel(`notifications:${uid}`)
+          .on(
+            "postgres_changes" as any,
+            { event: "INSERT", schema: "public", table: "notifications" },
+            (payload: any) => {
+              const notif = payload.new as AppNotification;
+              if (notif.user_id !== null && notif.user_id !== uid) return;
+              setNotifications(prev => [notif, ...prev]);
+            },
+          )
+          .on(
+            "postgres_changes" as any,
+            { event: "UPDATE", schema: "public", table: "notifications" },
+            (payload: any) => {
+              const notif = payload.new as AppNotification;
+              if (notif.user_id !== uid) return;
+              setNotifications(prev =>
+                prev.map(n => (n.id === notif.id ? notif : n)),
+              );
+            },
+          )
+          .subscribe();
+
+        channelRef.current = ch;
+        subscribedUserIdRef.current = uid;
+      };
+
+      const prev = subscribeTaskRef.current;
+      const task = (prev ? prev.then(run, run) : run()).catch(() => {});
+      subscribeTaskRef.current = task;
+      await task;
+    }, [teardownChannel]);
   
     // ── Bootstrap ────────────────────────────────────────────────────────────
   
     useEffect(() => {
-      refresh();
-      subscribe();
-  
+      let active = true;
+
+      const bootstrap = async () => {
+        await refresh();
+        if (active) await subscribe();
+      };
+      void bootstrap();
+
       const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
-        if (event === "SIGNED_IN")  { refresh(); subscribe(); }
+        if (event === "SIGNED_IN") {
+          void refresh().then(() => { if (active) return subscribe(); });
+        }
         if (event === "SIGNED_OUT") {
           setNotifications([]);
           setLastSeenAt(new Date(0));
-          if (channelRef.current) {
-            supabase.removeChannel(channelRef.current);
-            channelRef.current = null;
-          }
+          userIdRef.current = null;
+          void teardownChannel();
         }
       });
-  
+
       return () => {
+        active = false;
         subscription.unsubscribe();
-        if (channelRef.current) supabase.removeChannel(channelRef.current);
+        void teardownChannel();
       };
-    }, []);
+    }, [refresh, subscribe, teardownChannel]);
   
     return (
       <NotificationsContext.Provider

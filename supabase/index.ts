@@ -4,3 +4,10 @@
 export { supabase } from "./client";
 export { saveProfilePhoto, loadProfilePhoto, deleteProfilePhoto } from "./photoStorage";
 export { uploadWardrobeImage, deleteWardrobeImage, refreshWardrobeSignedUrl } from "./wardrobeStorage";
+export {
+  saveAnalysisToCloud,
+  listSavedAnalyses,
+  deleteSavedAnalysis,
+  refreshSavedAnalysisUrl,
+  type SavedAnalysisRecord,
+} from "./savedAnalysesStorage";

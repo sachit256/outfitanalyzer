@@ -10,12 +10,13 @@ import { Camera, Image as ImageIcon, Sparkles, Zap, Star, TrendingUp, User } fro
 import { useMutation } from "@tanstack/react-query";
 import { generateObject } from "@rork-ai/toolkit-sdk";
 import { z } from "zod";
-import MagicalLoader from "@/components/MagicalLoader";
+import OutfitAnalysisLoader from "@/components/OutfitAnalysisLoader";
 import ActionBar from "@/components/ActionBar";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import colors from "@/constants/colors";
 import { loadStylePreferences, buildPrefsPromptSnippet, StylePreferences, DEFAULT_PREFS } from "@/lib/stylePreferences";
 import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/mediaPermissions";
+import { saveAnalysisToCloud } from "@/supabase";
 
 const ND = Platform.OS !== "web";
 
@@ -211,6 +212,7 @@ export default function AnalyzeTab() {
         });
         await AsyncStorage.setItem("style_dna_history", JSON.stringify(history));
       } catch (_) {}
+      saveAnalysisToCloud(data.base64, data.analysis as Record<string, unknown>).catch(() => {});
       router.push({
         pathname: "/results" as any,
         params: { imageUri: data.base64, imageBase64: data.base64, analysis: JSON.stringify(data.analysis) },
@@ -357,7 +359,10 @@ export default function AnalyzeTab() {
         </Animated.View>
       </View>
 
-      <MagicalLoader text="Reading your style DNA..." fullScreen visible={analysisMutation.isPending} />
+      <OutfitAnalysisLoader
+        visible={analysisMutation.isPending}
+        imageUri={analysisMutation.variables?.uri ?? null}
+      />
     </SafeAreaView>
   );
 }
