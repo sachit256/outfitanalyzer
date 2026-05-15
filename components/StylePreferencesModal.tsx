@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Modal, SafeAreaView, StatusBar,
+  Modal, StatusBar,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { X, Check, Sparkles } from "lucide-react-native";
 import colors from "@/constants/colors";
 import {
@@ -52,7 +53,7 @@ export default function StylePreferencesModal({ visible, onClose }: Props) {
 
   return (
     <Modal visible={visible} animationType="slide" statusBarTranslucent onRequestClose={onClose}>
-      <SafeAreaView style={st.root}>
+      <SafeAreaView style={st.root} edges={["top", "bottom"]}>
         <StatusBar barStyle="light-content" />
 
         {/* ── Header ── */}

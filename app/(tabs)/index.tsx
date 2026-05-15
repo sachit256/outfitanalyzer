@@ -15,6 +15,7 @@ import ActionBar from "@/components/ActionBar";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import colors from "@/constants/colors";
 import { loadStylePreferences, buildPrefsPromptSnippet, StylePreferences, DEFAULT_PREFS } from "@/lib/stylePreferences";
+import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/mediaPermissions";
 
 const ND = Platform.OS !== "web";
 
@@ -218,10 +219,10 @@ export default function AnalyzeTab() {
   });
 
   const handleImagePick = async (useCamera: boolean) => {
-    const { status } = useCamera
-      ? await ImagePicker.requestCameraPermissionsAsync()
-      : await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== "granted") { alert("Permission required to access photos"); return; }
+    const ok = useCamera
+      ? await ensureCameraPermission()
+      : await ensureMediaLibraryPermission();
+    if (!ok) return;
     const result = useCamera
       ? await ImagePicker.launchCameraAsync({ quality: 0.8, base64: true })
       : await ImagePicker.launchImageLibraryAsync({ quality: 0.8, base64: true });
@@ -277,12 +278,6 @@ export default function AnalyzeTab() {
       />
 
       <View style={styles.content}>
-        <Animated.View style={[styles.badgeWrap, { opacity: badgeFade, transform: [{ translateY: badgeY }] }]}>
-          {/* <View style={styles.topBadge}>
-            <View style={styles.liveDot} />
-            <Text style={styles.topBadgeText}>AI POWERED STYLIST</Text>
-          </View> */}
-        </Animated.View>
 
         <Animated.View style={[styles.hero, { opacity: logoFade, transform: [{ translateY: logoY }] }]}>
           <Animated.View style={{ transform: [{ translateY: floatY }, { scale: logoScale }] }}>
@@ -372,26 +367,26 @@ const styles = StyleSheet.create({
   orb1:            { position: "absolute", width: 380, height: 380, borderRadius: 190, backgroundColor: colors.primary, opacity: 0.05, top: -120, left: -100 },
   orb2:            { position: "absolute", width: 300, height: 300, borderRadius: 150, backgroundColor: colors.accent,  opacity: 0.04, bottom: 80,  right: -80 },
   orb3:            { position: "absolute", width: 200, height: 200, borderRadius: 100, backgroundColor: colors.primary, opacity: 0.03, bottom: 200, left: 60 },
-  content:         { flex: 1, paddingHorizontal: 22, paddingTop: 10, paddingBottom: 10, justifyContent: "space-between" },
+  content:         { flex: 1, paddingHorizontal: 22, paddingTop: Platform.OS === "ios" ? 50 : 40, paddingBottom: 5, justifyContent: "space-between" },
   badgeWrap:       { alignItems: "center", paddingTop: 4 },
   topBadge:        { flexDirection: "row", alignItems: "center", backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 7, gap: 8 },
   liveDot:         { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.success },
   topBadgeText:    { fontSize: 11, fontWeight: "700" as const, color: colors.textSecondary, letterSpacing: 1.8 },
-  hero:            { alignItems: "center", gap: 14 },
-  iconGlow:        { position: "absolute", width: 150, height: 150, borderRadius: 75,  backgroundColor: colors.primary, top: -25, left: -25, zIndex: 0 },
-  pulseRing:       { position: "absolute", width: 100, height: 100, borderRadius: 50,  borderWidth: 1.5, borderColor: colors.primary, top: 0, left: 0, zIndex: 1 },
-  iconRing:        { width: 100, height: 100, borderRadius: 50, borderWidth: 1.5, borderColor: colors.primary, alignItems: "center", justifyContent: "center", zIndex: 2 },
+  hero:            { alignItems: "center", gap: 14, marginBottom: Platform.OS === "ios" ? -20 : 10},
+  iconGlow:        { position: "absolute", width: 120, height: 120, borderRadius: 75,  backgroundColor: colors.primary, top: -25, left: -25, zIndex: 0 },
+  pulseRing:       { position: "absolute", width: 70, height: 70, borderRadius: 50,  borderWidth: 1.5, borderColor: colors.primary, top: 0, left: 0, zIndex: 1 },
+  iconRing:        { width: 70, height: 70, borderRadius: 50, borderWidth: 1.5, borderColor: colors.primary, alignItems: "center", justifyContent: "center", zIndex: 2 },
   iconInner:       { width: 78,  height: 78,  borderRadius: 39, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, alignItems: "center", justifyContent: "center" },
   titleBlock:      { alignItems: "center", marginTop: 22 },
   title:           { fontSize: 46, fontWeight: "800" as const, color: colors.textPrimary, letterSpacing: -2, lineHeight: 50 },
   titleAccent:     { fontSize: 46, fontWeight: "800" as const, color: colors.primary, letterSpacing: -2, lineHeight: 46, marginTop: -4 },
-  subtitle:        { fontSize: 15, color: colors.textSecondary, textAlign: "center", lineHeight: 23 },
-  statsRow:        { flexDirection: "row", alignItems: "center", backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.cardBorder, paddingVertical: 14, paddingHorizontal: 8 },
-  statItem:        { flex: 1, alignItems: "center", gap: 3 },
+  subtitle:        { fontSize: Platform.OS === "ios" ? 15 : 13, color: colors.textSecondary, textAlign: "center", lineHeight: 23 },
+  statsRow:        { flexDirection: "row", alignItems: "center", backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.cardBorder, paddingVertical: Platform.OS === "ios" ? 14 : 8, paddingHorizontal: 8 },
+  statItem:        { flex: 1, alignItems: "center", gap: 2 },
   statValue:       { fontSize: 15, fontWeight: "800" as const, color: colors.textPrimary },
   statLabel:       { fontSize: 10, fontWeight: "500" as const, color: colors.textMuted, letterSpacing: 0.3 },
   statDivider:     { width: 1, height: 32, backgroundColor: colors.separator },
-  actionSection:   { gap: 14 },
+  actionSection:   { gap: 14,  marginTop: Platform.OS === "ios" ? 0 : 10 },
   actionLabel:     { fontSize: 11, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2, textAlign: "center" },
   tilesRow:        { flexDirection: "row", gap: 12 },
   cameraTileWrap:  { flex: 1.5 },

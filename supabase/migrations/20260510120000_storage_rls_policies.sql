@@ -13,7 +13,7 @@ VALUES (
   'profile-photos',
   false,
   5242880,
-  ARRAY['text/plain']
+  ARRAY['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
 )
 ON CONFLICT (id) DO NOTHING;
 

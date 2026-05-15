@@ -12,11 +12,21 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import ActionBar from "@/components/ActionBar";
 import colors from "@/constants/colors";
 import { supabase, uploadWardrobeImage, deleteWardrobeImage, refreshWardrobeSignedUrl } from "@/supabase";
+import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/mediaPermissions";
 
 const ND = Platform.OS !== "web";
 const { width } = Dimensions.get("window");
 const TILE = (width - 48) / 2;
 const WARDROBE_KEY = "wardrobe_items";
+
+/** Empty-state hero — same geometry as Analyze tab (clipped emblem + pulse). */
+const EMP_EMBLEM = 152;
+const EMP_GLOW_SZ = 130;
+const EMP_RING_SZ = 100;
+const EMP_INNER_SZ = 78;
+const EMP_GLOW_OFF = (EMP_EMBLEM - EMP_GLOW_SZ) / 2;
+const EMP_RING_OFF = (EMP_EMBLEM - EMP_RING_SZ) / 2;
+const EMP_PULSE_MAX = 1.55;
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -139,6 +149,8 @@ export default function WardrobeScreen() {
   const gridFade    = useRef(new Animated.Value(0)).current;
   const emptyFloat  = useRef(new Animated.Value(0)).current;
   const emptyPulse  = useRef(new Animated.Value(0)).current;
+  const emptyPulseScale = useRef(new Animated.Value(1)).current;
+  const emptyPulseOp    = useRef(new Animated.Value(0.7)).current;
   const addBtnScale = useRef(new Animated.Value(1)).current;
   const addBtnGlow  = useRef(new Animated.Value(0)).current;
   const pickerCamScale = useRef(new Animated.Value(1)).current;
@@ -214,6 +226,16 @@ export default function WardrobeScreen() {
     Animated.loop(Animated.sequence([
       Animated.timing(emptyPulse, { toValue: 1, duration: 1400, useNativeDriver: ND }),
       Animated.timing(emptyPulse, { toValue: 0, duration: 1400, useNativeDriver: ND }),
+    ])).start();
+    Animated.loop(Animated.sequence([
+      Animated.parallel([
+        Animated.timing(emptyPulseScale, { toValue: EMP_PULSE_MAX, duration: 1600, useNativeDriver: ND }),
+        Animated.timing(emptyPulseOp,    { toValue: 0,               duration: 1600, useNativeDriver: ND }),
+      ]),
+      Animated.parallel([
+        Animated.timing(emptyPulseScale, { toValue: 1,   duration: 0, useNativeDriver: ND }),
+        Animated.timing(emptyPulseOp,    { toValue: 0.6, duration: 0, useNativeDriver: ND }),
+      ]),
     ])).start();
     Animated.loop(Animated.sequence([
       Animated.timing(addBtnGlow, { toValue: 1, duration: 1800, useNativeDriver: ND }),
@@ -379,16 +401,14 @@ export default function WardrobeScreen() {
 
   const pickFromCamera = async () => {
     setSourceOpen(false);
-    const { status } = await ImagePicker.requestCameraPermissionsAsync();
-    if (status !== "granted") { Alert.alert("Permission needed", "Camera access is required."); return; }
+    if (!(await ensureCameraPermission())) return;
     const result = await ImagePicker.launchCameraAsync({ quality: 0.7 });
     if (!result.canceled) doScan(result.assets[0].uri);
   };
 
   const pickFromGallery = async () => {
     setSourceOpen(false);
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== "granted") { Alert.alert("Permission needed", "Photo library access is required."); return; }
+    if (!(await ensureMediaLibraryPermission())) return;
     const result = await ImagePicker.launchImageLibraryAsync({ quality: 0.7 });
     if (!result.canceled) doScan(result.assets[0].uri);
   };
@@ -433,7 +453,7 @@ export default function WardrobeScreen() {
   const cloudCount  = items.filter(i => !!i.storagePath).length;
   const scanLineY   = scanLine.interpolate({ inputRange: [0, 1], outputRange: [0, 260] });
   const cornerOp    = cornerAnim.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] });
-  const emptyFloatY = emptyFloat.interpolate({ inputRange: [0, 1], outputRange: [0, -8] });
+  const emptyFloatY = emptyFloat.interpolate({ inputRange: [0, 1], outputRange: [0, -5] });
   const emptyGlow   = emptyPulse.interpolate({ inputRange: [0, 1], outputRange: [0.05, 0.16] });
   const addBtnOp    = addBtnGlow.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] });
 
@@ -668,14 +688,22 @@ export default function WardrobeScreen() {
       {/* ── Empty state ── */}
       {!loading && items.length === 0 && !scanning && (
         <View style={styles.emptyWrap}>
-          <Animated.View style={[styles.emptyOrb, { opacity: emptyGlow }]} />
-          <Animated.View style={{ transform: [{ translateY: emptyFloatY }], alignItems: "center" }}>
-            <View style={styles.emptyIconRing}>
-              <View style={styles.emptyIconInner}>
-                <Shirt size={44} color={colors.primary} strokeWidth={1.3} />
+          <View style={styles.emptyEmblemClip}>
+            <Animated.View style={[styles.emptyEmblemStage, { transform: [{ translateY: emptyFloatY }] }]}>
+              <Animated.View style={[styles.emptyIconGlow, { opacity: emptyGlow }]} />
+              <Animated.View
+                style={[
+                  styles.emptyPulseRing,
+                  { transform: [{ scale: emptyPulseScale }], opacity: emptyPulseOp },
+                ]}
+              />
+              <View style={styles.emptyIconRing}>
+                <View style={styles.emptyIconInner}>
+                  <Shirt size={40} color={colors.primary} strokeWidth={1.3} />
+                </View>
               </View>
-            </View>
-          </Animated.View>
+            </Animated.View>
+          </View>
           <View style={styles.emptyText}>
             <Text style={styles.emptyTitle}>Your Digital Wardrobe</Text>
             <Text style={styles.emptySub}>
@@ -782,12 +810,55 @@ const styles = StyleSheet.create({
   filterText:       { fontSize: 13, fontWeight: "600" as const, color: colors.textMuted },
   filterTextActive: { color: colors.primary, fontWeight: "700" as const },
 
-  // Empty state
-  emptyWrap:     { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 28, gap: 22 },
-  emptyOrb:      { position: "absolute", width: 260, height: 260, borderRadius: 130, backgroundColor: colors.primary, top: "10%" as any },
-  emptyIconRing: { width: 110, height: 110, borderRadius: 55, borderWidth: 1.5, borderColor: colors.primary + "55", alignItems: "center", justifyContent: "center" },
-  emptyIconInner:{ width: 82, height: 82, borderRadius: 41, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, alignItems: "center", justifyContent: "center" },
-  emptyText:     { alignItems: "center", gap: 8 },
+  // Empty state (emblem matches Analyze tab: fixed clip + glow + pulse ring)
+  emptyWrap:       { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 28, gap: 22, marginTop: -20 },
+  emptyEmblemClip: { width: EMP_EMBLEM, height: EMP_EMBLEM, overflow: "hidden", alignSelf: "center" },
+  emptyEmblemStage:{ width: EMP_EMBLEM, height: EMP_EMBLEM, position: "relative" },
+  emptyIconGlow:   {
+    position: "absolute",
+    width: EMP_GLOW_SZ,
+    height: EMP_GLOW_SZ,
+    borderRadius: EMP_GLOW_SZ / 2,
+    top: EMP_GLOW_OFF,
+    left: EMP_GLOW_OFF,
+    backgroundColor: colors.primary,
+    zIndex: 0,
+  },
+  emptyPulseRing:  {
+    position: "absolute",
+    width: EMP_RING_SZ,
+    height: EMP_RING_SZ,
+    borderRadius: EMP_RING_SZ / 2,
+    top: EMP_RING_OFF,
+    left: EMP_RING_OFF,
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+    zIndex: 1,
+  },
+  emptyIconRing:   {
+    position: "absolute",
+    width: EMP_RING_SZ,
+    height: EMP_RING_SZ,
+    borderRadius: EMP_RING_SZ / 2,
+    top: EMP_RING_OFF,
+    left: EMP_RING_OFF,
+    borderWidth: 1.5,
+    borderColor: colors.primary + "55",
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 2,
+  },
+  emptyIconInner:  {
+    width: EMP_INNER_SZ,
+    height: EMP_INNER_SZ,
+    borderRadius: EMP_INNER_SZ / 2,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  emptyText:     { alignItems: "center", gap: 8, marginTop: Platform.OS === "ios" ? 0 : -20 },
   emptyTitle:    { fontSize: 22, fontWeight: "800" as const, color: colors.textPrimary, textAlign: "center", letterSpacing: -0.5 },
   emptySub:      { fontSize: 13, color: colors.textSecondary, textAlign: "center", lineHeight: 20 },
   howCard:       { width: "100%", backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.cardBorder, overflow: "hidden" },

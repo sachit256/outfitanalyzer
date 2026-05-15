@@ -20,6 +20,7 @@ import StyleProgressChart, { MonthPoint } from "@/components/StyleProgressChart"
 import { supabase, saveProfilePhoto, loadProfilePhoto, deleteProfilePhoto } from "@/supabase";
 import StylePreferencesModal from "@/components/StylePreferencesModal";
 import FeedbackModal from "@/components/FeedbackModal";
+import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/mediaPermissions";
 
 // ── Hair try-on helpers ──────────────────────────────────────────────────────
 
@@ -173,11 +174,10 @@ export default function ProfileScreen() {
       const [userData, wardrobeData, photo, dnaRaw, savedGender] = await Promise.all([
         AsyncStorage.getItem(AUTH_USER_KEY),
         AsyncStorage.getItem(WARDROBE_KEY),
-        loadProfilePhoto((cloudUri) => {
-          // Phase 2 — cloud update arrives in the background
-          setProfilePhoto(cloudUri);
-          setPhotoSyncing(false);
-        }),
+        loadProfilePhoto(
+          (cloudUri) => setProfilePhoto(cloudUri),
+          () => setPhotoSyncing(false),
+        ),
         AsyncStorage.getItem(DNA_KEY),
         AsyncStorage.getItem(HAIR_GENDER_KEY),
       ]);
@@ -258,8 +258,7 @@ export default function ProfileScreen() {
 
   const pickFromLibrary = async () => {
     setPhotoPickerOpen(false);
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== "granted") { Alert.alert("Permission needed", "Please allow photo library access in Settings."); return; }
+    if (!(await ensureMediaLibraryPermission())) return;
     const picked = await ImagePicker.launchImageLibraryAsync({ quality: 0.85 });
     if (!picked.canceled) {
       const uri = picked.assets[0].uri;
@@ -270,8 +269,7 @@ export default function ProfileScreen() {
 
   const pickFromCamera = async () => {
     setPhotoPickerOpen(false);
-    const { status } = await ImagePicker.requestCameraPermissionsAsync();
-    if (status !== "granted") { Alert.alert("Permission needed", "Please allow camera access in Settings."); return; }
+    if (!(await ensureCameraPermission())) return;
     const picked = await ImagePicker.launchCameraAsync({ quality: 0.85 });
     if (!picked.canceled) {
       const uri = picked.assets[0].uri;
@@ -345,11 +343,9 @@ export default function ProfileScreen() {
               <View style={s.avatarImgFrame}>
                 <Image
                   source={{ uri: profilePhoto }}
-                  style={s.avatarImgBackdrop}
+                  style={s.avatarImg}
                   resizeMode="cover"
-                  blurRadius={Platform.OS === "ios" ? 16 : 10}
                 />
-                <Image source={{ uri: profilePhoto }} style={s.avatarImg} resizeMode="contain" />
               </View>
             ) : photoSyncing ? (
               <View style={[s.avatarCircle, s.avatarCircleSyncing]}>
@@ -770,7 +766,6 @@ const s = StyleSheet.create({
   avatarSection:  { alignItems: "center", paddingVertical: 20, gap: 6 },
   avatarWrap:          { position: "relative", marginBottom: 6 },
   avatarImgFrame:      { width: 90, height: 90, borderRadius: 45, overflow: "hidden", borderWidth: 2.5, borderColor: colors.primary + "80", backgroundColor: colors.surface },
-  avatarImgBackdrop:   { ...StyleSheet.absoluteFillObject, opacity: 0.65, transform: [{ scale: 1.16 }] },
   avatarImg:           { width: "100%", height: "100%" },
   avatarCircle:        { width: 90, height: 90, borderRadius: 45, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
   avatarCircleSyncing: { backgroundColor: colors.card, borderWidth: 2, borderColor: colors.primary + "44" },

@@ -5,7 +5,6 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  SafeAreaView,
   Image,
   Dimensions,
   Platform,
@@ -16,6 +15,7 @@ import {
   Modal,
   useWindowDimensions,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import {
   ArrowLeft,
@@ -43,8 +43,9 @@ import * as Sharing from "expo-sharing";
 import * as MediaLibrary from "expo-media-library";
 import * as FileSystem from "expo-file-system";
 import MagicalLoader from "@/components/MagicalLoader";
-import BottomNav from "@/components/BottomNav";
 import colors from "@/constants/colors";
+import { stashEnhancementsPayload } from "@/lib/enhancementsHandoff";
+import { ensureSaveToGalleryPermission } from "@/lib/mediaPermissions";
 
 const { width: SCREEN_W } = Dimensions.get("window");
 
@@ -199,8 +200,7 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
         link.click();
         document.body.removeChild(link);
       } else {
-        const { status } = await MediaLibrary.requestPermissionsAsync();
-        if (status !== "granted") { Alert.alert("Permission Required", "Grant permission to save images"); return; }
+        if (!(await ensureSaveToGalleryPermission())) return;
         if (uri.startsWith("data:")) {
           const base64Data = uri.split(",")[1];
           const fileUri = `${FileSystem.cacheDirectory}${title.replace(/\s+/g, "_")}_${Date.now()}.jpg`;
@@ -218,7 +218,7 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
 
   if (!analysis) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView style={styles.container} edges={["top", "bottom"]}>
         <Text style={{ color: colors.textSecondary, textAlign: "center", marginTop: 40 }}>No analysis data</Text>
       </SafeAreaView>
     );
@@ -281,7 +281,7 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={["top", "bottom"]}>
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
@@ -441,7 +441,14 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
 
               <TouchableOpacity
                 style={styles.enhCta}
-                onPress={() => router.push({ pathname: "/enhancements" as any, params: { analysis: JSON.stringify(analysis), imageBase64: cachedBase64 || "", imageUri } })}
+                onPress={() => {
+                  const hid = stashEnhancementsPayload({
+                    analysis,
+                    imageBase64: cachedBase64 || "",
+                    imageUri,
+                  });
+                  router.push({ pathname: "/enhancements" as any, params: { hid } });
+                }}
                 activeOpacity={0.85}
               >
                 <View style={styles.enhCtaLeft}>
@@ -574,7 +581,6 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
       </Modal>
 
       <MagicalLoader text={`Applying "${promptText || "change"}"...`} fullScreen visible={isLoading} />
-      <BottomNav activeTab="analyze" />
     </SafeAreaView>
   );
 }

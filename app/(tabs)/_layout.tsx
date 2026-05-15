@@ -3,6 +3,7 @@ import React, { useRef } from "react";
 import {
   View, Text, TouchableOpacity, StyleSheet, Platform,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Sparkles, Fingerprint, Shirt, Crown, Wand2 } from "lucide-react-native";
 import colors from "@/constants/colors";
 import StyleMuse, { StyleMuseRef } from "@/components/StyleMuse";
@@ -19,13 +20,13 @@ const RIGHT_TABS = [
 ];
 const TAB_ORDER = ["index", "dna", "wardrobe", "celebrity"];
 
-const BAR_H  = Platform.OS === "ios" ? 78 : 64;
 const BTN_SZ = 58;
 
-// Muse button bottom edge sits inside the bar, top protrudes ~25px above bar
-const MUSE_WRAP_BOTTOM = Platform.OS === "ios" ? 30 : 16;
+// Muse button bottom edge sits inside the bar, top protrudes ~25px above bar (before system inset)
+const MUSE_WRAP_BOTTOM_BASE = Platform.OS === "ios" ? 30 : 16;
 
 function CustomTabBar({ state, navigation }: any) {
+  const insets = useSafeAreaInsets();
   const focused = (name: string) => TAB_ORDER[state.index] === name;
 
   const Tab = ({ name, label, Icon }: typeof LEFT_TABS[0]) => {
@@ -45,7 +46,7 @@ function CustomTabBar({ state, navigation }: any) {
   };
 
   return (
-    <View style={tb.bar}>
+    <View style={[tb.bar, { paddingBottom: Math.max(insets.bottom, Platform.OS === "ios" ? 20 : 10) }]}>
       {LEFT_TABS.map(t  => <Tab key={t.name} {...t} />)}
       <View style={tb.centerGap} />
       {RIGHT_TABS.map(t => <Tab key={t.name} {...t} />)}
@@ -56,6 +57,8 @@ function CustomTabBar({ state, navigation }: any) {
 export default function TabLayout() {
   const museRef = useRef<StyleMuseRef>(null);
   const openMuse = () => museRef.current?.open();
+  const insets = useSafeAreaInsets();
+  const museBottom = MUSE_WRAP_BOTTOM_BASE + insets.bottom;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -71,7 +74,7 @@ export default function TabLayout() {
       </Tabs>
 
       {/* Muse button — rendered at root level so it's never clipped */}
-      <View style={ms.wrap}>
+      <View style={[ms.wrap, { bottom: museBottom }]}>
         <TouchableOpacity style={ms.btn} onPress={openMuse} activeOpacity={0.85}>
           <Wand2 size={22} color={colors.bg} strokeWidth={2.2} />
         </TouchableOpacity>
@@ -88,7 +91,7 @@ export default function TabLayout() {
 const ms = StyleSheet.create({
   wrap: {
     position: "absolute",
-    bottom: MUSE_WRAP_BOTTOM,
+    bottom: MUSE_WRAP_BOTTOM_BASE,
     left: 0,
     right: 0,
     alignItems: "center",
@@ -125,7 +128,6 @@ const tb = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.separator,
     paddingTop: 8,
-    paddingBottom: Platform.OS === "ios" ? 20 : 6,
     paddingHorizontal: 6,
   },
   tab: {

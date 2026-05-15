@@ -18,6 +18,7 @@ import colors from "@/constants/colors";
 import { usePremium } from "@/context/PremiumContext";
 import PremiumPaywallModal from "@/components/PremiumPaywallModal";
 import MagicalLoader from "@/components/MagicalLoader";
+import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/mediaPermissions";
 
 const { width: SCREEN_W } = Dimensions.get("window");
 const ND = Platform.OS !== "web";
@@ -305,8 +306,7 @@ export default function FacialReportScreen() {
   // ── Photo picker ──────────────────────────────────────────────────────────
 
   const pickFromLibrary = async () => {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== "granted") return;
+    if (!(await ensureMediaLibraryPermission())) return;
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: false,
@@ -320,8 +320,7 @@ export default function FacialReportScreen() {
   };
 
   const pickFromCamera = async () => {
-    const { status } = await ImagePicker.requestCameraPermissionsAsync();
-    if (status !== "granted") return;
+    if (!(await ensureCameraPermission())) return;
     const result = await ImagePicker.launchCameraAsync({
       allowsEditing: true,
       aspect: [3, 4],

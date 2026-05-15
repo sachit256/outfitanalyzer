@@ -20,11 +20,25 @@ import ActionBar from "@/components/ActionBar";
 import MagicalLoader from "@/components/MagicalLoader";
 import colors from "@/constants/colors";
 import { loadStylePreferences, buildPrefsPromptSnippet, StylePreferences, DEFAULT_PREFS } from "@/lib/stylePreferences";
+import {
+  ensureCameraPermission,
+  ensureMediaLibraryPermission,
+  ensureSaveToGalleryPermission,
+} from "@/lib/mediaPermissions";
 
 const { width } = Dimensions.get("window");
 const ND = Platform.OS !== "web";
 const MY_PHOTO_KEY = "my_profile_photo";
 const COMP_W = width - 32; // tryOnCard has marginHorizontal:16
+
+/** Empty-state hero — same geometry as Wardrobe / Analyze (clipped emblem + pulse). */
+const EMP_EMBLEM = 152;
+const EMP_GLOW_SZ = 130;
+const EMP_RING_SZ = 100;
+const EMP_INNER_SZ = 78;
+const EMP_GLOW_OFF = (EMP_EMBLEM - EMP_GLOW_SZ) / 2;
+const EMP_RING_OFF = (EMP_EMBLEM - EMP_RING_SZ) / 2;
+const EMP_PULSE_MAX = 1.55;
 
 // ── Schemas ─────────────────────────────────────────────────────────────────
 
@@ -376,6 +390,10 @@ export default function CelebrityScreen() {
   const camScale = useRef(new Animated.Value(1)).current;
   const galScale = useRef(new Animated.Value(1)).current;
   const scoreAnim = useRef(new Animated.Value(0)).current;
+  const emptyFloat = useRef(new Animated.Value(0)).current;
+  const emptyPulse = useRef(new Animated.Value(0)).current;
+  const emptyPulseScale = useRef(new Animated.Value(1)).current;
+  const emptyPulseOp = useRef(new Animated.Value(0.7)).current;
 
   const pressIn = (a: Animated.Value) => Animated.spring(a, { toValue: 0.92, useNativeDriver: ND, speed: 40, bounciness: 4 }).start();
   const pressOut = (a: Animated.Value) => Animated.spring(a, { toValue: 1, useNativeDriver: ND, speed: 20, bounciness: 8 }).start();
@@ -387,10 +405,34 @@ export default function CelebrityScreen() {
     loadStylePreferences().then(p => { prefsRef.current = p; });
   }, []));
 
+  useEffect(() => {
+    Animated.loop(Animated.sequence([
+      Animated.timing(emptyFloat, { toValue: 1, duration: 2800, useNativeDriver: ND }),
+      Animated.timing(emptyFloat, { toValue: 0, duration: 2800, useNativeDriver: ND }),
+    ])).start();
+    Animated.loop(Animated.sequence([
+      Animated.timing(emptyPulse, { toValue: 1, duration: 1400, useNativeDriver: ND }),
+      Animated.timing(emptyPulse, { toValue: 0, duration: 1400, useNativeDriver: ND }),
+    ])).start();
+    Animated.loop(Animated.sequence([
+      Animated.parallel([
+        Animated.timing(emptyPulseScale, { toValue: EMP_PULSE_MAX, duration: 1600, useNativeDriver: ND }),
+        Animated.timing(emptyPulseOp, { toValue: 0, duration: 1600, useNativeDriver: ND }),
+      ]),
+      Animated.parallel([
+        Animated.timing(emptyPulseScale, { toValue: 1, duration: 0, useNativeDriver: ND }),
+        Animated.timing(emptyPulseOp, { toValue: 0.6, duration: 0, useNativeDriver: ND }),
+      ]),
+    ])).start();
+  }, []);
+
   const animateScore = (score: number) => {
     scoreAnim.setValue(0);
     Animated.timing(scoreAnim, { toValue: score / 10, duration: 900, delay: 300, useNativeDriver: false }).start();
   };
+
+  const emptyFloatY = emptyFloat.interpolate({ inputRange: [0, 1], outputRange: [0, -5] });
+  const emptyGlow = emptyPulse.interpolate({ inputRange: [0, 1], outputRange: [0.05, 0.16] });
 
   // ── Celeb analysis
   const mutation = useMutation({
@@ -456,10 +498,10 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
 
   // ── Pickers
   const pickCelebPhoto = async (useCamera: boolean) => {
-    const { status } = useCamera
-      ? await ImagePicker.requestCameraPermissionsAsync()
-      : await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== "granted") { alert("Permission required"); return; }
+    const ok = useCamera
+      ? await ensureCameraPermission()
+      : await ensureMediaLibraryPermission();
+    if (!ok) return;
     const picked = useCamera
       ? await ImagePicker.launchCameraAsync({ quality: 0.8, base64: true })
       : await ImagePicker.launchImageLibraryAsync({ quality: 0.8, base64: true });
@@ -471,10 +513,10 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
   };
 
   const pickMyPhoto = async (useCamera = false) => {
-    const { status } = useCamera
-      ? await ImagePicker.requestCameraPermissionsAsync()
-      : await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== "granted") { alert("Permission required"); return; }
+    const ok = useCamera
+      ? await ensureCameraPermission()
+      : await ensureMediaLibraryPermission();
+    if (!ok) return;
     const picked = useCamera
       ? await ImagePicker.launchCameraAsync({ quality: 0.8, base64: true })
       : await ImagePicker.launchImageLibraryAsync({ quality: 0.8, base64: true });
@@ -511,11 +553,7 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
         link.click();
         document.body.removeChild(link);
       } else {
-        const { status } = await MediaLibrary.requestPermissionsAsync();
-        if (status !== "granted") {
-          Alert.alert("Permission Required", "Please grant photo library access to save images.");
-          return;
-        }
+        if (!(await ensureSaveToGalleryPermission())) return;
         const fileUri = `${FileSystem.cacheDirectory}celebrity_look_${Date.now()}.jpg`;
         const base64Data = tryOnImage.startsWith("data:") ? tryOnImage.split(",")[1] : tryOnImage;
         await FileSystem.writeAsStringAsync(fileUri, base64Data, { encoding: FileSystem.EncodingType.Base64 });
@@ -546,9 +584,21 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
       {/* ── EMPTY STATE ───────────────────────────────── */}
       {!photo && !mutation.isPending && (
         <ScrollView contentContainerStyle={s.emptyWrap} showsVerticalScrollIndicator={false}>
-          <View style={s.heroIcon}>
-            <View style={s.heroGlow} />
-            <Crown size={40} color={colors.primary} strokeWidth={1.5} />
+          <View style={s.emblemClip}>
+            <Animated.View style={[s.emblemStage, { transform: [{ translateY: emptyFloatY }] }]}>
+              <Animated.View style={[s.emblemGlow, { opacity: emptyGlow }]} />
+              <Animated.View
+                style={[
+                  s.emblemPulseRing,
+                  { transform: [{ scale: emptyPulseScale }], opacity: emptyPulseOp },
+                ]}
+              />
+              <View style={s.emblemIconRing}>
+                <View style={s.emblemIconInner}>
+                  <Crown size={40} color={colors.primary} strokeWidth={1.4} />
+                </View>
+              </View>
+            </Animated.View>
           </View>
           <Text style={s.emptyTitle}>Celebrity Style Match</Text>
           <Text style={s.emptySub}>Upload any celebrity or influencer outfit — get affordable dupes for every item AND see how the look works on YOU.</Text>
@@ -890,8 +940,52 @@ const s = StyleSheet.create({
 
   // Empty
   emptyWrap: { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 40, gap: 20 },
-  heroIcon: { alignSelf: "center", width: 90, height: 90, borderRadius: 30, backgroundColor: colors.card, borderWidth: 1.5, borderColor: colors.primary + "44", alignItems: "center", justifyContent: "center" },
-  heroGlow: { position: "absolute", width: 90, height: 90, borderRadius: 45, backgroundColor: colors.primary, opacity: 0.1 },
+  emblemClip: { width: EMP_EMBLEM, height: EMP_EMBLEM, overflow: "hidden", alignSelf: "center" },
+  emblemStage: { width: EMP_EMBLEM, height: EMP_EMBLEM, position: "relative" },
+  emblemGlow: {
+    position: "absolute",
+    width: EMP_GLOW_SZ,
+    height: EMP_GLOW_SZ,
+    borderRadius: EMP_GLOW_SZ / 2,
+    top: EMP_GLOW_OFF,
+    left: EMP_GLOW_OFF,
+    backgroundColor: colors.primary,
+    zIndex: 0,
+  },
+  emblemPulseRing: {
+    position: "absolute",
+    width: EMP_RING_SZ,
+    height: EMP_RING_SZ,
+    borderRadius: EMP_RING_SZ / 2,
+    top: EMP_RING_OFF,
+    left: EMP_RING_OFF,
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+    zIndex: 1,
+  },
+  emblemIconRing: {
+    position: "absolute",
+    width: EMP_RING_SZ,
+    height: EMP_RING_SZ,
+    borderRadius: EMP_RING_SZ / 2,
+    top: EMP_RING_OFF,
+    left: EMP_RING_OFF,
+    borderWidth: 1.5,
+    borderColor: colors.primary + "55",
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 2,
+  },
+  emblemIconInner: {
+    width: EMP_INNER_SZ,
+    height: EMP_INNER_SZ,
+    borderRadius: EMP_INNER_SZ / 2,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   emptyTitle: { fontSize: 26, fontWeight: "800" as const, color: colors.textPrimary, textAlign: "center", letterSpacing: -0.5 },
   emptySub: { fontSize: 14, color: colors.textSecondary, textAlign: "center", lineHeight: 22 },
   pillsRow: { flexDirection: "row", gap: 8, justifyContent: "center", flexWrap: "wrap" },

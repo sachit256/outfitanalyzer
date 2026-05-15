@@ -1,5 +1,6 @@
 import React from "react";
-import { View, Text, StyleSheet } from "react-native";
+import { View, Text, StyleSheet, Platform } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Sparkles } from "lucide-react-native";
 import colors from "@/constants/colors";
 
@@ -10,8 +11,12 @@ interface ActionBarProps {
 }
 
 export default function ActionBar({ title, subtitle, rightContent }: ActionBarProps) {
+  const insets = useSafeAreaInsets();
+  // RN SafeAreaView does not inset the top on Android; iOS tabs already sit below the status bar.
+  const topPad = Platform.OS === "android" ? Math.max(insets.top, 8) : 0;
+
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingTop: topPad }]}>
       <View style={styles.accentLine} />
       <View style={styles.row}>
         <View style={styles.left}>

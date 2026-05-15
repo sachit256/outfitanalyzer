@@ -50,6 +50,22 @@
         {
           "origin": "https://rork.com/"
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow StyleSense AI to access your photos to analyze outfits and set your profile picture.",
+          "cameraPermission": "Allow StyleSense AI to use your camera to take photos for outfit analysis.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Allow StyleSense AI to access your photo library.",
+          "savePhotosPermission": "Allow StyleSense AI to save photos to your gallery.",
+          "isAccessMediaLocationEnabled": false
+        }
       ]
     ],
     "experiments": {

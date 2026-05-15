@@ -1,0 +1,32 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      }
+    },
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://gqvlhvwmtkngxfcscrsg.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdxdmxodndtdGtuZ3hmY3NjcnNnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg0MzU5NTksImV4cCI6MjA5NDAxMTk1OX0.pblJTcxP05SwUi3wEGAZ4N9vjcB_ebLy_DwGnIWoM7c",
+        "EXPO_PUBLIC_APP_SALT": "ss-photo-salt-k9x2mw7p"
+      }
+    },
+    "production": {
+      "autoIncrement": true
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}

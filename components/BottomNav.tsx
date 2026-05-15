@@ -2,6 +2,7 @@ import React, { useRef } from "react";
 import {
   View, Text, TouchableOpacity, StyleSheet, Animated, Platform,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter, usePathname } from "expo-router";
 import { Sparkles, Fingerprint, Shirt, Crown, Wand2 } from "lucide-react-native";
 import colors from "@/constants/colors";
@@ -20,14 +21,15 @@ const RIGHT_TABS = [
 
 type TabKey = "analyze" | "dna" | "wardrobe" | "celebrity";
 
-const BAR_H  = Platform.OS === "ios" ? 78 : 64;
 const BTN_SZ = 58;
-const MUSE_WRAP_BOTTOM = Platform.OS === "ios" ? 30 : 16;
+const MUSE_WRAP_BOTTOM_BASE = Platform.OS === "ios" ? 30 : 16;
 
 export default function BottomNav({ activeTab }: { activeTab?: TabKey }) {
   const router   = useRouter();
   const pathname = usePathname();
   const museRef  = useRef<StyleMuseRef>(null);
+  const insets   = useSafeAreaInsets();
+  const museBottom = MUSE_WRAP_BOTTOM_BASE + insets.bottom;
 
   const scales = useRef([...LEFT_TABS, ...RIGHT_TABS].map(() => new Animated.Value(1))).current;
   const pressIn  = (i: number) => Animated.spring(scales[i], { toValue: 0.82, useNativeDriver: ND, speed: 40, bounciness: 4  }).start();
@@ -69,14 +71,14 @@ export default function BottomNav({ activeTab }: { activeTab?: TabKey }) {
   return (
     <View style={styles.wrapper} pointerEvents="box-none">
       {/* Tab bar */}
-      <View style={styles.bar}>
+      <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, Platform.OS === "ios" ? 20 : 10) }]}>
         {LEFT_TABS.map((t, i)  => TabBtn(t, i))}
         <View style={styles.centerGap} />
         {RIGHT_TABS.map((t, i) => TabBtn(t, i + LEFT_TABS.length))}
       </View>
 
       {/* Muse floating button — same position as in _layout.tsx */}
-      <View style={styles.museWrap} pointerEvents="box-none">
+      <View style={[styles.museWrap, { bottom: museBottom }]} pointerEvents="box-none">
         <TouchableOpacity style={styles.museBtn} onPress={() => museRef.current?.open()} activeOpacity={0.85}>
           <Wand2 size={22} color={colors.bg} strokeWidth={2.2} />
         </TouchableOpacity>
@@ -99,7 +101,6 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.separator,
     paddingTop: 8,
-    paddingBottom: Platform.OS === "ios" ? 20 : 6,
     paddingHorizontal: 6,
   },
   tab:      { flex: 1, alignItems: "center", gap: 3 },
@@ -116,7 +117,7 @@ const styles = StyleSheet.create({
 
   museWrap: {
     position: "absolute",
-    bottom: Platform.OS === "ios" ? 30 : 16,
+    bottom: MUSE_WRAP_BOTTOM_BASE,
     left: 0,
     right: 0,
     alignItems: "center",

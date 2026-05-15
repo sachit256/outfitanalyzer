@@ -5,7 +5,6 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  SafeAreaView,
   Image,
   Dimensions,
   Linking,
@@ -13,6 +12,7 @@ import {
   Platform,
   Modal,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import {
   ArrowLeft,
@@ -34,6 +34,8 @@ import * as MediaLibrary from "expo-media-library";
 import { File, Paths } from "expo-file-system";
 import MagicalLoader from "@/components/MagicalLoader";
 import colors from "@/constants/colors";
+import { peekEnhancementsPayload } from "@/lib/enhancementsHandoff";
+import { ensureSaveToGalleryPermission } from "@/lib/mediaPermissions";
 
 const { width } = Dimensions.get("window");
 
@@ -53,6 +55,10 @@ type Enhancement = {
   shopping_items: { name: string; type: string; search_query: string }[];
 };
 
+type EnhancementAnalysis = {
+  style_enhancements: Enhancement[];
+};
+
 type GeneratedLook = {
   uri: string;
   title: string;
@@ -65,20 +71,29 @@ type GeneratedLook = {
 export default function EnhancementsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
+  const hidRaw = params.hid;
+  const hid = typeof hidRaw === "string" ? hidRaw : Array.isArray(hidRaw) ? hidRaw[0] ?? "" : "";
+  const stashed = hid ? peekEnhancementsPayload(hid) : null;
+
   const [generatedLooks, setGeneratedLooks] = useState<GeneratedLook[]>([]);
   const [pendingIndex, setPendingIndex] = useState<number | null>(null);
   const [selectedLook, setSelectedLook] = useState<GeneratedLook | null>(null);
   const [mergeResult, setMergeResult] = useState<GeneratedLook | null>(null);
 
-  const analysis = useMemo(() => {
-    if (typeof params.analysis === "string") {
-      try { return JSON.parse(params.analysis); } catch { return null; }
+  const analysis = useMemo((): EnhancementAnalysis | null => {
+    let raw: unknown = null;
+    if (stashed?.analysis != null) raw = stashed.analysis;
+    else if (typeof params.analysis === "string") {
+      try { raw = JSON.parse(params.analysis); } catch { raw = null; }
     }
-    return null;
-  }, [params.analysis]);
+    if (!raw || typeof raw !== "object") return null;
+    const obj = raw as { style_enhancements?: unknown };
+    if (!Array.isArray(obj.style_enhancements)) return null;
+    return raw as EnhancementAnalysis;
+  }, [stashed, params.analysis]);
 
-  const imageBase64 = typeof params.imageBase64 === "string" ? params.imageBase64 : null;
-  const imageUri = typeof params.imageUri === "string" ? params.imageUri : "";
+  const imageBase64 = stashed?.imageBase64 ?? (typeof params.imageBase64 === "string" ? params.imageBase64 : null);
+  const imageUri = stashed?.imageUri ?? (typeof params.imageUri === "string" ? params.imageUri : "");
 
   const generateMutation = useMutation({
     mutationFn: async ({ enhancement, index }: { enhancement: Enhancement; index: number }) => {
@@ -172,8 +187,7 @@ Combine all accessories and styling changes harmoniously into one complete look.
         link.href = uri; link.download = `${title.replace(/\s+/g, "_")}_${Date.now()}.jpg`;
         document.body.appendChild(link); link.click(); document.body.removeChild(link);
       } else {
-        const { status } = await MediaLibrary.requestPermissionsAsync();
-        if (status !== "granted") return;
+        if (!(await ensureSaveToGalleryPermission())) return;
         if (uri.startsWith("data:")) {
           const base64Data = uri.split(",")[1];
           const file = new File(Paths.cache, `${title.replace(/\s+/g, "_")}_${Date.now()}.jpg`);
@@ -189,7 +203,7 @@ Combine all accessories and styling changes harmoniously into one complete look.
 
   if (!analysis) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView style={styles.container} edges={["top"]}>
         <Text style={{ color: colors.textSecondary, textAlign: "center", marginTop: 40 }}>No data</Text>
       </SafeAreaView>
     );
@@ -199,7 +213,7 @@ Combine all accessories and styling changes harmoniously into one complete look.
   const isGenerating = generateMutation.isPending || mergeMutation.isPending;
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={["top"]}>
       <View style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
           <ArrowLeft size={20} color={colors.textPrimary} strokeWidth={2} />

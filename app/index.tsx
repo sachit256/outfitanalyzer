@@ -13,6 +13,7 @@ import MagicalLoader from "@/components/MagicalLoader";
 import BottomNav from "@/components/BottomNav";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import colors from "@/constants/colors";
+import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/mediaPermissions";
 
 const ND = Platform.OS !== "web";
 
@@ -174,10 +175,10 @@ export default function LandingScreen() {
   });
 
   const handleImagePick = async (useCamera: boolean) => {
-    const { status } = useCamera
-      ? await ImagePicker.requestCameraPermissionsAsync()
-      : await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== "granted") { alert("Permission required to access photos"); return; }
+    const ok = useCamera
+      ? await ensureCameraPermission()
+      : await ensureMediaLibraryPermission();
+    if (!ok) return;
     const result = useCamera
       ? await ImagePicker.launchCameraAsync({ quality: 0.8 })
       : await ImagePicker.launchImageLibraryAsync({ quality: 0.8 });

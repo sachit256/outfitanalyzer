@@ -5,8 +5,15 @@ import React, {
 import {
   View, Text, StyleSheet, TouchableOpacity, Modal, KeyboardAvoidingView,
   Platform, TextInput, ScrollView, Animated, ActivityIndicator,
-  SafeAreaView, Dimensions,
+  SafeAreaView, Dimensions, Pressable,
 } from "react-native";
+import {
+  GestureHandlerRootView,
+  PanGestureHandler,
+  State,
+  type PanGestureHandlerGestureEvent,
+  type PanGestureHandlerStateChangeEvent,
+} from "react-native-gesture-handler";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { generateText } from "@rork-ai/toolkit-sdk";
 import { Wand2, X, Send, Sparkles } from "lucide-react-native";
@@ -16,6 +23,9 @@ export type StyleMuseRef = { open: () => void };
 
 const ND   = Platform.OS !== "web";
 const { width: SW, height: SH } = Dimensions.get("window");
+const SNAP_COLLAPSED = SH * 0.58;
+const SNAP_EXPANDED  = SH * 0.94;
+const SNAP_CLOSE     = SH * 0.38;
 
 const AUTH_KEY     = "auth_user";
 const WARDROBE_KEY = "wardrobe_items";
@@ -166,14 +176,14 @@ function TypingDots() {
   }, []);
 
   return (
-    <View style={cs.rowMuse}>
+    <View style={[cs.row, cs.rowMuse]}>
       <View style={cs.museAvatarSm}>
         <Wand2 size={11} color={colors.bg} strokeWidth={2.5} />
       </View>
-      <View style={cs.bubbleMuse}>
-        <View style={{ flexDirection: "row", gap: 5, paddingVertical: 2 }}>
+      <View style={cs.typingBubble}>
+        <View style={cs.typingDotsRow}>
           {dots.map((d, i) => (
-            <Animated.View key={i} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: colors.primary, opacity: d }} />
+            <Animated.View key={i} style={[cs.typingDot, { opacity: d }]} />
           ))}
         </View>
       </View>
@@ -185,12 +195,66 @@ function TypingDots() {
 
 const StyleMuse = forwardRef<StyleMuseRef, {}>((_, ref) => {
   const [open,      setOpen]      = useState(false);
+  const [expanded,  setExpanded]  = useState(false);
   const [messages,  setMessages]  = useState<Message[]>([]);
   const [lastMsgId, setLastMsgId] = useState<string | null>(null);
   const [input,     setInput]     = useState("");
   const [loading,   setLoading]   = useState(false);
   const scrollRef = useRef<ScrollView>(null);
   const inputRef  = useRef<TextInput>(null);
+  const sheetHeight = useRef(new Animated.Value(SNAP_COLLAPSED)).current;
+  const dragStartH  = useRef(SNAP_COLLAPSED);
+
+  const snapSheet = useCallback((toExpanded: boolean) => {
+    const target = toExpanded ? SNAP_EXPANDED : SNAP_COLLAPSED;
+    setExpanded(toExpanded);
+    Animated.spring(sheetHeight, {
+      toValue: target,
+      useNativeDriver: false,
+      tension: 72,
+      friction: 12,
+    }).start();
+  }, [sheetHeight]);
+
+  const onSheetPanGesture = useCallback((e: PanGestureHandlerGestureEvent) => {
+    const { translationY, state } = e.nativeEvent;
+    if (state !== State.ACTIVE) return;
+    const next = Math.min(
+      SNAP_EXPANDED,
+      Math.max(SNAP_CLOSE, dragStartH.current - translationY),
+    );
+    sheetHeight.setValue(next);
+  }, [sheetHeight]);
+
+  const onSheetPanStateChange = useCallback((e: PanGestureHandlerStateChangeEvent) => {
+    const { state, translationY, velocityY } = e.nativeEvent;
+
+    if (state === State.BEGAN) {
+      sheetHeight.stopAnimation((v) => { dragStartH.current = v; });
+      return;
+    }
+
+    if (state !== State.END && state !== State.CANCELLED && state !== State.FAILED) return;
+
+    sheetHeight.stopAnimation((current) => {
+      const mid = (SNAP_COLLAPSED + SNAP_EXPANDED) / 2;
+      const projected = dragStartH.current - translationY;
+
+      if (current < SNAP_CLOSE + 48 || velocityY > 900) {
+        closeChatRef.current();
+        return;
+      }
+      if (velocityY < -500 || projected > mid || current > mid) {
+        snapSheetRef.current(true);
+      } else {
+        snapSheetRef.current(false);
+      }
+    });
+  }, [sheetHeight]);
+
+  const snapSheetRef = useRef(snapSheet);
+  const closeChatRef = useRef(() => {});
+  snapSheetRef.current = snapSheet;
 
   useImperativeHandle(ref, () => ({
     open: openChat,
@@ -201,6 +265,8 @@ const StyleMuse = forwardRef<StyleMuseRef, {}>((_, ref) => {
   }, []);
 
   const openChat = () => {
+    setExpanded(false);
+    sheetHeight.setValue(SNAP_COLLAPSED);
     setOpen(true);
     if (!messages.length) {
       const id = Date.now().toString();
@@ -211,8 +277,11 @@ const StyleMuse = forwardRef<StyleMuseRef, {}>((_, ref) => {
 
   const closeChat = () => {
     setLastMsgId(null);
+    setExpanded(false);
+    sheetHeight.setValue(SNAP_COLLAPSED);
     setOpen(false);
   };
+  closeChatRef.current = closeChat;
 
   const send = async (text?: string) => {
     const msg = (text ?? input).trim();
@@ -255,37 +324,56 @@ const StyleMuse = forwardRef<StyleMuseRef, {}>((_, ref) => {
   return (
     <>
       {/* Chat sheet */}
-      <Modal visible={open} animationType="slide" transparent presentationStyle="overFullScreen" onRequestClose={closeChat}>
-        <View style={cs.overlay}>
-          <TouchableOpacity style={StyleSheet.absoluteFill} onPress={closeChat} activeOpacity={1} />
+      <Modal visible={open} animationType="none" transparent presentationStyle="overFullScreen" onRequestClose={closeChat}>
+        <GestureHandlerRootView style={cs.overlay}>
+          <Pressable style={cs.backdrop} onPress={closeChat} />
           <KeyboardAvoidingView
             behavior={Platform.OS === "ios" ? "padding" : "height"}
-            style={cs.sheet}
+            style={cs.sheetOuter}
+            pointerEvents="box-none"
           >
+            <Animated.View style={[cs.sheet, { height: sheetHeight }]}>
             <SafeAreaView style={{ flex: 1 }}>
-              {/* Handle */}
-              <View style={cs.handleWrap}>
-                <View style={cs.handle} />
-              </View>
+              {/* Drag zone — swipe up for full screen; tap handle to toggle */}
+              <PanGestureHandler
+                onGestureEvent={onSheetPanGesture}
+                onHandlerStateChange={onSheetPanStateChange}
+                activeOffsetY={[-10, 10]}
+                failOffsetX={[-24, 24]}
+              >
+                <View style={cs.dragZone} collapsable={false}>
+                  <TouchableOpacity
+                    style={cs.handleWrap}
+                    onPress={() => snapSheet(!expanded)}
+                    activeOpacity={0.85}
+                    accessibilityRole="button"
+                    accessibilityLabel={expanded ? "Minimize chat" : "Expand chat to full screen"}
+                  >
+                    <View style={cs.handle} />
+                    <Text style={cs.handleHint}>
+                      {expanded ? "Swipe down to minimize · tap to collapse" : "Swipe up for full screen · tap to expand"}
+                    </Text>
+                  </TouchableOpacity>
 
-              {/* Header */}
-              <View style={cs.header}>
-                <View style={cs.headerLeft}>
-                  <View style={cs.museAvatar}>
-                    <Sparkles size={18} color={colors.bg} strokeWidth={1.8} />
-                  </View>
-                  <View>
-                    <Text style={cs.museName}>Muse</Text>
-                    <View style={cs.statusRow}>
-                      <View style={cs.statusDot} />
-                      <Text style={cs.museTag}>Your personal stylist</Text>
+                  <View style={cs.header}>
+                    <View style={cs.headerLeft}>
+                      <View style={cs.museAvatar}>
+                        <Sparkles size={18} color={colors.bg} strokeWidth={1.8} />
+                      </View>
+                      <View>
+                        <Text style={cs.museName}>Muse</Text>
+                        <View style={cs.statusRow}>
+                          <View style={cs.statusDot} />
+                          <Text style={cs.museTag}>Your personal stylist</Text>
+                        </View>
+                      </View>
                     </View>
+                    <TouchableOpacity style={cs.closeBtn} onPress={closeChat} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                      <X size={16} color={colors.textMuted} strokeWidth={2.2} />
+                    </TouchableOpacity>
                   </View>
                 </View>
-                <TouchableOpacity style={cs.closeBtn} onPress={closeChat} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                  <X size={16} color={colors.textMuted} strokeWidth={2.2} />
-                </TouchableOpacity>
-              </View>
+              </PanGestureHandler>
 
               <View style={cs.divider} />
 
@@ -345,8 +433,9 @@ const StyleMuse = forwardRef<StyleMuseRef, {}>((_, ref) => {
                 </TouchableOpacity>
               </View>
             </SafeAreaView>
+            </Animated.View>
           </KeyboardAvoidingView>
-        </View>
+        </GestureHandlerRootView>
       </Modal>
     </>
   );
@@ -358,18 +447,31 @@ export default StyleMuse;
 
 const cs = StyleSheet.create({
   overlay: {
-    flex: 1, justifyContent: "flex-end",
+    flex: 1,
+    justifyContent: "flex-end",
     backgroundColor: "rgba(0,0,0,0.6)",
+  },
+  backdrop: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  sheetOuter: {
+    flex: 1,
+    justifyContent: "flex-end",
+  },
+  dragZone: {
+    zIndex: 2,
+    minHeight: 88,
   },
   sheet: {
     backgroundColor: "#0E0E0E",
     borderTopLeftRadius: 28, borderTopRightRadius: 28,
     borderWidth: 1, borderColor: colors.cardBorder,
-    maxHeight: SH * 0.88, minHeight: SH * 0.55,
+    overflow: "hidden",
   },
 
-  handleWrap: { alignItems: "center", paddingTop: 10 },
+  handleWrap: { alignItems: "center", paddingTop: 10, paddingBottom: 4 },
   handle:     { width: 36, height: 4, borderRadius: 2, backgroundColor: colors.separator },
+  handleHint: { fontSize: 10, color: colors.textMuted, marginTop: 6, letterSpacing: 0.2 },
 
   header:     { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingVertical: 14 },
   headerLeft: { flexDirection: "row", alignItems: "center", gap: 12 },
@@ -385,9 +487,9 @@ const cs = StyleSheet.create({
   messageList:    { flex: 1 },
   messageContent: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8, gap: 10 },
 
-  row:      { flexDirection: "row", alignItems: "flex-start" },
-  rowUser:  { justifyContent: "flex-end" },
-  rowMuse:  { gap: 8 },
+  row:      { flexDirection: "row", alignItems: "flex-start", maxWidth: "100%" },
+  rowUser:  { justifyContent: "flex-end", alignSelf: "flex-end" },
+  rowMuse:  { gap: 8, alignSelf: "flex-start" },
 
   museAvatarSm: {
     width: 26, height: 26, borderRadius: 13,
@@ -398,7 +500,19 @@ const cs = StyleSheet.create({
 
   bubble:       { maxWidth: "78%", borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
   bubbleUser:   { backgroundColor: colors.primary, borderBottomRightRadius: 4 },
-  bubbleMuse:   { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, borderBottomLeftRadius: 4, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 18 },
+  bubbleMuse:   { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, borderBottomLeftRadius: 4 },
+  typingBubble: {
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    borderBottomLeftRadius: 4,
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    alignSelf: "flex-start",
+  },
+  typingDotsRow: { flexDirection: "row", alignItems: "center", gap: 5 },
+  typingDot:     { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.primary },
   bubbleTxt:    { fontSize: 14, lineHeight: 22 },
   bubbleTxtUser:{ color: colors.bg, fontWeight: "500" },
   bubbleTxtMuse:{ color: colors.textPrimary },

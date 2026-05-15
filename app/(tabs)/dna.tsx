@@ -4,7 +4,7 @@ import {
   StatusBar, TouchableOpacity, Animated, Platform,
 } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
-import { Sparkles, Star, Zap, TrendingUp, Lock, ChevronRight, Fingerprint, Info } from "lucide-react-native";
+import { Sparkles, Star, Zap, TrendingUp, Lock, ChevronRight, Fingerprint, Info, Tag, Palette, BarChart2 } from "lucide-react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import ActionBar from "@/components/ActionBar";
 import colors from "@/constants/colors";
@@ -230,18 +230,23 @@ export default function DNAScreen() {
           {/* What you'll unlock */}
           <View style={styles.sectionRow}><View style={styles.dot} /><Text style={styles.sectionTitle}>WHAT YOU'LL UNLOCK</Text></View>
           <View style={styles.unlockGrid}>
-            {[
-              { icon: "🏷️", label: "Aesthetic Tribe",  desc: "Your signature style category" },
-              { icon: "🎨", label: "Color Palette",     desc: "Your recurring color DNA" },
-              { icon: "📊", label: "Style Traits",      desc: "Casual ↔ Formal spectrum" },
-              { icon: "⭐", label: "Top Strengths",     desc: "What you consistently nail" },
-            ].map((item, i) => (
+            {([
+              { Icon: Tag,         label: "Aesthetic Tribe", desc: "Your signature style category" },
+              { Icon: Palette,     label: "Color Palette",   desc: "Your recurring color DNA" },
+              { Icon: BarChart2,   label: "Style Traits",    desc: "Casual ↔ Formal spectrum" },
+              { Icon: Star,        label: "Top Strengths",   desc: "What you consistently nail" },
+            ] as const).map((item, i) => {
+              const Ico = item.Icon;
+              return (
               <View key={i} style={styles.unlockCard}>
-                <Text style={styles.unlockEmoji}>{item.icon}</Text>
+                <View style={styles.unlockIconWrap}>
+                  <Ico size={20} color={colors.primary} strokeWidth={2} />
+                </View>
                 <Text style={styles.unlockLabel}>{item.label}</Text>
                 <Text style={styles.unlockDesc}>{item.desc}</Text>
               </View>
-            ))}
+            );
+            })}
           </View>
 
           <TouchableOpacity style={styles.ctaBtn} onPress={() => router.push("/(tabs)/" as any)} activeOpacity={0.85}>
@@ -542,7 +547,7 @@ const styles = StyleSheet.create({
 
   unlockGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   unlockCard: { flex: 1, minWidth: "45%", backgroundColor: colors.card, borderRadius: 14, borderWidth: 1, borderColor: colors.cardBorder, padding: 14, gap: 4 },
-  unlockEmoji:{ fontSize: 22 },
+  unlockIconWrap: { width: 36, height: 36, borderRadius: 10, backgroundColor: colors.primary + "18", borderWidth: 1, borderColor: colors.primary + "33", alignItems: "center", justifyContent: "center", marginBottom: 2 },
   unlockLabel:{ fontSize: 13, fontWeight: "700" as const, color: colors.textPrimary },
   unlockDesc: { fontSize: 11, color: colors.textMuted, lineHeight: 16 },
 
@@ -554,7 +559,7 @@ const styles = StyleSheet.create({
   scroll:   { paddingHorizontal: 16, paddingBottom: 20, gap: 16 },
 
   // Confidence
-  confCard:  { backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, borderColor: colors.cardBorder, padding: 14, gap: 10 },
+  confCard:  { backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, borderColor: colors.cardBorder, padding: 14, gap: 10, marginTop: 10 },
   confTop:   { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   confLeft:  { flexDirection: "row", alignItems: "center", gap: 6 },
   confLabel: { fontSize: 12, color: colors.textMuted, fontWeight: "600" as const },

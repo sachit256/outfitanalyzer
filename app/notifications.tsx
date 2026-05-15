@@ -1,8 +1,9 @@
 import React, { useEffect, useCallback } from "react";
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity,
-  SafeAreaView, ActivityIndicator, RefreshControl,
+  ActivityIndicator, RefreshControl,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import {
   Bell, Sparkles, Tag, Star, Wand2, CheckCheck, ArrowLeft, Zap,
 } from "lucide-react-native";
@@ -120,7 +121,7 @@ export default function NotificationsScreen() {
   const isNew = (n: AppNotification) => new Date(n.created_at) > lastSeenAt;
 
   return (
-    <SafeAreaView style={s.container}>
+    <SafeAreaView style={s.container} edges={["top", "bottom"]}>
       {/* ── Header ── */}
       <View style={s.header}>
         <View style={s.headerAccent} />
