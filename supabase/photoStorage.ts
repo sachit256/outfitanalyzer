@@ -1,209 +1,285 @@
 import { supabase } from "./client";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
+import * as FileSystem from "expo-file-system/legacy";
 
 // ─── Constants ───────────────────────────────────────────────────────────────
-const BUCKET    = "profile-photos";
-const LOCAL_KEY = "my_profile_photo";   // cached base64 / signed-URL
-const PATH_META = "profile_photo_path"; // key inside Supabase user_metadata
+const BUCKET         = "profile-photos";
+const LOCAL_KEY      = "my_profile_photo"; // file:// path (native) or data: URI (web)
+const PATH_META      = "profile_photo_path";
+const PROFILE_FILE   = "profile.jpg";
+const SIGNED_URL_TTL = 60 * 60; // 1 hour
 
-// ─── Image conversion helpers ─────────────────────────────────────────────────
+/** Bumps on each load — stale background syncs skip UI updates (avoids repeat Supabase work). */
+let profilePhotoLoadGeneration = 0;
 
-/** Convert a local URI → JPEG Blob (for upload). */
-async function uriToJpegBlob(uri: string): Promise<Blob> {
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+function base64ToUint8Array(base64: string): Uint8Array {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+function storagePathForUser(userId: string): string {
+  return `${userId}/${PROFILE_FILE}`;
+}
+
+/** Web: URI → JPEG Blob. Native: URI → Uint8Array (RN-safe upload). */
+async function uriToUploadBody(uri: string): Promise<Blob | Uint8Array> {
   if (Platform.OS === "web") {
     return new Promise<Blob>((resolve, reject) => {
       const img = new (window as any).Image() as HTMLImageElement;
       img.crossOrigin = "anonymous";
       img.onload = () => {
         const canvas = document.createElement("canvas");
-        const MAX    = 1024;
-        const scale  = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight));
-        canvas.width  = Math.round(img.naturalWidth  * scale);
+        const MAX = 1024;
+        const scale = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight));
+        canvas.width = Math.round(img.naturalWidth * scale);
         canvas.height = Math.round(img.naturalHeight * scale);
         const ctx = canvas.getContext("2d");
-        if (!ctx) { reject(new Error("No canvas context")); return; }
+        if (!ctx) {
+          reject(new Error("No canvas context"));
+          return;
+        }
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        canvas.toBlob((blob) => {
-          if (blob) resolve(blob);
-          else reject(new Error("toBlob failed"));
-        }, "image/jpeg", 0.85);
+        canvas.toBlob(
+          (blob) => (blob ? resolve(blob) : reject(new Error("toBlob failed"))),
+          "image/jpeg",
+          0.85,
+        );
       };
       img.onerror = () => reject(new Error("Image load failed"));
       img.src = uri;
     });
   }
-  // Native — fetch() returns a blob-compatible Response
-  const res = await fetch(uri);
-  return res.blob();
+
+  const base64 = await FileSystem.readAsStringAsync(uri, {
+    encoding: FileSystem.EncodingType.Base64,
+  });
+  return base64ToUint8Array(base64);
 }
 
-/** Convert a local URI → base64 data-URI (for local cache). */
-async function uriToBase64(uri: string): Promise<string> {
-  if (uri.startsWith("data:")) return uri;
+/** Cache locally — file URI on native (iOS-friendly), data URL on web. */
+async function cacheProfilePhotoLocally(uri: string): Promise<string> {
   if (Platform.OS === "web") {
-    return new Promise<string>((resolve, reject) => {
-      const img = new (window as any).Image() as HTMLImageElement;
-      img.crossOrigin = "anonymous";
-      img.onload = () => {
-        const canvas = document.createElement("canvas");
-        const MAX    = 1024;
-        const scale  = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight));
-        canvas.width  = Math.round(img.naturalWidth  * scale);
-        canvas.height = Math.round(img.naturalHeight * scale);
-        const ctx = canvas.getContext("2d");
-        if (!ctx) { reject(new Error("No canvas context")); return; }
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/jpeg", 0.85));
-      };
-      img.onerror = () => reject(new Error("Image load failed"));
-      img.src = uri;
+    const dataUrl = await uriToDataUrlWeb(uri);
+    await AsyncStorage.setItem(LOCAL_KEY, dataUrl);
+    return dataUrl;
+  }
+
+  const dest = `${FileSystem.cacheDirectory}${PROFILE_FILE}`;
+  if (uri.startsWith("file://")) {
+    await FileSystem.copyAsync({ from: uri, to: dest });
+  } else if (uri.startsWith("data:")) {
+    const b64 = uri.split(",")[1] ?? "";
+    await FileSystem.writeAsStringAsync(dest, b64, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+  } else {
+    // content:// and ph:// (Android/iOS) — copyAsync fails; read as base64 instead
+    const b64 = await FileSystem.readAsStringAsync(uri, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+    await FileSystem.writeAsStringAsync(dest, b64, {
+      encoding: FileSystem.EncodingType.Base64,
     });
   }
+  await AsyncStorage.setItem(LOCAL_KEY, dest);
+  return dest;
+}
+
+async function uriToDataUrlWeb(uri: string): Promise<string> {
+  if (uri.startsWith("data:")) return uri;
   return new Promise<string>((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.responseType = "blob";
-    xhr.onload = () => {
-      const reader = new FileReader();
-      reader.onloadend = () => resolve(reader.result as string);
-      reader.onerror  = reject;
-      reader.readAsDataURL(xhr.response);
+    const img = new (window as any).Image() as HTMLImageElement;
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      const MAX = 1024;
+      const scale = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight));
+      canvas.width = Math.round(img.naturalWidth * scale);
+      canvas.height = Math.round(img.naturalHeight * scale);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        reject(new Error("No canvas context"));
+        return;
+      }
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL("image/jpeg", 0.85));
     };
-    xhr.onerror = () => reject(new Error("XHR failed"));
-    xhr.open("GET", uri);
-    xhr.send();
+    img.onerror = () => reject(new Error("Image load failed"));
+    img.src = uri;
   });
 }
 
-/** Convert a Blob → base64 data-URI. */
-function blobToBase64(blob: Blob): Promise<string> {
+/** Download cloud photo → displayable URI (signed URL + file on native). */
+async function downloadProfilePhoto(path: string): Promise<string | null> {
+  const { data: signed, error: signErr } = await supabase.storage
+    .from(BUCKET)
+    .createSignedUrl(path, SIGNED_URL_TTL);
+
+  if (signErr || !signed?.signedUrl) {
+    console.warn("[PhotoStorage] Signed URL error:", signErr?.message);
+    return null;
+  }
+
+  if (Platform.OS === "web") {
+    try {
+      const res = await fetch(signed.signedUrl);
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      return await blobToDataUrl(blob);
+    } catch (e) {
+      console.warn("[PhotoStorage] Web fetch failed:", e);
+      return null;
+    }
+  }
+
+  try {
+    const dest = `${FileSystem.cacheDirectory}${PROFILE_FILE}`;
+    const { uri } = await FileSystem.downloadAsync(signed.signedUrl, dest);
+    return uri;
+  } catch (e) {
+    console.warn("[PhotoStorage] Native download failed:", e);
+    return null;
+  }
+}
+
+function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onloadend = () => resolve(reader.result as string);
-    reader.onerror  = reject;
+    reader.onerror = reject;
     reader.readAsDataURL(blob);
   });
 }
 
+async function resolvePhotoPath(userId: string): Promise<string | null> {
+  const { data: { user }, error } = await supabase.auth.getUser();
+  if (error || !user) return null;
+
+  const metaPath = user.user_metadata?.[PATH_META] as string | undefined;
+  if (metaPath) return metaPath;
+
+  // Fallback: standard path if metadata was not refreshed after upload
+  const defaultPath = storagePathForUser(userId);
+  const { data: listed } = await supabase.storage.from(BUCKET).list(userId, { limit: 10 });
+  if (listed?.some((f) => f.name === PROFILE_FILE)) {
+    if (!metaPath) {
+      await supabase.auth.updateUser({ data: { [PATH_META]: defaultPath } });
+      await supabase.auth.refreshSession();
+    }
+    return defaultPath;
+  }
+  return null;
+}
+
 // ─── Public API ───────────────────────────────────────────────────────────────
 
-/**
- * Save a profile photo.
- *
- * Steps:
- * 1. Encode to base64 and write to AsyncStorage immediately (instant local cache).
- * 2. Upload the JPEG blob to Supabase Storage.
- * 3. Pin the storage path in Supabase user_metadata so it survives on every
- *    device/browser — no migration step needed for cross-device recovery.
- */
 export async function saveProfilePhoto(uri: string): Promise<void> {
-  // ── 1. Local cache ───────────────────────────────────────────────────────
+  let localUri: string;
   try {
-    const base64 = await uriToBase64(uri);
-    await AsyncStorage.setItem(LOCAL_KEY, base64);
+    localUri = await cacheProfilePhotoLocally(uri);
   } catch (e) {
     console.warn("[PhotoStorage] Local cache write failed:", e);
+    localUri = uri;
   }
 
-  // ── 2. Cloud upload ──────────────────────────────────────────────────────
   const { data: { user }, error: userErr } = await supabase.auth.getUser();
   if (userErr || !user) return;
 
-  try {
-    const blob = await uriToJpegBlob(uri);
-    const path = `${user.id}/profile.jpg`;
+  const path = storagePathForUser(user.id);
 
+  try {
+    const body = await uriToUploadBody(uri);
     const { error: uploadErr } = await supabase.storage
       .from(BUCKET)
-      .upload(path, blob, { upsert: true, contentType: "image/jpeg" });
+      .upload(path, body, { upsert: true, contentType: "image/jpeg" });
 
     if (uploadErr) {
       console.warn("[PhotoStorage] Upload error:", uploadErr.message);
       return;
     }
 
-    // ── 3. Pin path in user metadata ───────────────────────────────────────
-    //    This lets any device retrieve the photo after a fresh login, even
-    //    if AsyncStorage has been cleared.
-    await supabase.auth.updateUser({ data: { [PATH_META]: path } });
+    const { error: metaErr } = await supabase.auth.updateUser({
+      data: { [PATH_META]: path },
+    });
+    if (metaErr) {
+      console.warn("[PhotoStorage] Metadata update error:", metaErr.message);
+    } else {
+      await supabase.auth.refreshSession();
+    }
+
+    await AsyncStorage.setItem(LOCAL_KEY, localUri);
   } catch (e) {
     console.warn("[PhotoStorage] Cloud save failed:", e);
   }
 }
 
-/**
- * Load the profile photo — always returns immediately with the local cache
- * and triggers a background cloud-sync that calls `onCloudUpdate` when done.
- *
- * Uses `getUser()` (not `getSession()`) so `user_metadata.profile_photo_path`
- * is read from the Auth server — the persisted JWT can omit or stale metadata.
- *
- * Usage:
- *   const local = await loadProfilePhoto(
- *     (uri) => setProfilePhoto(uri),
- *     () => setPhotoSyncing(false),
- *   );
- */
 export async function loadProfilePhoto(
   onCloudUpdate?: (uri: string) => void,
   onSyncComplete?: () => void,
 ): Promise<string | null> {
-  // ── Phase 1: instant local cache ──────────────────────────────────────────
   const local = await AsyncStorage.getItem(LOCAL_KEY);
+  const generation = ++profilePhotoLoadGeneration;
 
-  // ── Phase 2: background cloud sync ───────────────────────────────────────
   (async () => {
     try {
       const { data: { user }, error: userErr } = await supabase.auth.getUser();
       if (userErr || !user) return;
+      if (generation !== profilePhotoLoadGeneration) return;
 
-      const photoPath: string | undefined = user.user_metadata?.[PATH_META];
+      const photoPath = await resolvePhotoPath(user.id);
       if (!photoPath) return;
+      if (generation !== profilePhotoLoadGeneration) return;
 
-      const { data: fileData, error: dlErr } = await supabase.storage
-        .from(BUCKET)
-        .download(photoPath);
+      const cloudUri = await downloadProfilePhoto(photoPath);
+      if (!cloudUri) return;
+      if (generation !== profilePhotoLoadGeneration) return;
 
-      if (dlErr || !fileData) {
-        console.warn("[PhotoStorage] Download error:", dlErr?.message ?? "no data");
-        return;
-      }
+      await AsyncStorage.setItem(LOCAL_KEY, cloudUri);
 
-      const base64 = await blobToBase64(fileData);
-      if (!base64) return;
-
-      await AsyncStorage.setItem(LOCAL_KEY, base64);
-
-      if (base64 !== local) {
-        onCloudUpdate?.(base64);
+      if (cloudUri !== local) {
+        onCloudUpdate?.(cloudUri);
       }
     } catch (e) {
       console.warn("[PhotoStorage] Cloud sync failed:", e);
     } finally {
-      onSyncComplete?.();
+      if (generation === profilePhotoLoadGeneration) {
+        onSyncComplete?.();
+      }
     }
   })();
 
   return local;
 }
 
-/**
- * Delete the profile photo from AsyncStorage, Supabase Storage, and
- * user_metadata.
- */
 export async function deleteProfilePhoto(): Promise<void> {
   await AsyncStorage.removeItem(LOCAL_KEY);
+
+  if (Platform.OS !== "web") {
+    try {
+      await FileSystem.deleteAsync(`${FileSystem.cacheDirectory}${PROFILE_FILE}`, {
+        idempotent: true,
+      });
+    } catch {
+      /* ignore */
+    }
+  }
 
   const { data: { user }, error: userErr } = await supabase.auth.getUser();
   if (userErr || !user) return;
 
   try {
-    const photoPath: string | undefined = user.user_metadata?.[PATH_META];
+    const photoPath =
+      (user.user_metadata?.[PATH_META] as string | undefined) ??
+      storagePathForUser(user.id);
 
-    if (photoPath) {
-      await supabase.storage.from(BUCKET).remove([photoPath]);
-    }
+    await supabase.storage.from(BUCKET).remove([photoPath]);
     await supabase.auth.updateUser({ data: { [PATH_META]: null } });
+    await supabase.auth.refreshSession();
   } catch (e) {
     console.warn("[PhotoStorage] Cloud delete failed:", e);
   }

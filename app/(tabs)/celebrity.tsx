@@ -25,10 +25,10 @@ import {
   ensureMediaLibraryPermission,
   ensureSaveToGalleryPermission,
 } from "@/lib/mediaPermissions";
+import { useProfile } from "@/context/ProfileContext";
 
 const { width } = Dimensions.get("window");
 const ND = Platform.OS !== "web";
-const MY_PHOTO_KEY = "my_profile_photo";
 const COMP_W = width - 32; // tryOnCard has marginHorizontal:16
 
 /** Empty-state hero — same geometry as Wardrobe / Analyze (clipped emblem + pulse). */
@@ -382,7 +382,7 @@ const acc = StyleSheet.create({
 export default function CelebrityScreen() {
   const [photo, setPhoto] = useState<string | null>(null);
   const [result, setResult] = useState<CelebResult | null>(null);
-  const [myPhoto, setMyPhoto] = useState<string | null>(null);
+  const { profilePhoto: myPhoto, setProfilePhoto: setMyPhoto } = useProfile();
   const [tryOnResult, setTryOnResult] = useState<TryOnResult | null>(null);
   const [tryOnImage, setTryOnImage] = useState<string | null>(null);
   const [showAfter, setShowAfter] = useState(true);
@@ -401,8 +401,7 @@ export default function CelebrityScreen() {
   const prefsRef = React.useRef<StylePreferences>({ ...DEFAULT_PREFS });
 
   useFocusEffect(useCallback(() => {
-    AsyncStorage.getItem(MY_PHOTO_KEY).then((val) => { if (val) setMyPhoto(val); });
-    loadStylePreferences().then(p => { prefsRef.current = p; });
+    loadStylePreferences().then((p) => { prefsRef.current = p; });
   }, []));
 
   useEffect(() => {

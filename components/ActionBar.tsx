@@ -58,6 +58,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   left: {
+    flex: 1,
+    flexShrink: 1,
+    minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
@@ -94,6 +97,9 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   right: {
-    alignItems: "flex-end",
+    flexShrink: 0,
+    alignItems: "center",
+    justifyContent: "center",
+    marginLeft: 12,
   },
 });

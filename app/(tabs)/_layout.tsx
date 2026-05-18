@@ -23,7 +23,7 @@ const TAB_ORDER = ["index", "dna", "wardrobe", "celebrity"];
 const BTN_SZ = 58;
 
 // Muse button bottom edge sits inside the bar, top protrudes ~25px above bar (before system inset)
-const MUSE_WRAP_BOTTOM_BASE = Platform.OS === "ios" ? 30 : 16;
+const MUSE_WRAP_BOTTOM_BASE = 15;
 
 function CustomTabBar({ state, navigation }: any) {
   const insets = useSafeAreaInsets();

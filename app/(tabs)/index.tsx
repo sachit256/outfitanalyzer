@@ -12,9 +12,11 @@ import { generateObject } from "@rork-ai/toolkit-sdk";
 import { z } from "zod";
 import OutfitAnalysisLoader from "@/components/OutfitAnalysisLoader";
 import ActionBar from "@/components/ActionBar";
+import ProfileAvatar from "@/components/ProfileAvatar";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import colors from "@/constants/colors";
 import { loadStylePreferences, buildPrefsPromptSnippet, StylePreferences, DEFAULT_PREFS } from "@/lib/stylePreferences";
+import { useProfile } from "@/context/ProfileContext";
 import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/mediaPermissions";
 import { saveAnalysisToCloud } from "@/supabase";
 
@@ -44,34 +46,16 @@ const STATS = [
   { icon: TrendingUp, value: "2025",    label: "Trend-Ready"  },
 ];
 
-const AUTH_USER_KEY = "auth_user";
-const MY_PHOTO_KEY  = "my_profile_photo";
-
 export default function AnalyzeTab() {
   const router = useRouter();
   const { action } = useLocalSearchParams<{ action?: string }>();
   const actionHandled = useRef(false);
 
-  const [profilePhoto,   setProfilePhoto]   = useState<string | null>(null);
-  const [profileInitials,setProfileInitials] = useState("?");
+  const { profilePhoto, initials: profileInitials } = useProfile();
   const prefsRef = React.useRef<StylePreferences>({ ...DEFAULT_PREFS });
 
   useFocusEffect(useCallback(() => {
-    (async () => {
-      const [userData, photo, prefs] = await Promise.all([
-        AsyncStorage.getItem(AUTH_USER_KEY),
-        AsyncStorage.getItem(MY_PHOTO_KEY),
-        loadStylePreferences(),
-      ]);
-      if (userData) {
-        const u = JSON.parse(userData);
-        setProfileInitials(
-          u.name ? u.name.split(" ").map((w: string) => w[0]).join("").toUpperCase().slice(0, 2) : "?"
-        );
-      }
-      setProfilePhoto(photo);
-      prefsRef.current = prefs;
-    })();
+    loadStylePreferences().then((p) => { prefsRef.current = p; });
   }, []));
 
   const badgeFade  = useRef(new Animated.Value(0)).current;
@@ -263,19 +247,12 @@ export default function AnalyzeTab() {
         title="Analyze"
         subtitle="Upload an outfit for instant AI style feedback"
         rightContent={
-          <TouchableOpacity
-            style={styles.profileBtn}
+          <ProfileAvatar
+            uri={profilePhoto}
+            initials={profileInitials}
+            size={40}
             onPress={() => router.navigate("/(tabs)/profile" as any)}
-            activeOpacity={0.8}
-          >
-            {profilePhoto ? (
-              <Image source={{ uri: profilePhoto }} style={styles.profileImg} />
-            ) : (
-              <View style={styles.profileCircle}>
-                <Text style={styles.profileInitials}>{profileInitials}</Text>
-              </View>
-            )}
-          </TouchableOpacity>
+          />
         }
       />
 
@@ -412,9 +389,4 @@ const styles = StyleSheet.create({
   errorBox:        { backgroundColor: "#2A0A0A", borderRadius: 12, padding: 14, borderWidth: 1, borderColor: "#5C1A1A" },
   errorText:       { fontSize: 14, color: colors.accent, textAlign: "center" },
 
-  // Profile avatar in ActionBar
-  profileBtn:      { width: 38, height: 38, borderRadius: 19 },
-  profileImg:      { width: 38, height: 38, borderRadius: 19, borderWidth: 2, borderColor: colors.primary },
-  profileCircle:   { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
-  profileInitials: { fontSize: 13, fontWeight: "800" as const, color: "#080808" },
 });

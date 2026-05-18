@@ -1,7 +1,8 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useRef, useEffect } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   TextInput, Platform, Image, ActivityIndicator, SafeAreaView, Modal, Alert,
+  Pressable,
 } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -17,11 +18,12 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import colors from "@/constants/colors";
 import ActionBar from "@/components/ActionBar";
+import ProfileAvatar from "@/components/ProfileAvatar";
+import ProfilePhotoCropModal from "@/components/ProfilePhotoCropModal";
 import StyleProgressChart, { MonthPoint } from "@/components/StyleProgressChart";
 import {
   supabase,
   saveProfilePhoto,
-  loadProfilePhoto,
   deleteProfilePhoto,
   listSavedAnalyses,
   type SavedAnalysisRecord,
@@ -29,6 +31,9 @@ import {
 import StylePreferencesModal from "@/components/StylePreferencesModal";
 import FeedbackModal from "@/components/FeedbackModal";
 import SavedAnalysisViewerModal from "@/components/SavedAnalysisViewerModal";
+import PremiumPaywallModal from "@/components/PremiumPaywallModal";
+import { usePremium } from "@/context/PremiumContext";
+import { useProfile, AUTH_USER_KEY, type ProfileUser } from "@/context/ProfileContext";
 import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/mediaPermissions";
 
 // ── Hair try-on helpers ──────────────────────────────────────────────────────
@@ -103,19 +108,21 @@ async function toBase64Hair(uri: string): Promise<string> {
   });
 }
 
-const AUTH_USER_KEY   = "auth_user";
 const WARDROBE_KEY    = "wardrobe_items";
-const MY_PHOTO_KEY    = "my_profile_photo";
 const DNA_KEY         = "style_dna_history";
 const HAIR_GENDER_KEY = "hair_tryon_gender";
 
-type AuthUser = { name: string; email: string; joinedAt: string };
-
 export default function ProfileScreen() {
-  const [user,          setUser]          = useState<AuthUser | null>(null);
+  const {
+    user,
+    setUser,
+    profilePhoto,
+    setProfilePhoto,
+    photoSyncing,
+    initials,
+  } = useProfile();
   const [wardrobeCount, setWardrobeCount] = useState(0);
   const [analysisCount, setAnalysisCount] = useState(0);
-  const [profilePhoto,  setProfilePhoto]  = useState<string | null>(null);
   const [editing,       setEditing]       = useState(false);
   const [editName,      setEditName]      = useState("");
   const [saved,         setSaved]         = useState(false);
@@ -123,10 +130,15 @@ export default function ProfileScreen() {
   const [isMonthly,      setIsMonthly]      = useState(false);
   const [chartWidth,     setChartWidth]     = useState(0);
   const [photoPickerOpen,  setPhotoPickerOpen]  = useState(false);
-  const [photoSyncing,     setPhotoSyncing]     = useState(false);
+  const [cropSourceUri,    setCropSourceUri]    = useState<string | null>(null);
+  const pendingPickerLaunch = useRef<(() => void) | null>(null);
+  const latestUserRef = useRef(user);
+  latestUserRef.current = user;
 
-  const [showPrefsModal,    setShowPrefsModal]    = useState(false);
-  const [showFeedbackModal, setShowFeedbackModal] = useState(false);
+  const [showPrefsModal,      setShowPrefsModal]      = useState(false);
+  const [showFeedbackModal,   setShowFeedbackModal]   = useState(false);
+  const [showPremiumPaywall,  setShowPremiumPaywall]  = useState(false);
+  const { isPremium, refresh: refreshPremium } = usePremium();
   const [savedAnalyses,     setSavedAnalyses]     = useState<SavedAnalysisRecord[]>([]);
   const [savedLoading,      setSavedLoading]      = useState(false);
   const [selectedSaved,     setSelectedSaved]     = useState<SavedAnalysisRecord | null>(null);
@@ -177,20 +189,16 @@ export default function ProfileScreen() {
     onError: () => Alert.alert("Hair Try-On", "Generation failed — please try again."),
   });
 
+  useEffect(() => {
+    if (!editing && user) setEditName(user.name);
+  }, [user?.name, editing]);
+
   useFocusEffect(useCallback(() => {
+    void refreshPremium();
     (async () => {
-      // Phase 1 — instant: load everything from AsyncStorage in parallel.
-      // loadProfilePhoto also fires a background cloud-sync; when it finishes
-      // the onCloudUpdate callback updates the avatar without a full re-render.
-      setPhotoSyncing(true);
       setSavedLoading(true);
-      const [userData, wardrobeData, photo, dnaRaw, savedGender, cloudSaved] = await Promise.all([
-        AsyncStorage.getItem(AUTH_USER_KEY),
+      const [wardrobeData, dnaRaw, savedGender, cloudSaved] = await Promise.all([
         AsyncStorage.getItem(WARDROBE_KEY),
-        loadProfilePhoto(
-          (cloudUri) => setProfilePhoto(cloudUri),
-          () => setPhotoSyncing(false),
-        ),
         AsyncStorage.getItem(DNA_KEY),
         AsyncStorage.getItem(HAIR_GENDER_KEY),
         listSavedAnalyses(),
@@ -199,19 +207,10 @@ export default function ProfileScreen() {
       setSavedLoading(false);
       if (savedGender === "male" || savedGender === "female") setHairGenderState(savedGender);
 
-      if (userData) {
-        const u: AuthUser = JSON.parse(userData);
-        setUser(u);
-        setEditName(u.name);
-      }
+      const u = latestUserRef.current;
+      if (u) setEditName(u.name);
       if (wardrobeData) {
         try { setWardrobeCount(JSON.parse(wardrobeData).length); } catch {}
-      }
-      if (photo) {
-        setProfilePhoto(photo);
-      } else {
-        // No local cache — keep syncing indicator until cloud resolves
-        setPhotoSyncing(true);
       }
 
       // Process DNA history into chart points
@@ -258,11 +257,11 @@ export default function ProfileScreen() {
 
       setMonthlyData(points);
     })();
-  }, []));
+  }, [refreshPremium]));
 
   const saveEditName = async () => {
     if (!user || !editName.trim()) return;
-    const updated = { ...user, name: editName.trim() };
+    const updated: ProfileUser = { ...user, name: editName.trim() };
     await AsyncStorage.setItem(AUTH_USER_KEY, JSON.stringify(updated));
     setUser(updated);
     setEditing(false);
@@ -270,31 +269,100 @@ export default function ProfileScreen() {
     setTimeout(() => setSaved(false), 2000);
   };
 
-  const pickProfilePhoto = async () => setPhotoPickerOpen(true);
+  const pickProfilePhoto = () => setPhotoPickerOpen(true);
 
-  const pickFromLibrary = async () => {
-    setPhotoPickerOpen(false);
-    if (!(await ensureMediaLibraryPermission())) return;
-    const picked = await ImagePicker.launchImageLibraryAsync({ quality: 0.85 });
-    if (!picked.canceled) {
-      const uri = picked.assets[0].uri;
-      setProfilePhoto(uri);
+  const applyPickedPhoto = async (uri: string) => {
+    setProfilePhoto(uri);
+    try {
       await saveProfilePhoto(uri);
+    } catch (e) {
+      console.warn("[Profile] saveProfilePhoto:", e);
+      Alert.alert(
+        "Could not save photo",
+        "Your photo was selected but could not be saved. Please try again.",
+      );
     }
   };
 
-  const pickFromCamera = async () => {
+  const openCropForPhoto = (uri: string) => {
+    setCropSourceUri(uri);
+  };
+
+  const schedulePickerAfterSheetClose = (launch: () => void) => {
+    pendingPickerLaunch.current = launch;
     setPhotoPickerOpen(false);
-    if (!(await ensureCameraPermission())) return;
-    const picked = await ImagePicker.launchCameraAsync({ quality: 0.85 });
-    if (!picked.canceled) {
-      const uri = picked.assets[0].uri;
-      setProfilePhoto(uri);
-      await saveProfilePhoto(uri);
-    }
+  };
+
+  /** Match Wardrobe: iOS uses Modal onDismiss; short defer only (no InteractionManager). */
+  const flushPendingImagePicker = useCallback(() => {
+    const launch = pendingPickerLaunch.current;
+    if (!launch) return;
+    pendingPickerLaunch.current = null;
+    requestAnimationFrame(() => {
+      setTimeout(() => void launch(), Platform.OS === "ios" ? 32 : 48);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (Platform.OS === "ios") return;
+    if (photoPickerOpen) return;
+    const launch = pendingPickerLaunch.current;
+    if (!launch) return;
+    let cancelled = false;
+    const t = setTimeout(() => {
+      if (cancelled) return;
+      if (pendingPickerLaunch.current !== launch) return;
+      pendingPickerLaunch.current = null;
+      void launch();
+    }, 48);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [photoPickerOpen]);
+
+  const pickFromLibrary = (fromSheet = false) => {
+    const launch = async () => {
+      if (!(await ensureMediaLibraryPermission())) return;
+      try {
+        const picked = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ["images"],
+          quality: 0.85,
+          allowsEditing: false,
+        });
+        const uri = picked.canceled ? null : picked.assets[0]?.uri;
+        if (uri) openCropForPhoto(uri);
+      } catch (e) {
+        console.warn("[Profile] gallery:", e);
+        Alert.alert("Gallery unavailable", "Could not open your photo library. Please try again.");
+      }
+    };
+    if (fromSheet) schedulePickerAfterSheetClose(launch);
+    else void launch();
+  };
+
+  const pickFromCamera = (fromSheet = false) => {
+    const launch = async () => {
+      if (!(await ensureCameraPermission())) return;
+      try {
+        const picked = await ImagePicker.launchCameraAsync({
+          mediaTypes: ["images"],
+          quality: 0.85,
+          allowsEditing: false,
+        });
+        const uri = picked.canceled ? null : picked.assets[0]?.uri;
+        if (uri) openCropForPhoto(uri);
+      } catch (e) {
+        console.warn("[Profile] camera:", e);
+        Alert.alert("Camera unavailable", "Could not open the camera. Please try again.");
+      }
+    };
+    if (fromSheet) schedulePickerAfterSheetClose(launch);
+    else void launch();
   };
 
   const removePhoto = async () => {
+    pendingPickerLaunch.current = null;
     setPhotoPickerOpen(false);
     await deleteProfilePhoto();
     setProfilePhoto(null);
@@ -306,9 +374,6 @@ export default function ProfileScreen() {
     router.replace("/auth");
   };
 
-  const initials  = user?.name
-    ? user.name.split(" ").map(w => w[0]).join("").toUpperCase().slice(0, 2)
-    : "?";
   const joinedDate = user?.joinedAt
     ? new Date(user.joinedAt).toLocaleDateString("en-US", { month: "long", year: "numeric" })
     : "";
@@ -366,32 +431,21 @@ export default function ProfileScreen() {
 
         {/* Avatar + name */}
         <View style={s.avatarSection}>
-          <TouchableOpacity style={s.avatarWrap} onPress={pickProfilePhoto} activeOpacity={0.85}>
-            {profilePhoto ? (
-              <View style={s.avatarImgFrame}>
-                <Image
-                  source={{ uri: profilePhoto }}
-                  style={s.avatarImg}
-                  resizeMode="cover"
-                />
-              </View>
-            ) : photoSyncing ? (
-              <View style={[s.avatarCircle, s.avatarCircleSyncing]}>
-                <ActivityIndicator size="small" color={colors.primary} />
-              </View>
-            ) :  (
-              <View style={s.avatarCircle}>
-                <Text style={s.avatarInitials}>{initials}</Text>
-              </View>
-            )}
-            {/* Cloud-sync pulse ring — visible while fetching from Supabase */}
-            {photoSyncing && (
+          <View style={s.avatarWrap}>
+            <ProfileAvatar
+              uri={profilePhoto}
+              initials={initials}
+              size={96}
+              syncing={photoSyncing && !profilePhoto}
+              onPress={pickProfilePhoto}
+            />
+            {photoSyncing && profilePhoto ? (
               <View style={s.syncRing} />
-            )}
-            <View style={s.camBadge}>
+            ) : null}
+            <TouchableOpacity style={s.camBadge} onPress={pickProfilePhoto} activeOpacity={0.85}>
               <Camera size={11} color={colors.bg} strokeWidth={2.5} />
-            </View>
-          </TouchableOpacity>
+            </TouchableOpacity>
+          </View>
 
           {editing ? (
             <View style={s.editRow}>
@@ -491,21 +545,40 @@ export default function ProfileScreen() {
 
         {/* ── Premium ── */}
         <View style={s.section}>
-          <Text style={s.sectionLabel}>PREMIUM</Text>
+          <View style={s.sectionRow}>
+            <Text style={[s.sectionLabel, { marginBottom: 0 }]}>PREMIUM</Text>
+            {isPremium && (
+              <View style={s.premiumActiveBadge}>
+                <Crown size={9} color={colors.primary} strokeWidth={2.5} />
+                <Text style={s.premiumActiveBadgeTxt}>ACTIVE</Text>
+              </View>
+            )}
+          </View>
           <View style={s.menuCard}>
             <TouchableOpacity
               style={s.menuRow}
               activeOpacity={0.7}
-              onPress={() => router.push("/premium" as any)}
+              onPress={() => {
+                if (isPremium) router.push("/premium" as any);
+                else setShowPremiumPaywall(true);
+              }}
             >
               <View style={[s.menuIconWrap, { backgroundColor: colors.primary + "20", borderWidth: 0 }]}>
                 <Crown size={16} color={colors.primary} strokeWidth={1.8} />
               </View>
               <View style={s.menuText}>
                 <Text style={s.menuLabel}>StyleSense Premium</Text>
-                <Text style={s.menuHint}>9 AI analysis tools</Text>
+                <Text style={s.menuHint}>
+                  {isPremium ? "All 9 AI tools unlocked" : "Unlock · 9 AI analysis tools"}
+                </Text>
               </View>
-              <ChevronRight size={15} color={colors.textMuted} strokeWidth={1.8} />
+              {isPremium ? (
+                <ChevronRight size={15} color={colors.textMuted} strokeWidth={1.8} />
+              ) : (
+                <View style={s.premiumUnlockPill}>
+                  <Text style={s.premiumUnlockPillTxt}>Unlock</Text>
+                </View>
+              )}
             </TouchableOpacity>
           </View>
         </View>
@@ -516,7 +589,7 @@ export default function ProfileScreen() {
           <View style={s.photoCard}>
             <TouchableOpacity style={s.photoPreviewWrap} onPress={pickProfilePhoto} activeOpacity={0.85}>
               {profilePhoto ? (
-                <Image source={{ uri: profilePhoto }} style={s.photoPreview} resizeMode="contain" />
+                <Image source={{ uri: profilePhoto }} style={s.photoPreview} resizeMode="cover" />
               ) : (
                 <View style={s.photoEmpty}>
                   <View style={s.photoEmptyIcon}>
@@ -543,11 +616,11 @@ export default function ProfileScreen() {
             )}
             {!profilePhoto && (
               <View style={s.photoAddRow}>
-                <TouchableOpacity style={s.photoAddBtn} onPress={pickFromCamera} activeOpacity={0.8}>
+                <TouchableOpacity style={s.photoAddBtn} onPress={() => pickFromCamera(false)} activeOpacity={0.8}>
                   <Camera size={15} color={colors.bg} strokeWidth={2} />
                   <Text style={s.photoAddBtnTxt}>Take Photo</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={[s.photoAddBtn, s.photoAddBtnOutline]} onPress={pickFromLibrary} activeOpacity={0.8}>
+                <TouchableOpacity style={[s.photoAddBtn, s.photoAddBtnOutline]} onPress={() => pickFromLibrary(false)} activeOpacity={0.8}>
                   <ImagePlus size={15} color={colors.primary} strokeWidth={2} />
                   <Text style={[s.photoAddBtnTxt, { color: colors.primary }]}>Upload</Text>
                 </TouchableOpacity>
@@ -685,56 +758,6 @@ export default function ProfileScreen() {
           </View>
         )}
 
-        {/* Style Preferences modal */}
-        <StylePreferencesModal
-          visible={showPrefsModal}
-          onClose={() => setShowPrefsModal(false)}
-        />
-
-        {/* Feedback modal */}
-        <FeedbackModal
-          visible={showFeedbackModal}
-          onClose={() => setShowFeedbackModal(false)}
-        />
-
-        {/* Photo picker modal */}
-        <Modal visible={photoPickerOpen} transparent animationType="fade" onRequestClose={() => setPhotoPickerOpen(false)}>
-          <TouchableOpacity style={s.pickerOverlay} activeOpacity={1} onPress={() => setPhotoPickerOpen(false)}>
-            <View style={s.pickerSheet}>
-              <View style={s.pickerHandle} />
-              <Text style={s.pickerTitle}>Update Your Photo</Text>
-              <Text style={s.pickerSub}>This photo powers all your AI features</Text>
-              <TouchableOpacity style={s.pickerOpt} onPress={pickFromCamera} activeOpacity={0.7}>
-                <View style={s.pickerOptIcon}><Camera size={18} color={colors.primary} strokeWidth={1.8} /></View>
-                <View style={s.pickerOptText}>
-                  <Text style={s.pickerOptLabel}>Take a Photo</Text>
-                  <Text style={s.pickerOptHint}>Use your camera right now</Text>
-                </View>
-              </TouchableOpacity>
-              <View style={s.pickerDivider} />
-              <TouchableOpacity style={s.pickerOpt} onPress={pickFromLibrary} activeOpacity={0.7}>
-                <View style={s.pickerOptIcon}><ImagePlus size={18} color={colors.primary} strokeWidth={1.8} /></View>
-                <View style={s.pickerOptText}>
-                  <Text style={s.pickerOptLabel}>Choose from Library</Text>
-                  <Text style={s.pickerOptHint}>Pick an existing photo</Text>
-                </View>
-              </TouchableOpacity>
-              {profilePhoto && (
-                <>
-                  <View style={s.pickerDivider} />
-                  <TouchableOpacity style={s.pickerOpt} onPress={removePhoto} activeOpacity={0.7}>
-                    <View style={[s.pickerOptIcon, s.pickerOptIconRed]}><X size={18} color={colors.accent} strokeWidth={1.8} /></View>
-                    <View style={s.pickerOptText}>
-                      <Text style={[s.pickerOptLabel, { color: colors.accent }]}>Remove Photo</Text>
-                      <Text style={s.pickerOptHint}>Go back to initials</Text>
-                    </View>
-                  </TouchableOpacity>
-                </>
-              )}
-            </View>
-          </TouchableOpacity>
-        </Modal>
-
         {/* ── Style Progress ── */}
         <View style={s.section}>
           <View style={s.sectionRow}>
@@ -829,6 +852,89 @@ export default function ProfileScreen() {
         <Text style={s.versionTxt}>StyleSense AI · v1.0.0</Text>
       </ScrollView>
 
+      <StylePreferencesModal
+        visible={showPrefsModal}
+        onClose={() => setShowPrefsModal(false)}
+      />
+
+      <FeedbackModal
+        visible={showFeedbackModal}
+        onClose={() => setShowFeedbackModal(false)}
+      />
+
+      <PremiumPaywallModal
+        visible={showPremiumPaywall}
+        onClose={() => setShowPremiumPaywall(false)}
+        onSuccess={() => {
+          setShowPremiumPaywall(false);
+          void refreshPremium();
+        }}
+      />
+
+      <ProfilePhotoCropModal
+        visible={!!cropSourceUri}
+        imageUri={cropSourceUri ?? ""}
+        onCancel={() => setCropSourceUri(null)}
+        onComplete={async (uri) => {
+          setCropSourceUri(null);
+          await applyPickedPhoto(uri);
+        }}
+      />
+
+      <Modal
+        visible={photoPickerOpen}
+        transparent
+        animationType="slide"
+        statusBarTranslucent
+        onDismiss={Platform.OS === "ios" ? flushPendingImagePicker : undefined}
+        onRequestClose={() => {
+          pendingPickerLaunch.current = null;
+          setPhotoPickerOpen(false);
+        }}
+      >
+        <View style={s.pickerOverlay}>
+          <Pressable
+            style={s.pickerBackdrop}
+            onPress={() => {
+              pendingPickerLaunch.current = null;
+              setPhotoPickerOpen(false);
+            }}
+          />
+          <View style={s.pickerSheet}>
+            <View style={s.pickerHandle} />
+            <Text style={s.pickerTitle}>Update Your Photo</Text>
+            <Text style={s.pickerSub}>This photo powers all your AI features</Text>
+            <TouchableOpacity style={s.pickerOpt} onPress={() => pickFromCamera(true)} activeOpacity={0.7}>
+              <View style={s.pickerOptIcon}><Camera size={18} color={colors.primary} strokeWidth={1.8} /></View>
+              <View style={s.pickerOptText}>
+                <Text style={s.pickerOptLabel}>Take a Photo</Text>
+                <Text style={s.pickerOptHint}>Use your camera right now</Text>
+              </View>
+            </TouchableOpacity>
+            <View style={s.pickerDivider} />
+            <TouchableOpacity style={s.pickerOpt} onPress={() => pickFromLibrary(true)} activeOpacity={0.7}>
+              <View style={s.pickerOptIcon}><ImagePlus size={18} color={colors.primary} strokeWidth={1.8} /></View>
+              <View style={s.pickerOptText}>
+                <Text style={s.pickerOptLabel}>Choose from Library</Text>
+                <Text style={s.pickerOptHint}>Pick an existing photo</Text>
+              </View>
+            </TouchableOpacity>
+            {profilePhoto ? (
+              <>
+                <View style={s.pickerDivider} />
+                <TouchableOpacity style={s.pickerOpt} onPress={removePhoto} activeOpacity={0.7}>
+                  <View style={[s.pickerOptIcon, s.pickerOptIconRed]}><X size={18} color={colors.accent} strokeWidth={1.8} /></View>
+                  <View style={s.pickerOptText}>
+                    <Text style={[s.pickerOptLabel, { color: colors.accent }]}>Remove Photo</Text>
+                    <Text style={s.pickerOptHint}>Go back to initials</Text>
+                  </View>
+                </TouchableOpacity>
+              </>
+            ) : null}
+          </View>
+        </View>
+      </Modal>
+
       <SavedAnalysisViewerModal
         item={selectedSaved}
         onClose={() => setSelectedSaved(null)}
@@ -852,14 +958,39 @@ const s = StyleSheet.create({
   logoutIconBtn: { width: 36, height: 36, borderRadius: 10, backgroundColor: colors.accent + "15", borderWidth: 1, borderColor: colors.accent + "30", alignItems: "center", justifyContent: "center" },
 
   avatarSection:  { alignItems: "center", paddingVertical: 20, gap: 6 },
-  avatarWrap:          { position: "relative", marginBottom: 6 },
-  avatarImgFrame:      { width: 90, height: 90, borderRadius: 45, overflow: "hidden", borderWidth: 2.5, borderColor: colors.primary + "80", backgroundColor: colors.surface },
-  avatarImg:           { width: "100%", height: "100%" },
-  avatarCircle:        { width: 90, height: 90, borderRadius: 45, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
-  avatarCircleSyncing: { backgroundColor: colors.card, borderWidth: 2, borderColor: colors.primary + "44" },
-  avatarInitials:      { fontSize: 32, fontWeight: "800" as const, color: colors.bg },
-  syncRing:            { position: "absolute", top: -4, left: -4, width: 98, height: 98, borderRadius: 49, borderWidth: 2, borderColor: colors.primary + "55", borderStyle: "dashed" as const },
-  camBadge:            { position: "absolute", bottom: 2, right: 2, width: 26, height: 26, borderRadius: 13, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: colors.bg },
+  avatarWrap: {
+    position: "relative",
+    width: 96,
+    height: 96,
+    marginBottom: 6,
+    alignSelf: "center",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  syncRing: {
+    position: "absolute",
+    top: -4,
+    left: -4,
+    width: 104,
+    height: 104,
+    borderRadius: 52,
+    borderWidth: 2,
+    borderColor: colors.primary + "55",
+    borderStyle: "dashed",
+  },
+  camBadge: {
+    position: "absolute",
+    bottom: 0,
+    right: 0,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 2,
+    borderColor: colors.bg,
+  },
   nameRow:     { flexDirection: "row", alignItems: "center", gap: 8 },
   nameText:    { fontSize: 22, fontWeight: "800" as const, color: colors.textPrimary },
   editRow:     { flexDirection: "row", alignItems: "center", gap: 10 },
@@ -925,6 +1056,23 @@ const s = StyleSheet.create({
   menuLabel:    { fontSize: 14, fontWeight: "700" as const, color: colors.textPrimary },
   menuHint:     { fontSize: 12, color: colors.textMuted, marginTop: 1 },
 
+  premiumActiveBadge: {
+    flexDirection: "row", alignItems: "center", gap: 4,
+    backgroundColor: colors.primary + "18", borderRadius: 8,
+    paddingHorizontal: 9, paddingVertical: 4,
+    borderWidth: 1, borderColor: colors.primary + "40",
+  },
+  premiumActiveBadgeTxt: {
+    fontSize: 9, fontWeight: "800" as const, color: colors.primary, letterSpacing: 0.8,
+  },
+  premiumUnlockPill: {
+    backgroundColor: colors.primary, borderRadius: 9,
+    paddingHorizontal: 12, paddingVertical: 6,
+  },
+  premiumUnlockPillTxt: {
+    fontSize: 11, fontWeight: "800" as const, color: colors.bg,
+  },
+
   signOutBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginHorizontal: 20, marginTop: 24, backgroundColor: colors.accent + "0F", borderRadius: 14, paddingVertical: 16, borderWidth: 1, borderColor: colors.accent + "30" },
   signOutTxt: { fontSize: 15, fontWeight: "700" as const, color: colors.accent },
 
@@ -951,8 +1099,18 @@ const s = StyleSheet.create({
   photoAddBtnTxt:    { fontSize: 13, fontWeight: "700" as const, color: colors.bg },
 
   // ── Photo picker modal
-  pickerOverlay:    { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.6)" },
-  pickerSheet:      { backgroundColor: "#0E0E0E", borderTopLeftRadius: 28, borderTopRightRadius: 28, borderWidth: 1, borderColor: colors.cardBorder, paddingBottom: 32 },
+  pickerOverlay:    { flex: 1, justifyContent: "flex-end" },
+  pickerBackdrop:   { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.55)" },
+  pickerSheet:      {
+    backgroundColor: "#0E0E0E",
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    paddingBottom: Platform.OS === "ios" ? 40 : 28,
+    elevation: 24,
+    zIndex: 2,
+  },
   pickerHandle:     { width: 36, height: 4, borderRadius: 2, backgroundColor: colors.separator, alignSelf: "center", marginTop: 10, marginBottom: 16 },
   pickerTitle:      { fontSize: 17, fontWeight: "800" as const, color: colors.textPrimary, textAlign: "center", letterSpacing: -0.3 },
   pickerSub:        { fontSize: 12, color: colors.textMuted, textAlign: "center", marginTop: 4, marginBottom: 16 },

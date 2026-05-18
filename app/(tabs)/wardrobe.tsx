@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import {
   View, Text, StyleSheet, ScrollView, SafeAreaView, StatusBar,
-  TouchableOpacity, Animated, Platform, Image, Dimensions, Alert, Modal,
+  TouchableOpacity, Animated, Platform, Image, Dimensions, Alert, Modal, Pressable,
 } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { Plus, Shirt, Zap, X, Sparkles, Camera, ImageIcon, CheckCircle2, Circle, Info, Cloud, CloudOff } from "lucide-react-native";
@@ -137,6 +137,7 @@ export default function WardrobeScreen() {
   const [scanDots,      setScanDots]      = useState(".");
   const [scanPhase,     setScanPhase]     = useState<"detecting" | "found">("detecting");
   const [sourceOpen,    setSourceOpen]    = useState(false);
+  const pendingPickerLaunch = useRef<(() => void) | null>(null);
   const [detected,      setDetected]      = useState<DetectedItem[] | null>(null);
   const [selectedIdxs,  setSelectedIdxs]  = useState<Set<number>>(new Set());
   const [pendingBase64, setPendingBase64] = useState<string | null>(null);
@@ -163,6 +164,34 @@ export default function WardrobeScreen() {
   useFocusEffect(useCallback(() => {
     loadItems();
   }, []));
+
+  /** After native modal is gone — avoid InteractionManager (waits on unrelated work → 1–2s lag). */
+  const flushPendingImagePicker = useCallback(() => {
+    const launch = pendingPickerLaunch.current;
+    if (!launch) return;
+    pendingPickerLaunch.current = null;
+    requestAnimationFrame(() => {
+      setTimeout(() => void launch(), Platform.OS === "ios" ? 32 : 48);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (Platform.OS === "ios") return;
+    if (sourceOpen) return;
+    const launch = pendingPickerLaunch.current;
+    if (!launch) return;
+    let cancelled = false;
+    const t = setTimeout(() => {
+      if (cancelled) return;
+      if (pendingPickerLaunch.current !== launch) return;
+      pendingPickerLaunch.current = null;
+      void launch();
+    }, 48);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [sourceOpen]);
 
   const loadItems = async () => {
     setLoading(true);
@@ -399,18 +428,31 @@ export default function WardrobeScreen() {
     setSourceOpen(true);
   };
 
-  const pickFromCamera = async () => {
+  const schedulePickerAfterSheetClose = (launch: () => void) => {
+    pendingPickerLaunch.current = launch;
     setSourceOpen(false);
-    if (!(await ensureCameraPermission())) return;
-    const result = await ImagePicker.launchCameraAsync({ quality: 0.7 });
-    if (!result.canceled) doScan(result.assets[0].uri);
   };
 
-  const pickFromGallery = async () => {
-    setSourceOpen(false);
-    if (!(await ensureMediaLibraryPermission())) return;
-    const result = await ImagePicker.launchImageLibraryAsync({ quality: 0.7 });
-    if (!result.canceled) doScan(result.assets[0].uri);
+  const pickFromCamera = () => {
+    schedulePickerAfterSheetClose(async () => {
+      if (!(await ensureCameraPermission())) return;
+      const result = await ImagePicker.launchCameraAsync({
+        quality: 0.7,
+        mediaTypes: ["images"],
+      });
+      if (!result.canceled) doScan(result.assets[0].uri);
+    });
+  };
+
+  const pickFromGallery = () => {
+    schedulePickerAfterSheetClose(async () => {
+      if (!(await ensureMediaLibraryPermission())) return;
+      const result = await ImagePicker.launchImageLibraryAsync({
+        quality: 0.7,
+        mediaTypes: ["images"],
+      });
+      if (!result.canceled) doScan(result.assets[0].uri);
+    });
   };
 
   // ── Delete ───────────────────────────────────────────────────────────────────
@@ -577,8 +619,24 @@ export default function WardrobeScreen() {
       )}
 
       {/* ── Source picker ── */}
-      <Modal visible={sourceOpen} transparent animationType="fade" onRequestClose={() => setSourceOpen(false)}>
-        <TouchableOpacity style={styles.pickerOverlay} activeOpacity={1} onPress={() => setSourceOpen(false)}>
+      <Modal
+        visible={sourceOpen}
+        transparent
+        animationType="fade"
+        onDismiss={Platform.OS === "ios" ? flushPendingImagePicker : undefined}
+        onRequestClose={() => {
+          pendingPickerLaunch.current = null;
+          setSourceOpen(false);
+        }}
+      >
+        <View style={styles.pickerOverlay}>
+          <Pressable
+            style={styles.pickerBackdrop}
+            onPress={() => {
+              pendingPickerLaunch.current = null;
+              setSourceOpen(false);
+            }}
+          />
           <View style={styles.pickerSheet}>
             <View style={styles.pickerHandle} />
             <Text style={styles.pickerTitle}>Add to Wardrobe</Text>
@@ -604,7 +662,7 @@ export default function WardrobeScreen() {
               </Animated.View>
             </View>
           </View>
-        </TouchableOpacity>
+        </View>
       </Modal>
 
       {/* ── Item detail modal ── */}
@@ -913,8 +971,19 @@ const styles = StyleSheet.create({
   multiAddBtnTxt:   { fontSize: 15, fontWeight: "800" as const, color: colors.bg },
 
   // Source picker
-  pickerOverlay:      { flex: 1, backgroundColor: "rgba(0,0,0,0.7)", justifyContent: "flex-end" },
-  pickerSheet:        { backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 36, borderWidth: 1, borderColor: colors.cardBorder, gap: 8 },
+  pickerOverlay:      { flex: 1, justifyContent: "flex-end" },
+  pickerBackdrop:     { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.7)" },
+  pickerSheet:        {
+    backgroundColor: colors.card,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+    paddingBottom: 36,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    gap: 8,
+    zIndex: 2,
+  },
   pickerHandle:       { width: 36, height: 4, borderRadius: 2, backgroundColor: colors.cardBorder, alignSelf: "center", marginBottom: 6 },
   pickerTitle:        { fontSize: 18, fontWeight: "800" as const, color: colors.textPrimary, textAlign: "center" },
   pickerSub:          { fontSize: 12, color: colors.textMuted, textAlign: "center", lineHeight: 18, marginBottom: 4 },

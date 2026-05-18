@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  SafeAreaView, Image, ActivityIndicator, Platform,
+  SafeAreaView, Image, Platform,
   Animated, Dimensions,
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
@@ -17,6 +17,7 @@ import { useMutation } from "@tanstack/react-query";
 import colors from "@/constants/colors";
 import { usePremium } from "@/context/PremiumContext";
 import PremiumPaywallModal from "@/components/PremiumPaywallModal";
+import PremiumLockedScreen, { PremiumLoadingScreen } from "@/components/PremiumLockedScreen";
 import MagicalLoader from "@/components/MagicalLoader";
 import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/mediaPermissions";
 
@@ -336,7 +337,7 @@ export default function FacialReportScreen() {
   // ── Generate report ───────────────────────────────────────────────────────
 
   const generate = async () => {
-    if (!photo) return;
+    if (!isPremium || !photo) return;
     setGenerating(true);
     setError(null);
     try {
@@ -404,9 +405,7 @@ Be specific to what you actually see. Do not be generic. Be objective, professio
   if (premiumLoading) {
     return (
       <SafeAreaView style={s.container}>
-        <View style={s.center}>
-          <ActivityIndicator color={colors.primary} size="large" />
-        </View>
+        <PremiumLoadingScreen />
       </SafeAreaView>
     );
   }
@@ -438,18 +437,10 @@ Be specific to what you actually see. Do not be generic. Be objective, professio
       />
 
       {!isPremium ? (
-        // ── Not premium: locked state ──────────────────────────────────────
-        <View style={s.center}>
-          <View style={s.lockIconWrap}>
-            <Crown size={36} color={colors.primary} strokeWidth={1.5} />
-          </View>
-          <Text style={s.lockTitle}>Premium Feature</Text>
-          <Text style={s.lockSub}>Unlock detailed facial aesthetics analysis with a Premium subscription</Text>
-          <TouchableOpacity style={s.unlockBtn} onPress={() => setShowPaywall(true)} activeOpacity={0.85}>
-            <Crown size={16} color={colors.bg} strokeWidth={2} />
-            <Text style={s.unlockBtnTxt}>Unlock Premium</Text>
-          </TouchableOpacity>
-        </View>
+        <PremiumLockedScreen
+          subtitle="Unlock detailed facial aesthetics analysis with a Premium subscription."
+          onUnlock={() => setShowPaywall(true)}
+        />
       ) : report ? (
         // ── Report results ─────────────────────────────────────────────────
         <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
@@ -647,7 +638,9 @@ Be specific to what you actually see. Do not be generic. Be objective, professio
           setShowPaywall(false);
           if (!isPremium) router.back();
         }}
-        onSuccess={() => setShowPaywall(false)}
+        onSuccess={() => {
+          setShowPaywall(false);
+        }}
       />
     </SafeAreaView>
   );

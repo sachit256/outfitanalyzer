@@ -218,6 +218,25 @@ Run each migration SQL file in **Supabase Dashboard → SQL Editor** in order:
 
 1. `supabase/migrations/20260512150000_profile_photo_jpeg.sql` — creates/updates `profile-photos` bucket for JPEG + RLS (**run this first — supersedes the old text/plain bucket**)
 2. `supabase/migrations/20260511130000_wardrobe_storage.sql` — creates `wardrobe-images` bucket + RLS
+3. `supabase/migrations/20260515120000_premium_orders.sql` — Razorpay order audit table + RLS
+
+### StyleSense Premium (Razorpay)
+
+1. Create a [Razorpay](https://razorpay.com) account and get **Key ID** + **Key Secret** (test mode for development).
+2. Deploy edge functions and set secrets (Supabase CLI):
+   - `supabase functions deploy create-razorpay-order`
+   - `supabase functions deploy verify-razorpay-payment`
+   - `supabase secrets set RAZORPAY_KEY_ID=rzp_test_... RAZORPAY_KEY_SECRET=...`
+3. Plans (INR): **₹799/month**, **₹4,799/year** — configured in `lib/premiumPlans.ts` and `supabase/functions/_shared/razorpay.ts`.
+4. After successful payment, `verify-razorpay-payment` sets `user_metadata.is_premium`, `premium_plan`, and `premium_until`.
+5. Run `supabase/migrations/20260516120000_premium_coupons.sql` for coupon codes. Create coupons in SQL:
+
+```sql
+insert into public.premium_coupons (code, discount_percent, max_uses, notes)
+values ('SUMMER50', 50, 50, '50% off — limited');
+```
+
+Deploy `validate-premium-coupon` edge function alongside the other payment functions.
 
 ## Environment Variables
 
@@ -226,6 +245,13 @@ Run each migration SQL file in **Supabase Dashboard → SQL Editor** in order:
 | `EXPO_PUBLIC_SUPABASE_URL` | Supabase project URL |
 | `EXPO_PUBLIC_SUPABASE_ANON_KEY` | Supabase anonymous (public) key |
 | `EXPO_PUBLIC_APP_SALT` | Legacy — no longer used (encryption removed from profile photos) |
+
+**Supabase Edge Function secrets** (Dashboard → Edge Functions → Secrets, not in the app):
+
+| Secret | Description |
+|---|---|
+| `RAZORPAY_KEY_ID` | Razorpay API Key ID |
+| `RAZORPAY_KEY_SECRET` | Razorpay API Key Secret |
 
 ## User Preferences
 - Production-ready dark luxury UI matching 2025 fashion market trends

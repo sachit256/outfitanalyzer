@@ -1,6 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack, useRouter, useSegments } from "expo-router";
-import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -8,8 +7,11 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@/supabase";
 import type { Session } from "@supabase/supabase-js";
 import { NotificationsProvider } from "@/context/NotificationsContext";
+import { PremiumProvider } from "@/context/PremiumContext";
+import { ProfileProvider } from "@/context/ProfileContext";
+import { hideSplashScreen, keepSplashVisible } from "@/lib/splashScreen";
 
-SplashScreen.preventAutoHideAsync();
+void keepSplashVisible();
 
 const queryClient    = new QueryClient();
 const AUTH_USER_KEY  = "auth_user";
@@ -50,9 +52,9 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
         "enhancements",
         "analyze",
         "notifications",
-        "facial-report", 
+        "facial-report",
         "premium",
-        "skin-analysis"
+        "skin-analysis",
       ]);
       const inStackFlow = segments[0] != null && stackOutsideTabs.has(String(segments[0]));
 
@@ -91,14 +93,37 @@ function RootLayoutNav() {
 }
 
 export default function RootLayout() {
-  useEffect(() => { SplashScreen.hideAsync(); }, []);
+  const [appReady, setAppReady] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        await supabase.auth.getSession();
+      } finally {
+        if (mounted) setAppReady(true);
+      }
+    })();
+    return () => { mounted = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!appReady) return;
+    void hideSplashScreen();
+  }, [appReady]);
+
+  if (!appReady) return null;
 
   return (
     <QueryClientProvider client={queryClient}>
       <SafeAreaProvider>
         <GestureHandlerRootView style={{ flex: 1 }}>
           <NotificationsProvider>
-            <RootLayoutNav />
+            <ProfileProvider>
+              <PremiumProvider>
+                <RootLayoutNav />
+              </PremiumProvider>
+            </ProfileProvider>
           </NotificationsProvider>
         </GestureHandlerRootView>
       </SafeAreaProvider>

@@ -16,6 +16,7 @@ import { useMutation } from "@tanstack/react-query";
 import colors from "@/constants/colors";
 import { usePremium } from "@/context/PremiumContext";
 import PremiumPaywallModal from "@/components/PremiumPaywallModal";
+import PremiumLockedScreen, { PremiumLoadingScreen } from "@/components/PremiumLockedScreen";
 import MagicalLoader from "@/components/MagicalLoader";
 import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/mediaPermissions";
 
@@ -328,7 +329,7 @@ export default function SkinAnalysisScreen() {
   });
 
   const analyse = () => {
-    if (!photo) return;
+    if (!isPremium || !photo) return;
     setError(null);
     mutation.mutate(photo);
   };
@@ -665,6 +666,14 @@ export default function SkinAnalysisScreen() {
 
   // ── Render ────────────────────────────────────────────────────────────────
 
+  if (premiumLoading) {
+    return (
+      <SafeAreaView style={s.container}>
+        <PremiumLoadingScreen />
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={s.container}>
       {/* Header */}
@@ -685,7 +694,12 @@ export default function SkinAnalysisScreen() {
         </View>
       </View>
 
-      {result ? renderResults() : renderUpload()}
+      {!isPremium ? (
+        <PremiumLockedScreen
+          subtitle="Unlock AI skin analysis and a personalised skincare routine with Premium."
+          onUnlock={() => setShowPaywall(true)}
+        />
+      ) : result ? renderResults() : renderUpload()}
 
       <MagicalLoader text="Analysing your skin..." fullScreen visible={mutation.isPending} />
 

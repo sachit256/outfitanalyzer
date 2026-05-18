@@ -133,7 +133,7 @@ export default function PremiumScreen() {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={s.upgradeBannerTitle}>Unlock StyleSense Premium</Text>
-                <Text style={s.upgradeBannerSub}>9 AI analysis tools · from $9.99/mo</Text>
+                <Text style={s.upgradeBannerSub}>9 AI analysis tools · from ₹799/mo</Text>
               </View>
             </View>
             <View style={s.upgradeCTA}>
