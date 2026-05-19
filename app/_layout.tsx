@@ -55,6 +55,9 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
         "facial-report",
         "premium",
         "skin-analysis",
+        "help-faq",
+        "privacy-policy",
+        "terms-of-use",
       ]);
       const inStackFlow = segments[0] != null && stackOutsideTabs.has(String(segments[0]));
 
@@ -87,6 +90,9 @@ function RootLayoutNav() {
         <Stack.Screen name="facial-report"  options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="premium"        options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="skin-analysis"  options={{ animation: "slide_from_right" }} />
+        <Stack.Screen name="help-faq"        options={{ animation: "slide_from_right" }} />
+        <Stack.Screen name="privacy-policy" options={{ animation: "slide_from_right" }} />
+        <Stack.Screen name="terms-of-use"   options={{ animation: "slide_from_right" }} />
       </Stack>
     </AuthGuard>
   );

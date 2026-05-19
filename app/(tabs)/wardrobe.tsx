@@ -1,18 +1,62 @@
-import React, { useEffect, useRef, useState, useCallback } from "react";
+import React, {
+  useEffect,
+  useRef,
+  useState,
+  useCallback,
+  useMemo,
+} from "react";
 import {
-  View, Text, StyleSheet, ScrollView, SafeAreaView, StatusBar,
-  TouchableOpacity, Animated, Platform, Image, Dimensions, Alert, Modal, Pressable,
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  SafeAreaView,
+  StatusBar,
+  TouchableOpacity,
+  Animated,
+  Platform,
+  Image,
+  Dimensions,
+  Alert,
+  Modal,
+  Pressable,
+  ActivityIndicator,
+  Easing,
 } from "react-native";
-import { useFocusEffect } from "expo-router";
-import { Plus, Shirt, Zap, X, Sparkles, Camera, ImageIcon, CheckCircle2, Circle, Info, Cloud, CloudOff } from "lucide-react-native";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useMutation } from "@tanstack/react-query";
+import Svg, { Polyline, Circle as SvgCircle } from "react-native-svg";
+import {
+  Plus,
+  Shirt,
+  Zap,
+  X,
+  Sparkles,
+  Camera,
+  ImageIcon,
+  CheckCircle2,
+  Circle,
+  Info,
+  Cloud,
+  CloudOff,
+  User,
+  RotateCcw,
+} from "lucide-react-native";
 import * as ImagePicker from "expo-image-picker";
 import { generateObject } from "@rork-ai/toolkit-sdk";
 import { z } from "zod";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import ActionBar from "@/components/ActionBar";
+import { useProfile } from "@/context/ProfileContext";
 import colors from "@/constants/colors";
 import { supabase, uploadWardrobeImage, deleteWardrobeImage, refreshWardrobeSignedUrl } from "@/supabase";
 import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/mediaPermissions";
+import {
+  loadStylePreferences,
+  buildPrefsPromptSnippet,
+  type StylePreferences,
+  DEFAULT_PREFS,
+} from "@/lib/stylePreferences";
 
 const ND = Platform.OS !== "web";
 const { width } = Dimensions.get("window");
@@ -41,6 +85,8 @@ type WardrobeItem = {
   imageUri: string;
   /** Supabase storage path — shared by all items from the same scan. */
   storagePath?: string;
+  /** Stable id for one photo scan (all items from the same pile share this). */
+  scanGroupId?: string;
   addedAt: string;
 };
 
@@ -64,6 +110,97 @@ const scanSchema = z.object({
   })).min(1).max(8),
 });
 
+const wardrobeInsightSchema = z.object({
+  personalized_summary: z.string(),
+  strengths: z.array(z.string()).min(2).max(6),
+  watchouts: z.array(z.string()).min(2).max(6),
+  suggested_looks: z.array(z.object({
+    title: z.string(),
+    description: z.string(),
+    pairing_pieces: z.array(z.string()).min(2).max(10),
+  })).min(2).max(5),
+});
+
+type WardrobeInsight = z.infer<typeof wardrobeInsightSchema>;
+
+async function fetchWardrobeItemInsight(
+  item: WardrobeItem,
+  prefs: StylePreferences,
+): Promise<WardrobeInsight> {
+  const prefsSnippet = buildPrefsPromptSnippet(prefs);
+  const insight = await generateObject({
+    messages: [{
+      role: "user",
+      content: [{
+        type: "text",
+        text:
+          `The user owns this wardrobe piece (labelled during a wardrobe photo scan).\n\n` +
+          `- Name on label: "${item.name}"\n` +
+          `- Category: ${item.category}\n` +
+          `- Declared colours / tones: ${item.color}\n` +
+          `- Style tag: ${item.style}\n` +
+          `- One-line visual cue from detection: "${item.description}"\n\n` +
+          `Task: Produce practical styling intelligence.\n` +
+          `Write a SHORT personalized_summary (4–6 sentences) as if advising this user directly — upbeat, credible, actionable.\n` +
+          `strengths: concrete reasons this piece can work FOR them considering their tastes (tie to vibes / colours / occasions / fit prefs when supplied).\n` +
+          `watchouts: thoughtful caveats — fit risk, clichés, clashes, upkeep, silhouette traps — still respectful.\n` +
+          `suggested_looks: outfits or occasions where they'd wear THIS piece prominently; each pairing_pieces lists 3–8 companion items (specific garment types/colours, not vague).\n\n` +
+          `If preferences are sparse, infer safe defaults.${prefsSnippet}`,
+      }],
+    }],
+    schema: wardrobeInsightSchema,
+  });
+  return insight as WardrobeInsight;
+}
+
+async function fetchWardrobeLookOnYou(
+  item: WardrobeItem,
+  profilePhotoUri: string,
+  insight?: WardrobeInsight,
+): Promise<string> {
+  const [myBase64, pieceBase64] = await Promise.all([
+    toBase64(profilePhotoUri),
+    toBase64(item.imageUri),
+  ]);
+
+  const pieceDesc =
+    `${item.name} (${item.color}, ${item.category}, ${item.style}). ${item.description}`;
+
+  let outfitExtras = "";
+  const styledLook = insight?.suggested_looks?.[0];
+  if (styledLook) {
+    outfitExtras =
+      `\n\nComplete the look inspired by "${styledLook.title}": ${styledLook.description}. ` +
+      `Companion pieces: ${styledLook.pairing_pieces.join(", ")}.`;
+  }
+
+  const prompt =
+    `ABSOLUTE PRIORITY: The person's face must remain 100% IDENTICAL to the person in the SECOND reference photo. ` +
+    `DO NOT change facial features, skin tone, face structure, or facial expression in ANY way.\n\n` +
+    `TWO reference images: FIRST = the wardrobe garment/piece. SECOND = the person who will wear it.\n\n` +
+    `Dress the person (second image) wearing this wardrobe piece from the first image: ${pieceDesc}.${outfitExtras}\n\n` +
+    `Apply ONLY clothing, outfit, and styling changes. The person must look exactly the same from the neck up — ` +
+    `same expression, eyes, nose, lips, and skin. Keep hair unchanged unless the outfit clearly requires a visible accessory.\n` +
+    `Photorealistic three-quarter or full-body fashion photo, flattering natural lighting, simple clean background.\n\n` +
+    `RULES: Zero face modifications. Only change outfit and styling as described.`;
+
+  const res = await fetch("https://toolkit.rork.com/images/edit/", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      prompt,
+      images: [
+        { type: "image", image: pieceBase64 },
+        { type: "image", image: myBase64 },
+      ],
+      aspectRatio: "3:4",
+    }),
+  });
+  if (!res.ok) throw new Error("Look preview generation failed");
+  const data = await res.json();
+  return `data:${data.image.mimeType};base64,${data.image.base64Data}`;
+}
+
 // ── Constants ─────────────────────────────────────────────────────────────────
 
 const CATEGORIES = ["All", "Tops", "Bottoms", "Dresses", "Outerwear", "Shoes", "Accessories"];
@@ -72,6 +209,36 @@ const CAT_COLORS: Record<string, string> = {
   Tops: colors.primary, Bottoms: "#5B9BD5", Dresses: colors.accent,
   Outerwear: "#7B8C5E", Shoes: "#B07D4A", Accessories: "#9B6BB5",
 };
+
+function wardrobeGroupKey(item: WardrobeItem): string {
+  if (item.scanGroupId) return item.scanGroupId;
+  if (item.storagePath) return `path:${item.storagePath}`;
+  return `solo:${item.id}`;
+}
+
+function sortScanPeers(group: WardrobeItem[]): WardrobeItem[] {
+  return [...group].sort((a, b) => a.addedAt.localeCompare(b.addedAt) || a.id.localeCompare(b.id));
+}
+
+function peersMatchingItem(allItems: WardrobeItem[], item: WardrobeItem): WardrobeItem[] {
+  const k = wardrobeGroupKey(item);
+  return sortScanPeers(allItems.filter((i) => wardrobeGroupKey(i) === k));
+}
+
+function clamp(n: number, lo: number, hi: number) {
+  return Math.max(lo, Math.min(hi, n));
+}
+
+const ORBITAL_STAGE_W = width - 28;
+/** Tall enough for orbital labels outside a centered photo — avoid cropping callouts */
+const ORBITAL_STAGE_H = Math.min(
+  Math.round(width * 1.42),
+  560,
+);
+
+const ORBIT_LABEL_PILL_W = 136;
+/** Matches Rork image-edit `aspectRatio: "3:4"` for wardrobe look previews */
+const LOOK_PREVIEW_ASPECT = 3 / 4;
 
 // ── Image → base64 ───────────────────────────────────────────────────────────
 
@@ -128,6 +295,8 @@ async function toBase64(uri: string): Promise<string> {
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export default function WardrobeScreen() {
+  const router = useRouter();
+  const { profilePhoto, refreshProfile } = useProfile();
   const [items,         setItems]         = useState<WardrobeItem[]>([]);
   const [filter,        setFilter]        = useState("All");
   const [loading,       setLoading]       = useState(true);
@@ -142,12 +311,19 @@ export default function WardrobeScreen() {
   const [selectedIdxs,  setSelectedIdxs]  = useState<Set<number>>(new Set());
   const [pendingBase64, setPendingBase64] = useState<string | null>(null);
   const [viewItem,      setViewItem]      = useState<WardrobeItem | null>(null);
+  const [stackGroup,    setStackGroup]    = useState<WardrobeItem[] | null>(null);
+  const [wardrobeInsights, setWardrobeInsights] = useState<Partial<Record<string, WardrobeInsight>>>({});
+  const [wardrobeLookPreviews, setWardrobeLookPreviews] = useState<Partial<Record<string, string>>>({});
+
+  const prefsRef               = useRef<StylePreferences>({ ...DEFAULT_PREFS });
+  const orbitUiOpacityRef      = useRef(new Animated.Value(0)).current;
+  const orbitConnectorPulseRef = useRef(new Animated.Value(0.92)).current;
 
   const scanLine    = useRef(new Animated.Value(0)).current;
   const scanOpacity = useRef(new Animated.Value(0)).current;
   const scanScale   = useRef(new Animated.Value(0.92)).current;
   const cornerAnim  = useRef(new Animated.Value(0)).current;
-  const gridFade    = useRef(new Animated.Value(0)).current;
+  const gridFade    = useRef(new Animated.Value(1)).current;
   const emptyFloat  = useRef(new Animated.Value(0)).current;
   const emptyPulse  = useRef(new Animated.Value(0)).current;
   const emptyPulseScale = useRef(new Animated.Value(1)).current;
@@ -163,7 +339,11 @@ export default function WardrobeScreen() {
 
   useFocusEffect(useCallback(() => {
     loadItems();
-  }, []));
+    void refreshProfile();
+    void loadStylePreferences().then((p) => {
+      prefsRef.current = p;
+    });
+  }, [refreshProfile]));
 
   /** After native modal is gone — avoid InteractionManager (waits on unrelated work → 1–2s lag). */
   const flushPendingImagePicker = useCallback(() => {
@@ -280,6 +460,103 @@ export default function WardrobeScreen() {
     return () => clearInterval(interval);
   }, [scanning]);
 
+  const viewItemPeers = useMemo(
+    () => (viewItem ? peersMatchingItem(items, viewItem) : []),
+    [items, viewItem],
+  );
+
+  const wardrobeInsightMutation = useMutation({
+    mutationFn: (item: WardrobeItem) => fetchWardrobeItemInsight(item, prefsRef.current),
+    retry: false,
+    onSuccess: (data, item) => {
+      setWardrobeInsights((prev) => ({ ...prev, [item.id]: data }));
+    },
+  });
+
+  const wardrobeLookMutation = useMutation({
+    mutationFn: ({
+      item,
+      profileUri,
+      insight,
+    }: {
+      item: WardrobeItem;
+      profileUri: string;
+      insight?: WardrobeInsight;
+    }) => fetchWardrobeLookOnYou(item, profileUri, insight),
+    retry: false,
+    onSuccess: (uri, { item }) => {
+      setWardrobeLookPreviews((prev) => ({ ...prev, [item.id]: uri }));
+    },
+  });
+
+  useEffect(() => {
+    if (!viewItem) return;
+    if (wardrobeInsights[viewItem.id]) return;
+    const pending =
+      wardrobeInsightMutation.isPending
+      && wardrobeInsightMutation.variables?.id === viewItem.id;
+    if (pending) return;
+    wardrobeInsightMutation.mutate(viewItem);
+    // mutate is intentionally triggered when cache map updates — avoid unstable mutation refs in deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewItem?.id, wardrobeInsights]);
+
+  useEffect(() => {
+    if (!viewItem || !profilePhoto) return;
+    if (wardrobeLookPreviews[viewItem.id]) return;
+    const pending =
+      wardrobeLookMutation.isPending
+      && wardrobeLookMutation.variables?.item.id === viewItem.id;
+    if (pending) return;
+
+    const insightPending =
+      wardrobeInsightMutation.isPending
+      && wardrobeInsightMutation.variables?.id === viewItem.id;
+    const insight = wardrobeInsights[viewItem.id];
+    if (insightPending && !insight) return;
+
+    wardrobeLookMutation.mutate({
+      item: viewItem,
+      profileUri: profilePhoto,
+      insight,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewItem?.id, profilePhoto, wardrobeInsights, wardrobeLookPreviews]);
+
+  useEffect(() => {
+    orbitUiOpacityRef.setValue(0);
+    if (!stackGroup?.length) return;
+
+    Animated.spring(orbitUiOpacityRef, {
+      toValue: 1,
+      useNativeDriver: true,
+      friction: 11,
+      tension: 72,
+    }).start();
+
+    const pulseLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(orbitConnectorPulseRef, {
+          toValue: 0.45,
+          duration: 1550,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(orbitConnectorPulseRef, {
+          toValue: 1,
+          duration: 1550,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    pulseLoop.start();
+    return () => {
+      pulseLoop.stop();
+      orbitConnectorPulseRef.setValue(0.92);
+    };
+  }, [stackGroup, orbitUiOpacityRef, orbitConnectorPulseRef]);
+
   // ── Scan animation ──────────────────────────────────────────────────────────
 
   const startScanAnimation = (uri: string) => {
@@ -374,6 +651,7 @@ export default function WardrobeScreen() {
       description: d.description,
       imageUri:    base64,   // immediate — shown before upload completes
       addedAt:     now,
+      scanGroupId: scanId,
     }));
 
     // ── Phase 1: instant add ──────────────────────────────────────────────────
@@ -391,7 +669,7 @@ export default function WardrobeScreen() {
       setItems(prev => {
         const updated = prev.map(item =>
           itemIds.has(item.id)
-            ? { ...item, imageUri: result.signedUrl, storagePath: result.path }
+            ? { ...item, imageUri: result.signedUrl, storagePath: result.path, scanGroupId: item.scanGroupId ?? scanId }
             : item
         );
         AsyncStorage.setItem(WARDROBE_KEY, JSON.stringify(updated));
@@ -413,7 +691,8 @@ export default function WardrobeScreen() {
   const toggleDetected = (idx: number) => {
     setSelectedIdxs(prev => {
       const next = new Set(prev);
-      next.has(idx) ? next.delete(idx) : next.add(idx);
+      if (next.has(idx)) next.delete(idx);
+      else next.add(idx);
       return next;
     });
   };
@@ -489,15 +768,134 @@ export default function WardrobeScreen() {
     });
   };
 
+  const removeScanGroup = (group: WardrobeItem[]) => {
+    const ids = new Set(group.map((i) => i.id));
+    const path = group[0]?.storagePath;
+    setStackGroup(null);
+    setItems((prev) => {
+      const updated = prev.filter((i) => !ids.has(i.id));
+      if (path) {
+        const stillUsed = updated.some((i) => i.storagePath === path);
+        if (!stillUsed) deleteWardrobeImage(path);
+      }
+      AsyncStorage.setItem(WARDROBE_KEY, JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  const confirmRemoveGroup = (group: WardrobeItem[]) => {
+    Alert.alert(
+      "Remove stack",
+      `Remove all ${group.length} items from this photo?`,
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Remove all", style: "destructive", onPress: () => removeScanGroup(group) },
+      ],
+    );
+  };
+
   // ── Derived ─────────────────────────────────────────────────────────────────
 
-  const filtered    = filter === "All" ? items : items.filter(i => i.category === filter);
+  const filteredItems =
+    filter === "All" ? items : items.filter((i) => i.category === filter);
+  const groupMap = new Map<string, WardrobeItem[]>();
+  for (const it of filteredItems) {
+    const k = wardrobeGroupKey(it);
+    const arr = groupMap.get(k) ?? [];
+    arr.push(it);
+    groupMap.set(k, arr);
+  }
+  const gridGroupOrder: string[] = [];
+  const seenGroupKeys = new Set<string>();
+  for (const it of filteredItems) {
+    const k = wardrobeGroupKey(it);
+    if (!seenGroupKeys.has(k)) {
+      seenGroupKeys.add(k);
+      gridGroupOrder.push(k);
+    }
+  }
+  const gridGroups = gridGroupOrder.map((k) => groupMap.get(k)!);
+
   const cloudCount  = items.filter(i => !!i.storagePath).length;
   const scanLineY   = scanLine.interpolate({ inputRange: [0, 1], outputRange: [0, 260] });
   const cornerOp    = cornerAnim.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] });
   const emptyFloatY = emptyFloat.interpolate({ inputRange: [0, 1], outputRange: [0, -5] });
   const emptyGlow   = emptyPulse.interpolate({ inputRange: [0, 1], outputRange: [0.05, 0.16] });
   const addBtnOp    = addBtnGlow.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] });
+
+  const orbitalLayout = useMemo(() => {
+    if (!stackGroup?.length) return null;
+    const sortedOrb = sortScanPeers(stackGroup);
+    const n = sortedOrb.length;
+    const cx = ORBITAL_STAGE_W / 2;
+    const imgW = Math.min(ORBITAL_STAGE_W - 40, Math.min(width - 52, 300));
+    const imgH = Math.min(imgW * 1.15, Math.min(316, ORBITAL_STAGE_H * 0.56));
+    const topPadImg = Math.max(26, Math.round((ORBITAL_STAGE_H - imgH) * 0.28));
+    const cyImg = topPadImg + imgH / 2;
+    const Rout = clamp(
+      Math.min(ORBITAL_STAGE_W * 0.43, 138 + Math.min(n, 6) * 6),
+      imgW / 2 + 40,
+      182,
+    );
+    const pillH = 44;
+    const pillMidY = pillH / 2;
+
+    const labels = sortedOrb.map((item, i) => {
+      const theta = -Math.PI / 2 + (2 * Math.PI * i) / Math.max(n, 1);
+      const lxRaw = cx + Rout * Math.cos(theta);
+      const ly = cyImg + Rout * Math.sin(theta);
+      const ix = clamp(
+        cx + Math.cos(theta) * (imgW / 2) * 0.92,
+        cx - imgW / 2 + 8,
+        cx + imgW / 2 - 8,
+      );
+      const iy = clamp(
+        cyImg + Math.sin(theta) * (imgH / 2) * 0.92,
+        topPadImg + 8,
+        topPadImg + imgH - 8,
+      );
+      const left = clamp(lxRaw - ORBIT_LABEL_PILL_W / 2, 8, ORBITAL_STAGE_W - ORBIT_LABEL_PILL_W - 8);
+      const top = clamp(ly - pillMidY, 8, ORBITAL_STAGE_H - pillH - 8);
+      const pillCx = left + ORBIT_LABEL_PILL_W / 2;
+      const pillCy = top + pillMidY;
+      const lineStartX = pillCx >= cx ? left + 12 : left + ORBIT_LABEL_PILL_W - 12;
+      const polyPts = `${lineStartX},${pillCy} ${ix},${pillCy} ${ix},${iy}`;
+      const catTint = CAT_COLORS[item.category] || colors.primary;
+      return {
+        item,
+        left,
+        top,
+        ix,
+        iy,
+        polyPts,
+        catTint,
+      };
+    });
+
+    return {
+      sortedOrb,
+      photoUri: sortedOrb[0].imageUri,
+      cx,
+      cyImg,
+      imgW,
+      imgH,
+      topPadImg,
+      labels,
+    };
+  }, [stackGroup]);
+
+  const activeInsightData = viewItem ? wardrobeInsights[viewItem.id] : undefined;
+  const activeLookPreview = viewItem ? wardrobeLookPreviews[viewItem.id] : undefined;
+
+  const requestLookPreview = (item: WardrobeItem, force = false) => {
+    if (!profilePhoto) return;
+    if (!force && wardrobeLookPreviews[item.id]) return;
+    wardrobeLookMutation.mutate({
+      item,
+      profileUri: profilePhoto,
+      insight: wardrobeInsights[item.id],
+    });
+  };
 
   // ── Render ───────────────────────────────────────────────────────────────────
 
@@ -667,85 +1065,343 @@ export default function WardrobeScreen() {
 
       {/* ── Item detail modal ── */}
       <Modal visible={!!viewItem} transparent animationType="fade" onRequestClose={() => setViewItem(null)}>
-        <TouchableOpacity style={styles.detailOverlay} activeOpacity={1} onPress={() => setViewItem(null)}>
-          <TouchableOpacity activeOpacity={1} style={styles.detailSheet} onPress={() => {}}>
+        <View style={styles.detailOverlay}>
+          <Pressable style={styles.detailFlexDismiss} onPress={() => setViewItem(null)} />
+          <View style={styles.detailSheet}>
             {viewItem && (
               <>
                 <TouchableOpacity style={styles.detailClose} onPress={() => setViewItem(null)}>
                   <X size={16} color={colors.textMuted} strokeWidth={2} />
                 </TouchableOpacity>
-                <Image source={{ uri: viewItem.imageUri }} style={styles.detailImg} resizeMode="contain" />
-                <View style={styles.detailBody}>
-                  <View style={styles.detailNameRow}>
-                    <Text style={styles.detailName}>{viewItem.name}</Text>
-                    <View style={[styles.detailCatBadge, { backgroundColor: (CAT_COLORS[viewItem.category] || colors.primary) + "22" }]}>
-                      <Text style={[styles.detailCatTxt, { color: CAT_COLORS[viewItem.category] || colors.primary }]}>{viewItem.category}</Text>
+
+                <ScrollView
+                  style={styles.detailScroll}
+                  contentContainerStyle={styles.detailScrollInner}
+                  nestedScrollEnabled
+                  keyboardShouldPersistTaps="handled"
+                  showsVerticalScrollIndicator={false}
+                >
+                  {viewItemPeers.length > 1 ? (
+                    <View style={[styles.detailMultiBanner, { borderLeftColor: CAT_COLORS[viewItem.category] || colors.primary }]}>
+                      <Shirt size={18} color={CAT_COLORS[viewItem.category] || colors.primary} strokeWidth={2} />
+                      <View style={styles.detailMultiBannerText}>
+                        <Text style={styles.detailMultiKicker}>Piece from photo scan</Text>
+                        <Text style={styles.detailMultiTitle} numberOfLines={2}>{viewItem.name}</Text>
+                        <Text style={styles.detailMultiCaption}>
+                          Labels around the Explore view point to detected items sharing this image.
+                        </Text>
+                      </View>
+                    </View>
+                  ) : null}
+
+                  <Image source={{ uri: viewItem.imageUri }} style={styles.detailImg} resizeMode="contain" />
+
+                  <View style={styles.detailBody}>
+                    <View style={styles.detailNameRow}>
+                      <Text style={styles.detailName}>{viewItem.name}</Text>
+                      <View style={[styles.detailCatBadge, { backgroundColor: (CAT_COLORS[viewItem.category] || colors.primary) + "22" }]}>
+                        <Text style={[styles.detailCatTxt, { color: CAT_COLORS[viewItem.category] || colors.primary }]}>{viewItem.category}</Text>
+                      </View>
+                    </View>
+                    <Text style={styles.detailMeta}>{viewItem.color} · {viewItem.style}</Text>
+                    {!!viewItem.description ? (
+                      <View style={styles.detailDescRow}>
+                        <Info size={12} color={colors.textMuted} strokeWidth={2} />
+                        <Text style={styles.detailDesc}>{viewItem.description}</Text>
+                      </View>
+                    ) : null}
+                    <View style={styles.detailFooterRow}>
+                      <Text style={styles.detailDate}>
+                        Added {new Date(viewItem.addedAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
+                      </Text>
+                      {viewItem.storagePath ? (
+                        <View style={styles.cloudBadge}>
+                          <Cloud size={11} color={colors.success} strokeWidth={2} />
+                          <Text style={styles.cloudBadgeTxt}>Cloud</Text>
+                        </View>
+                      ) : (
+                        <View style={styles.cloudBadge}>
+                          <CloudOff size={11} color={colors.textMuted} strokeWidth={2} />
+                          <Text style={[styles.cloudBadgeTxt, { color: colors.textMuted }]}>Local only</Text>
+                        </View>
+                      )}
                     </View>
                   </View>
-                  <Text style={styles.detailMeta}>{viewItem.color} · {viewItem.style}</Text>
-                  {!!viewItem.description && (
-                    <View style={styles.detailDescRow}>
-                      <Info size={12} color={colors.textMuted} strokeWidth={2} />
-                      <Text style={styles.detailDesc}>{viewItem.description}</Text>
+
+                  <View style={styles.detailAiWrap}>
+                    <View style={styles.detailAiHeadingRow}>
+                      <Sparkles size={14} color={colors.primary} strokeWidth={2.2} />
+                      <Text style={styles.detailAiHeading}>Personal style breakdown</Text>
                     </View>
-                  )}
-                  <View style={styles.detailFooterRow}>
-                    <Text style={styles.detailDate}>
-                      Added {new Date(viewItem.addedAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
+                    <Text style={styles.detailAiSubheading}>
+                      Powered by AI using this piece plus your Style Preferences from Profile.
                     </Text>
-                    {viewItem.storagePath
-                      ? <View style={styles.cloudBadge}><Cloud size={11} color={colors.success} strokeWidth={2} /><Text style={styles.cloudBadgeTxt}>Cloud</Text></View>
-                      : <View style={styles.cloudBadge}><CloudOff size={11} color={colors.textMuted} strokeWidth={2} /><Text style={[styles.cloudBadgeTxt, { color: colors.textMuted }]}>Local only</Text></View>
-                    }
+
+                    {(wardrobeInsightMutation.isPending
+                      && wardrobeInsightMutation.variables?.id === viewItem.id
+                      && !activeInsightData) ? (
+                        <ActivityIndicator style={styles.detailAiSpinner} color={colors.primary} size="large" />
+                      ) : null}
+
+                    {wardrobeInsightMutation.isError && !activeInsightData ? (
+                      <TouchableOpacity
+                        style={styles.detailAiRetryBtn}
+                        onPress={() => wardrobeInsightMutation.mutate(viewItem)}
+                        activeOpacity={0.82}
+                      >
+                        <Sparkles size={14} color={colors.bg} strokeWidth={2} />
+                        <Text style={styles.detailAiRetryTxt}>Generate style insight</Text>
+                      </TouchableOpacity>
+                    ) : null}
+
+                    {activeInsightData ? (
+                      <>
+                        <Text style={styles.detailAiSummary}>{activeInsightData.personalized_summary}</Text>
+
+                        <Text style={styles.detailAiBlockTitle}>Strengths — what works well</Text>
+                        {activeInsightData.strengths.map((ln, ix) => (
+                          <Text key={`s-${ix}`} style={styles.detailAiBulletGood}>• {ln}</Text>
+                        ))}
+
+                        <Text style={[styles.detailAiBlockTitle, styles.detailAiBlockTitleSpaced]}>Watch-outs — tweak mindfully</Text>
+                        {activeInsightData.watchouts.map((ln, ix) => (
+                          <Text key={`w-${ix}`} style={styles.detailAiBulletCaution}>• {ln}</Text>
+                        ))}
+
+                        <Text style={[styles.detailAiBlockTitle, styles.detailLooksTitle]}>Suggested outfits using this piece</Text>
+                        {activeInsightData.suggested_looks.map((look, ix) => (
+                          <View key={`lk-${ix}`} style={styles.detailLookCard}>
+                            <Text style={styles.detailLookTitle}>{look.title}</Text>
+                            <Text style={styles.detailLookDesc}>{look.description}</Text>
+                            <View style={styles.detailLookPieces}>
+                              {look.pairing_pieces.map((piece, ji) => (
+                                <Text key={`p-${ji}`} style={styles.detailLookPiece}>{piece}</Text>
+                              ))}
+                            </View>
+                          </View>
+                        ))}
+                      </>
+                    ) : null}
+
+                    <View style={styles.detailLookOnYouSection}>
+                      <View style={styles.detailAiHeadingRow}>
+                        <User size={14} color={colors.primary} strokeWidth={2.2} />
+                        <Text style={styles.detailAiHeading}>You in this piece</Text>
+                      </View>
+                      <Text style={styles.detailLookOnYouSub}>
+                        AI preview from your Profile photo face and expression stay exactly the same.
+                      </Text>
+
+                      {!profilePhoto ? (
+                        <TouchableOpacity
+                          style={styles.detailLookOnYouCta}
+                          onPress={() => router.navigate("/(tabs)/profile" as never)}
+                          activeOpacity={0.85}
+                        >
+                          <Text style={styles.detailLookOnYouCtaTxt}>
+                            Add My Photo in Profile to see yourself wearing this item
+                          </Text>
+                        </TouchableOpacity>
+                      ) : null}
+
+                      {profilePhoto
+                        && wardrobeLookMutation.isPending
+                        && wardrobeLookMutation.variables?.item.id === viewItem.id
+                        && !activeLookPreview ? (
+                          <View style={styles.detailLookOnYouLoading}>
+                            <ActivityIndicator color={colors.primary} size="small" />
+                            <Text style={styles.detailLookOnYouLoadingTxt}>
+                              Styling this piece on you…
+                            </Text>
+                          </View>
+                        ) : null}
+
+                      {profilePhoto && wardrobeLookMutation.isError && !activeLookPreview ? (
+                        <TouchableOpacity
+                          style={styles.detailAiRetryBtn}
+                          onPress={() => requestLookPreview(viewItem, true)}
+                          activeOpacity={0.82}
+                        >
+                          <Sparkles size={14} color={colors.bg} strokeWidth={2} />
+                          <Text style={styles.detailAiRetryTxt}>Generate your look</Text>
+                        </TouchableOpacity>
+                      ) : null}
+
+                      {profilePhoto && activeLookPreview ? (
+                        <>
+                          <View style={styles.detailLookOnYouImgWrap}>
+                            <Image
+                              source={{ uri: activeLookPreview }}
+                              style={[
+                                styles.detailLookOnYouImg,
+                                wardrobeLookMutation.isPending
+                                  && wardrobeLookMutation.variables?.item.id === viewItem.id
+                                  ? { opacity: 0.35 }
+                                  : null,
+                              ]}
+                              resizeMode="cover"
+                            />
+                            {wardrobeLookMutation.isPending
+                              && wardrobeLookMutation.variables?.item.id === viewItem.id ? (
+                                <View style={styles.detailLookOnYouImgPending}>
+                                  <ActivityIndicator color={colors.primary} size="large" />
+                                </View>
+                              ) : null}
+                          </View>
+                          <View style={styles.detailLookOnYouActions}>
+                            <View style={styles.detailFaceBadge}>
+                              <Sparkles size={10} color={colors.primary} strokeWidth={2} />
+                              <Text style={styles.detailFaceBadgeTxt}>Face preserved</Text>
+                            </View>
+                            <TouchableOpacity
+                              style={styles.detailLookOnYouRegen}
+                              onPress={() => requestLookPreview(viewItem, true)}
+                              disabled={wardrobeLookMutation.isPending}
+                              activeOpacity={0.82}
+                            >
+                              <RotateCcw size={13} color={colors.textSecondary} strokeWidth={2} />
+                              <Text style={styles.detailLookOnYouRegenTxt}>Regenerate</Text>
+                            </TouchableOpacity>
+                          </View>
+                        </>
+                      ) : null}
+                    </View>
                   </View>
+
                   <TouchableOpacity style={styles.detailRemoveBtn} onPress={() => confirmRemove(viewItem)} activeOpacity={0.8}>
                     <X size={14} color={colors.accent} strokeWidth={2.5} />
                     <Text style={styles.detailRemoveTxt}>Remove from Wardrobe</Text>
                   </TouchableOpacity>
-                </View>
+                </ScrollView>
               </>
             )}
-          </TouchableOpacity>
-        </TouchableOpacity>
+          </View>
+        </View>
       </Modal>
 
-      {/* ── Action bar ── */}
-      <ActionBar
-        title="Wardrobe"
-        subtitle={
-          syncing
-            ? `Syncing ${cloudCount} item${cloudCount !== 1 ? "s" : ""} to cloud…`
-            : `${items.length} item${items.length !== 1 ? "s" : ""} · ${cloudCount} in cloud`
-        }
-        rightContent={
-          <Animated.View style={{ transform: [{ scale: addBtnScale }] }}>
-            <TouchableOpacity style={styles.addBtn} onPress={handleAdd} disabled={scanning} activeOpacity={0.85}>
-              <Animated.View style={[styles.addBtnGlow, { opacity: addBtnOp }]} />
-              <Plus size={20} color={colors.bg} strokeWidth={2.5} />
-            </TouchableOpacity>
-          </Animated.View>
-        }
-      />
+      {/* ── Collection explore: shared photo + orbital labels ── */}
+      <Modal visible={!!stackGroup?.length} transparent animationType="fade" onRequestClose={() => setStackGroup(null)}>
+        <View style={styles.stackModalRoot}>
+          <Pressable style={styles.stackTapDismiss} onPress={() => setStackGroup(null)} />
+          <View style={styles.stackModalContent} pointerEvents="box-none">
+            <View style={styles.stackModalHeader}>
+              <Text style={styles.stackModalTitle}>
+                {orbitalLayout ? `${orbitalLayout.sortedOrb.length} pieces · one wardrobe photo` : "Pieces in this photo"}
+              </Text>
+              <Text style={styles.stackModalSub}>
+                Callouts point at the photo · tap a label (not the image) for AI style notes
+              </Text>
+            </View>
+            {orbitalLayout ? (
+              <View style={[styles.orbitalStage, { width: ORBITAL_STAGE_W, height: ORBITAL_STAGE_H }]}>
+                <View
+                  style={[
+                    styles.orbitalImageFrame,
+                    {
+                      width: orbitalLayout.imgW,
+                      height: orbitalLayout.imgH,
+                      left: orbitalLayout.cx - orbitalLayout.imgW / 2,
+                      top: orbitalLayout.topPadImg,
+                    },
+                  ]}
+                  pointerEvents="none"
+                >
+                  <Image source={{ uri: orbitalLayout.photoUri }} style={styles.orbitalImageInner} resizeMode="cover" />
+                </View>
 
-      {/* ── Category filter ── */}
-      {items.length > 0 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-          {CATEGORIES.map(cat => (
-            <TouchableOpacity
-              key={cat}
-              style={[styles.filterPill, filter === cat && styles.filterPillActive]}
-              onPress={() => setFilter(cat)}
-              activeOpacity={0.8}
-            >
-              <Text style={[styles.filterText, filter === cat && styles.filterTextActive]}>{cat}</Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-      )}
+                <Animated.View style={[styles.orbitalSvgWrap, { opacity: orbitConnectorPulseRef }]} pointerEvents="none">
+                  <Svg width={ORBITAL_STAGE_W} height={ORBITAL_STAGE_H}>
+                    {orbitalLayout.labels.map(({ polyPts, catTint, ix, iy }, idx) => (
+                      <Polyline
+                        key={`orb-line-${idx}`}
+                        points={polyPts}
+                        fill="none"
+                        stroke={catTint}
+                        strokeOpacity={0.72}
+                        strokeWidth={2.25}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    ))}
+                    {orbitalLayout.labels.map(({ ix, iy, catTint }, idx) => (
+                      <SvgCircle
+                        key={`orb-tip-${idx}`}
+                        cx={ix}
+                        cy={iy}
+                        r={4}
+                        fill={catTint}
+                        fillOpacity={0.92}
+                      />
+                    ))}
+                  </Svg>
+                </Animated.View>
 
-      {/* ── Empty state ── */}
-      {!loading && items.length === 0 && !scanning && (
-        <View style={styles.emptyWrap}>
+                <Animated.View style={[styles.orbitalLabelLayer, { opacity: orbitUiOpacityRef }]} pointerEvents="box-none">
+                  {orbitalLayout.labels.map(({ item, left, top, catTint }) => (
+                    <TouchableOpacity
+                      key={item.id}
+                      style={[styles.orbitalNamePill, { left, top, borderColor: `${catTint}BB` }]}
+                      onPress={() => {
+                        setStackGroup(null);
+                        setViewItem(item);
+                      }}
+                      activeOpacity={0.9}
+                    >
+                      <View style={[styles.orbitalNameDot, { backgroundColor: catTint }]} />
+                      <Text style={styles.orbitalNameTxt} numberOfLines={3}>{item.name}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </Animated.View>
+              </View>
+            ) : null}
+          </View>
+        </View>
+      </Modal>
+
+      {/* ── Action bar + filters + list (column fills screen) ── */}
+      <View style={styles.mainColumn}>
+        <ActionBar
+          dense
+          title="Wardrobe"
+          subtitle={
+            syncing
+              ? `Syncing ${cloudCount} item${cloudCount !== 1 ? "s" : ""} to cloud…`
+              : `${items.length} item${items.length !== 1 ? "s" : ""} · ${cloudCount} in cloud`
+          }
+          rightContent={
+            <Animated.View style={{ transform: [{ scale: addBtnScale }] }}>
+              <TouchableOpacity style={styles.addBtn} onPress={handleAdd} disabled={scanning} activeOpacity={0.85}>
+                <Animated.View style={[styles.addBtnGlow, { opacity: addBtnOp }]} />
+                <Plus size={20} color={colors.bg} strokeWidth={2.5} />
+              </TouchableOpacity>
+            </Animated.View>
+          }
+        />
+
+        {/* ── Category filter ── */}
+        {items.length > 0 && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filterRow}
+            style={styles.filterScroll}
+          >
+            {CATEGORIES.map(cat => (
+              <TouchableOpacity
+                key={cat}
+                style={[styles.filterPill, filter === cat && styles.filterPillActive]}
+                onPress={() => setFilter(cat)}
+                activeOpacity={0.8}
+              >
+                <Text style={[styles.filterText, filter === cat && styles.filterTextActive]}>{cat}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        )}
+
+        {/* ── Empty state ── */}
+        {!loading && items.length === 0 && !scanning && (
+          <View style={styles.emptyWrap}>
           <View style={styles.emptyEmblemClip}>
             <Animated.View style={[styles.emptyEmblemStage, { transform: [{ translateY: emptyFloatY }] }]}>
               <Animated.View style={[styles.emptyIconGlow, { opacity: emptyGlow }]} />
@@ -786,49 +1442,87 @@ export default function WardrobeScreen() {
             <Text style={styles.scanNowText}>Scan First Item</Text>
           </TouchableOpacity>
         </View>
-      )}
+        )}
 
-      {/* ── Wardrobe grid ── */}
-      {items.length > 0 && (
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.grid}>
-          {filtered.length === 0 ? (
+        {/* ── Wardrobe grid ── */}
+        {items.length > 0 && (
+        <ScrollView
+          style={styles.gridScroll}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.grid}
+        >
+          {gridGroups.length === 0 ? (
             <View style={styles.noFilter}>
               <Text style={styles.noFilterText}>No {filter} items yet — tap + to add one.</Text>
             </View>
           ) : (
             <View style={styles.gridRow}>
-              {filtered.map((item, i) => (
-                <TouchableOpacity key={item.id} activeOpacity={0.9} onPress={() => setViewItem(item)}>
-                  <Animated.View style={[styles.tile, { opacity: i < 4 ? gridFade : 1 }]}>
-                    <Image source={{ uri: item.imageUri }} style={styles.tileImg} resizeMode="cover" />
-                    <TouchableOpacity
-                      style={styles.tileRemove}
-                      onPress={() => confirmRemove(item)}
-                      hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
-                    >
-                      <X size={12} color="#fff" strokeWidth={2.5} />
+              {gridGroups.map((group, i) => {
+                const gkey = wardrobeGroupKey(group[0]);
+                if (group.length === 1) {
+                  const item = group[0];
+                  return (
+                    <TouchableOpacity key={item.id} activeOpacity={0.9} onPress={() => setViewItem(item)}>
+                      <Animated.View style={[styles.tile, { opacity: i < 4 ? gridFade : 1 }]}>
+                        <Image source={{ uri: item.imageUri }} style={styles.tileImg} resizeMode="cover" />
+                        <TouchableOpacity
+                          style={styles.tileRemove}
+                          onPress={() => confirmRemove(item)}
+                          hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
+                        >
+                          <X size={12} color="#fff" strokeWidth={2.5} />
+                        </TouchableOpacity>
+                        <View style={[styles.tileCatBadge, { backgroundColor: (CAT_COLORS[item.category] || colors.primary) + "DD" }]}>
+                          <Text style={styles.tileCatText}>{item.category}</Text>
+                        </View>
+                        {item.storagePath && (
+                          <View style={styles.tileCloud}>
+                            <Cloud size={9} color={colors.success} strokeWidth={2.5} />
+                          </View>
+                        )}
+                        <View style={styles.tileFooter}>
+                          <Text style={styles.tileName} numberOfLines={1}>{item.name}</Text>
+                          <Text style={styles.tileColor} numberOfLines={1}>{item.color} · {item.style}</Text>
+                        </View>
+                      </Animated.View>
                     </TouchableOpacity>
-                    <View style={[styles.tileCatBadge, { backgroundColor: (CAT_COLORS[item.category] || colors.primary) + "DD" }]}>
-                      <Text style={styles.tileCatText}>{item.category}</Text>
-                    </View>
-                    {/* Cloud sync indicator on tile */}
-                    {item.storagePath && (
-                      <View style={styles.tileCloud}>
-                        <Cloud size={9} color={colors.success} strokeWidth={2.5} />
+                  );
+                }
+                const photo = group[0].imageUri;
+                const clouded = group.some((x) => !!x.storagePath);
+                return (
+                  <TouchableOpacity key={gkey} activeOpacity={0.9} onPress={() => setStackGroup(sortScanPeers(group))}>
+                    <Animated.View style={[styles.tile, styles.stackTile, { opacity: i < 4 ? gridFade : 1 }]}>
+                      <Image source={{ uri: photo }} style={styles.tileImg} resizeMode="cover" />
+                      <View style={styles.stackGridBadge}>
+                        <Text style={styles.stackGridBadgeTxt}>{group.length}</Text>
                       </View>
-                    )}
-                    <View style={styles.tileFooter}>
-                      <Text style={styles.tileName} numberOfLines={1}>{item.name}</Text>
-                      <Text style={styles.tileColor} numberOfLines={1}>{item.color} · {item.style}</Text>
-                    </View>
-                  </Animated.View>
-                </TouchableOpacity>
-              ))}
+                      <TouchableOpacity
+                        style={styles.tileRemove}
+                        onPress={() => confirmRemoveGroup(group)}
+                        hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
+                      >
+                        <X size={12} color="#fff" strokeWidth={2.5} />
+                      </TouchableOpacity>
+                      {clouded && (
+                        <View style={styles.tileCloud}>
+                          <Cloud size={9} color={colors.success} strokeWidth={2.5} />
+                        </View>
+                      )}
+                      <View style={styles.tileFooter}>
+                        <Text style={styles.tileName} numberOfLines={1}>{group.length} pieces · one photo</Text>
+                        <Text style={styles.tileColor} numberOfLines={1}>Tap to map pieces</Text>
+                      </View>
+                    </Animated.View>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
           )}
           <View style={{ height: 20 }} />
         </ScrollView>
       )}
+      </View>
     </SafeAreaView>
   );
 }
@@ -837,6 +1531,7 @@ export default function WardrobeScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
+  mainColumn: { flex: 1 },
   bgOrb:     { position: "absolute", width: 300, height: 300, borderRadius: 150, backgroundColor: colors.primary, opacity: 0.04, top: -60, right: -80 },
 
   // Scan overlay
@@ -862,12 +1557,97 @@ const styles = StyleSheet.create({
   addBtnGlow:{ position: "absolute", top: 0, left: 0, right: 0, height: "50%", backgroundColor: "rgba(255,255,255,0.15)", borderTopLeftRadius: 12, borderTopRightRadius: 12 },
 
   // Filter
-  filterRow:        { paddingHorizontal: 16, paddingVertical: 8, gap: 8, flexDirection: "row" },
-  filterPill:       { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder },
-  filterPillActive: { backgroundColor: colors.primary + "18", borderColor: colors.primary + "44" },
-  filterText:       { fontSize: 13, fontWeight: "600" as const, color: colors.textMuted },
-  filterTextActive: { color: colors.primary, fontWeight: "700" as const },
+  filterScroll:     { flexGrow: 0, flexShrink: 0, marginTop: 10 },
+  filterRow:        {
+    paddingHorizontal: 16,
+    paddingTop: 4,
+    paddingBottom: 8,
+    gap: 8,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  filterPill:       {
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 22,
+    backgroundColor: colors.card,
+    borderWidth: 1.5,
+    borderColor: colors.primary + "55",
+  },
+  filterPillActive: {
+    backgroundColor: colors.primary + "22",
+    borderColor: colors.primary,
+    borderWidth: 2,
+  },
+  filterText:       { fontSize: 13, fontWeight: "600" as const, color: colors.textSecondary },
+  filterTextActive: { color: colors.primary, fontWeight: "800" as const },
 
+  // Stack grid tile + scatter modal (clip layers so adjacent collections never bleed together)
+  stackTile:        { overflow: "hidden" },
+  stackGridBadge:   {
+    position: "absolute",
+    top: 10,
+    left: 10,
+    minWidth: 28,
+    height: 28,
+    paddingHorizontal: 8,
+    borderRadius: 14,
+    backgroundColor: colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: colors.primaryDark + "88",
+    zIndex: 50,
+  },
+  stackGridBadgeTxt:{ fontSize: 13, fontWeight: "800" as const, color: colors.bg },
+  stackModalRoot:   { flex: 1, backgroundColor: "rgba(0,0,0,0.92)" },
+  stackTapDismiss:  { ...StyleSheet.absoluteFillObject },
+  stackModalContent:{ ...StyleSheet.absoluteFillObject, justifyContent: "center", paddingBottom: 48 },
+  stackModalHeader: { alignItems: "center", paddingHorizontal: 24, marginBottom: 8 },
+  stackModalTitle:  { fontSize: 18, fontWeight: "800" as const, color: colors.textPrimary, textAlign: "center" },
+  stackModalSub:    { fontSize: 12, color: colors.textSecondary, marginTop: 8, textAlign: "center", lineHeight: 17, paddingHorizontal: 10 },
+  orbitalStage:      { alignSelf: "center", marginTop: 4, marginBottom: 8, overflow: "hidden", borderRadius: 22, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: "rgba(20,20,22,0.35)" },
+  orbitalSvgWrap:    { ...StyleSheet.absoluteFillObject, zIndex: 5 },
+  orbitalImageFrame: {
+    position: "absolute",
+    zIndex: 1,
+    overflow: "hidden",
+    borderRadius: 18,
+    borderWidth: 2.5,
+    borderColor: colors.primary + "CC",
+    backgroundColor: "#0b0b0e",
+    ...Platform.select({
+      ios: {
+        shadowColor: "#000",
+        shadowOffset: { width: 0, height: 14 },
+        shadowOpacity: 0.45,
+        shadowRadius: 18,
+      },
+      android: { elevation: 12 },
+      default: {},
+    }),
+  },
+  orbitalImageInner: { width: "100%", height: "100%", backgroundColor: "#0d0d0d" },
+  orbitalLabelLayer: { ...StyleSheet.absoluteFillObject, zIndex: 6 },
+  orbitalNamePill: {
+    position: "absolute",
+    width: 136,
+    borderRadius: 14,
+    backgroundColor: "rgba(14,14,16,0.96)",
+    borderWidth: 1.5,
+    paddingVertical: 8,
+    paddingHorizontal: 9,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    ...Platform.select({
+      ios: { shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.35, shadowRadius: 6 },
+      android: { elevation: 6 },
+      default: {},
+    }),
+  },
+  orbitalNameDot: { width: 8, height: 8, borderRadius: 4 },
+  orbitalNameTxt: { flex: 1, fontSize: 11, fontWeight: "700" as const, color: colors.textPrimary, lineHeight: 14 },
   // Empty state (emblem matches Analyze tab: fixed clip + glow + pulse ring)
   emptyWrap:       { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 28, gap: 22, marginTop: -20 },
   emptyEmblemClip: { width: EMP_EMBLEM, height: EMP_EMBLEM, overflow: "hidden", alignSelf: "center" },
@@ -928,8 +1708,15 @@ const styles = StyleSheet.create({
   scanNowText:   { fontSize: 16, fontWeight: "800" as const, color: colors.bg },
 
   // Grid
-  grid:         { paddingHorizontal: 16, paddingTop: 4 },
-  gridRow:      { flexDirection: "row", flexWrap: "wrap", gap: 12 },
+  gridScroll:   { flex: 1 },
+  grid:         {
+    paddingHorizontal: 16,
+    paddingTop: 4,
+    paddingBottom: 24,
+    flexGrow: 1,
+    justifyContent: "center",
+  },
+  gridRow:      { flexDirection: "row", flexWrap: "wrap", gap: 16, justifyContent: "center", width: "100%" },
   tile:         { width: TILE, borderRadius: 16, backgroundColor: colors.card, overflow: "hidden", borderWidth: 1, borderColor: colors.cardBorder },
   tileImg:      { width: "100%", height: TILE * 1.2, backgroundColor: colors.surface },
   tileRemove:   { position: "absolute", top: 8, right: 8, width: 26, height: 26, borderRadius: 13, backgroundColor: "rgba(0,0,0,0.65)", alignItems: "center", justifyContent: "center" },
@@ -1001,9 +1788,175 @@ const styles = StyleSheet.create({
   pickerGalSub:       { fontSize: 11, color: colors.textMuted },
 
   // Item detail modal
-  detailOverlay:   { flex: 1, backgroundColor: "rgba(0,0,0,0.75)", justifyContent: "flex-end" },
+  detailOverlay:   { flex: 1, backgroundColor: "rgba(0,0,0,0.75)" },
+  detailFlexDismiss: { flex: 1 },
   detailSheet:     { backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, overflow: "hidden", borderWidth: 1, borderColor: colors.cardBorder, maxHeight: "85%" },
+  detailScroll:    {},
+  detailScrollInner: { paddingBottom: 28, flexGrow: 1 },
   detailClose:     { position: "absolute", top: 14, right: 14, zIndex: 10, width: 30, height: 30, borderRadius: 10, backgroundColor: "rgba(0,0,0,0.5)", alignItems: "center", justifyContent: "center" },
+  detailMultiBanner: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 12,
+    paddingVertical: 25,
+    paddingHorizontal: 16,
+    paddingRight: 42,
+    backgroundColor: colors.bg,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.separator,
+    borderLeftWidth: 4,
+  },
+  detailMultiBannerText: { flex: 1, gap: 5 },
+  detailMultiKicker: { fontSize: 10, fontWeight: "800" as const, color: colors.primary, letterSpacing: 1.1, textTransform: "uppercase" as const },
+  detailMultiTitle: { fontSize: 16, fontWeight: "800" as const, color: colors.textPrimary, letterSpacing: -0.3, lineHeight: 21 },
+  detailMultiCaption: { fontSize: 12, color: colors.textMuted, lineHeight: 17 },
+
+  detailAiWrap: {
+    paddingHorizontal: 18,
+    paddingTop: 4,
+    paddingBottom: 8,
+    gap: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.separator,
+    marginTop: 4,
+  },
+  detailAiHeadingRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  detailAiHeading: { fontSize: 15, fontWeight: "800" as const, color: colors.textPrimary },
+  detailAiSubheading: { fontSize: 11, color: colors.textMuted, lineHeight: 16, marginBottom: 4 },
+  detailAiSpinner: { marginVertical: 16 },
+  detailAiRetryBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 14,
+    borderRadius: 14,
+    backgroundColor: colors.primary,
+    marginVertical: 8,
+  },
+  detailAiRetryTxt: { fontSize: 14, fontWeight: "700" as const, color: colors.bg },
+  detailAiSummary: { fontSize: 13, color: colors.textSecondary, lineHeight: 20 },
+  detailAiBlockTitle: {
+    fontSize: 11,
+    fontWeight: "800" as const,
+    color: colors.primary,
+    letterSpacing: 0.6,
+    textTransform: "uppercase" as const,
+    marginTop: 8,
+  },
+  detailAiBlockTitleSpaced: { marginTop: 14 },
+  detailLooksTitle: { marginTop: 12 },
+  detailAiBulletGood: { fontSize: 13, color: colors.textSecondary, lineHeight: 19, paddingLeft: 2 },
+  detailAiBulletCaution: { fontSize: 13, color: colors.textSecondary, lineHeight: 19, opacity: 0.95 },
+
+  detailLookCard: {
+    padding: 14,
+    borderRadius: 14,
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    marginTop: 8,
+    gap: 6,
+  },
+  detailLookTitle: { fontSize: 14, fontWeight: "700" as const, color: colors.textPrimary },
+  detailLookDesc: { fontSize: 12, color: colors.textMuted, lineHeight: 17 },
+  detailLookPieces: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 4 },
+  detailLookPiece: {
+    fontSize: 11,
+    fontWeight: "600" as const,
+    color: colors.primary,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: colors.primary + "14",
+    overflow: "hidden" as const,
+  },
+
+  detailLookOnYouSection: {
+    marginTop: 18,
+    paddingTop: 16,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.separator,
+    gap: 10,
+  },
+  detailLookOnYouSub: { fontSize: 11, color: colors.textMuted, lineHeight: 16 },
+  detailLookOnYouCta: {
+    paddingVertical: 14,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.primary + "44",
+  },
+  detailLookOnYouCtaTxt: {
+    fontSize: 13,
+    fontWeight: "700" as const,
+    color: colors.primary,
+    textAlign: "center",
+    lineHeight: 18,
+  },
+  detailLookOnYouLoading: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    paddingVertical: 20,
+  },
+  detailLookOnYouLoadingTxt: { fontSize: 13, color: colors.textSecondary, fontWeight: "600" as const },
+  detailLookOnYouImgWrap: {
+    width: "100%",
+    aspectRatio: LOOK_PREVIEW_ASPECT,
+    maxHeight: 520,
+    borderRadius: 16,
+    overflow: "hidden",
+    backgroundColor: "#0a0a0a",
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    position: "relative",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  detailLookOnYouImg: {
+    width: "100%",
+    height: "100%",
+  },
+  detailLookOnYouImgPending: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.25)",
+  },
+  detailLookOnYouActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  detailFaceBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: colors.primary + "18",
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.primary + "40",
+  },
+  detailFaceBadgeTxt: { fontSize: 10, fontWeight: "700" as const, color: colors.primary },
+  detailLookOnYouRegen: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+  },
+  detailLookOnYouRegenTxt: { fontSize: 12, fontWeight: "600" as const, color: colors.textSecondary },
+
   detailImg:       { width: "100%", height: 260, backgroundColor: "#0a0a0a" },
   detailBody:      { padding: 18, gap: 8 },
   detailNameRow:   { flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap" },
@@ -1017,6 +1970,6 @@ const styles = StyleSheet.create({
   detailDate:      { fontSize: 12, color: colors.textMuted },
   cloudBadge:      { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, backgroundColor: colors.success + "15" },
   cloudBadgeTxt:   { fontSize: 11, fontWeight: "600" as const, color: colors.success },
-  detailRemoveBtn: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6, paddingVertical: 13, borderRadius: 12, backgroundColor: colors.accent + "12", borderWidth: 1, borderColor: colors.accent + "30", justifyContent: "center" },
+  detailRemoveBtn: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6, paddingVertical: 13, borderRadius: 12, backgroundColor: colors.accent + "12", borderWidth: 1, borderColor: colors.accent + "30", justifyContent: "center", marginHorizontal: 56  },
   detailRemoveTxt: { fontSize: 14, fontWeight: "700" as const, color: colors.accent },
 });

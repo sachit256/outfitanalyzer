@@ -8,16 +8,18 @@ interface ActionBarProps {
   title: string;
   subtitle?: string;
   rightContent?: React.ReactNode;
+  /** Tighter vertical spacing (e.g. Wardrobe with filter chips below). */
+  dense?: boolean;
 }
 
-export default function ActionBar({ title, subtitle, rightContent }: ActionBarProps) {
+export default function ActionBar({ title, subtitle, rightContent, dense }: ActionBarProps) {
   const insets = useSafeAreaInsets();
   // RN SafeAreaView does not inset the top on Android; iOS tabs already sit below the status bar.
   const topPad = Platform.OS === "android" ? Math.max(insets.top, 8) : 0;
 
   return (
-    <View style={[styles.container, { paddingTop: topPad }]}>
-      <View style={styles.accentLine} />
+    <View style={[styles.container, dense && styles.containerDense, { paddingTop: topPad }]}>
+      <View style={[styles.accentLine, dense && styles.accentLineDense]} />
       <View style={styles.row}>
         <View style={styles.left}>
           <View style={styles.logoMark}>
@@ -42,6 +44,9 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.separator,
     paddingBottom: 10,
   },
+  containerDense: {
+    paddingBottom: 6,
+  },
   accentLine: {
     height: 2,
     backgroundColor: colors.primary,
@@ -50,6 +55,9 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     borderRadius: 2,
     opacity: 0.7,
+  },
+  accentLineDense: {
+    marginBottom: 6,
   },
   row: {
     flexDirection: "row",

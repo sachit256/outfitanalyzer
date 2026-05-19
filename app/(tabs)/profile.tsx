@@ -14,6 +14,7 @@ import {
   PlayCircle, TrendingUp, User, ImagePlus, X,
   Scissors, Wand2, RotateCcw, MessageSquare,
   History,
+  FileText,
 } from "lucide-react-native";
 import { useMutation } from "@tanstack/react-query";
 import colors from "@/constants/colors";
@@ -32,6 +33,7 @@ import StylePreferencesModal from "@/components/StylePreferencesModal";
 import FeedbackModal from "@/components/FeedbackModal";
 import SavedAnalysisViewerModal from "@/components/SavedAnalysisViewerModal";
 import PremiumPaywallModal from "@/components/PremiumPaywallModal";
+import HairResult3DViewerModal from "@/components/HairResult3DViewerModal";
 import { usePremium } from "@/context/PremiumContext";
 import { useProfile, AUTH_USER_KEY, type ProfileUser } from "@/context/ProfileContext";
 import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/mediaPermissions";
@@ -148,6 +150,11 @@ export default function ProfileScreen() {
   const [hairStyleId, setHairStyleId]     = useState<string | null>(null);
   const [hairCustom,  setHairCustom]      = useState("");
   const [hairResult,  setHairResult]      = useState<string | null>(null);
+  const [hair3dOpen,  setHair3dOpen]      = useState(false);
+
+  useEffect(() => {
+    if (!hairResult) setHair3dOpen(false);
+  }, [hairResult]);
 
   const setHairGender = async (g: HairGender) => {
     setHairGenderState(g);
@@ -398,11 +405,12 @@ export default function ProfileScreen() {
   const PREFS: { Icon: any; label: string; hint: string; onPress?: () => void }[] = [
     { Icon: Bell,   label: "Notifications",     hint: "Manage your alerts",    onPress: () => router.push("/notifications") },
     { Icon: Star,   label: "Style Preferences", hint: "Personalise AI results", onPress: () => setShowPrefsModal(true) },
-    { Icon: Shield, label: "Privacy",           hint: "Data & permissions",    onPress: undefined },
+    { Icon: Shield, label: "Privacy Policy",    hint: "How we handle your data", onPress: () => router.push("/privacy-policy") },
+    { Icon: FileText, label: "Terms of Use",      hint: "Licence & acceptable use",   onPress: () => router.push("/terms-of-use") },
   ];
 
   const SUPPORT = [
-    { Icon: HelpCircle,     label: "Help & FAQ",       hint: "Get answers quickly",           onPress: undefined                                      },
+    { Icon: HelpCircle,     label: "Help & FAQ",       hint: "Quick answers about the app",   onPress: () => router.push("/help-faq") },
     { Icon: MessageSquare,  label: "Send Feedback",    hint: "Suggestions & feature requests", onPress: () => setShowFeedbackModal(true)               },
     { Icon: Star,           label: "Rate the App",     hint: "Share your experience",          onPress: undefined                                      },
     { Icon: PlayCircle,     label: "Show Walkthrough", hint: "Replay the onboarding tour",     onPress: () => router.push("/onboarding" as any)        },
@@ -728,7 +736,17 @@ export default function ProfileScreen() {
                     <View style={h.resultDivider} />
                     <View style={h.resultPane}>
                       <Text style={[h.resultLabel, { color: colors.primary }]}>AFTER</Text>
-                      <Image source={{ uri: hairResult }} style={h.resultImg} resizeMode="cover" />
+                      <TouchableOpacity
+                        activeOpacity={0.92}
+                        onPress={() => setHair3dOpen(true)}
+                        style={h.resultAfterTap}
+                      >
+                        <Image source={{ uri: hairResult }} style={h.resultImg} resizeMode="cover" />
+                        <View style={h.result3dHint} pointerEvents="none">
+                          <Sparkles size={12} color={colors.primary} strokeWidth={2.2} />
+                          <Text style={h.result3dHintTxt}>Tap · 3D look</Text>
+                        </View>
+                      </TouchableOpacity>
                     </View>
                   </View>
                   <TouchableOpacity
@@ -869,6 +887,12 @@ export default function ProfileScreen() {
           setShowPremiumPaywall(false);
           void refreshPremium();
         }}
+      />
+
+      <HairResult3DViewerModal
+        visible={hair3dOpen && !!hairResult}
+        imageUri={hairResult ?? ""}
+        onClose={() => setHair3dOpen(false)}
       />
 
       <ProfilePhotoCropModal
@@ -1158,6 +1182,22 @@ const h = StyleSheet.create({
   resultDivider:{ width: 1, backgroundColor: colors.cardBorder },
   resultLabel: { fontSize: 10, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 1.5, textAlign: "center", paddingVertical: 7, backgroundColor: colors.bg + "CC" },
   resultImg:   { width: "100%", aspectRatio: 3 / 4 },
+  resultAfterTap: { position: "relative" as const },
+  result3dHint: {
+    position: "absolute" as const,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    gap: 6,
+    paddingVertical: 8,
+    backgroundColor: "rgba(0,0,0,0.72)",
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+  },
+  result3dHintTxt: { fontSize: 11, fontWeight: "800" as const, color: colors.textPrimary, letterSpacing: 0.2 },
 
   retryBtn:    { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
   retryTxt:    { fontSize: 13, color: colors.textMuted, fontWeight: "600" as const },
