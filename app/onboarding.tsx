@@ -9,7 +9,7 @@ import { useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   Camera, Wand2, Crown, Shirt, Fingerprint,
-  ArrowRight, Star, ShoppingBag, Palette, Ruler, Tag,
+  ArrowRight, ChevronLeft, ChevronRight, Star, ShoppingBag, Palette, Ruler, Tag,
   TrendingUp,
 } from "lucide-react-native";
 import colors from "@/constants/colors";
@@ -123,11 +123,11 @@ function Slide1Visual({ active }: VisualProps) {
       {/* Outfit upload mock — tap insights below to highlight each analysis layer */}
       <View style={vis.phoneCard}>
         <View style={vis.phoneTop}>
-          <Camera size={14} color={colors.primary} strokeWidth={2} />
+          <Camera size={12} color={colors.primary} strokeWidth={2} />
           <Text style={vis.phoneTopTxt}>Upload outfit</Text>
         </View>
-        <View style={vis.outfitFrame}>
-          <Shirt size={48} color={colors.textMuted} strokeWidth={1.4} />
+                <View style={vis.outfitFrame}>
+          <Shirt size={38} color={colors.textMuted} strokeWidth={1.4} />
           {focus === "color" && (
             <View style={vis.colorRow}>
               {["#C9A84C", "#2C3E6B", "#F5F0E8", "#1A1A1A"].map((c) => (
@@ -142,7 +142,7 @@ function Slide1Visual({ active }: VisualProps) {
           )}
           {focus === "category" && (
             <View style={vis.categoryPill}>
-              <TrendingUp size={11} color={colors.primary} strokeWidth={2} />
+              <TrendingUp size={10} color={colors.primary} strokeWidth={2} />
               <Text style={vis.categoryTxt}>Smart Casual · 2025</Text>
             </View>
           )}
@@ -163,7 +163,7 @@ function Slide1Visual({ active }: VisualProps) {
                 onPress={() => pickInsight(panel, i)}
                 activeOpacity={0.85}
               >
-                <Icon size={14} color={on ? colors.bg : colors.primary} strokeWidth={2} />
+                <Icon size={12} color={on ? colors.bg : colors.primary} strokeWidth={2} />
                 <View>
                   <Text style={[vis.insightLabel, on && vis.insightLabelOn]}>{label}</Text>
                   {on && <Text style={vis.insightHint}>{hint}</Text>}
@@ -236,7 +236,7 @@ function Slide2Visual({ active }: VisualProps) {
                 activeOpacity={0.9}
               >
                 <View style={[vis.gridIcon, on && { backgroundColor: colors.primary + "28" }]}>
-                  <Icon size={24} color={on ? colors.primary : colors.textSecondary} strokeWidth={1.6} />
+                  <Icon size={20} color={on ? colors.primary : colors.textSecondary} strokeWidth={1.6} />
                 </View>
                 <Text style={[vis.gridLabel, on && { color: colors.primary }]}>{title.split(" ")[0]}</Text>
               </TouchableOpacity>
@@ -247,7 +247,7 @@ function Slide2Visual({ active }: VisualProps) {
 
       <Animated.View style={[vis.featureDetail, { opacity: detailOp }]}>
         <View style={vis.featureDetailIcon}>
-          <FeatIcon size={22} color={colors.bg} strokeWidth={2} />
+          <FeatIcon size={18} color={colors.bg} strokeWidth={2} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={vis.featureDetailTitle}>{feat.title}</Text>
@@ -345,7 +345,7 @@ function Slide3Visual({ active }: VisualProps) {
 
       <TouchableOpacity onPress={tapMuse} activeOpacity={0.9} style={vis.museTapWrap}>
         <Animated.View style={[vis.museFab, { transform: [{ scale: museScale }] }]}>
-          <Wand2 size={28} color={colors.bg} strokeWidth={2} />
+          <Wand2 size={22} color={colors.bg} strokeWidth={2} />
         </Animated.View>
         <Text style={vis.museTapHint}>Tap to replay conversation</Text>
       </TouchableOpacity>
@@ -361,6 +361,20 @@ export default function OnboardingScreen() {
   const scrollRef       = useRef<ScrollView>(null);
   const textFade        = useRef(new Animated.Value(1)).current;
   const textY           = useRef(new Animated.Value(0)).current;
+  const swipeAnim       = useRef(new Animated.Value(0)).current;
+
+  React.useEffect(() => {
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(swipeAnim, { toValue: 1, duration: 950, useNativeDriver: ND }),
+      Animated.timing(swipeAnim, { toValue: 0, duration: 950, useNativeDriver: ND }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [swipeAnim]);
+
+  const swipeRightTx = swipeAnim.interpolate({ inputRange: [0, 1], outputRange: [-4, 8] });
+  const swipeLeftTx  = swipeAnim.interpolate({ inputRange: [0, 1], outputRange: [4, -8] });
+  const swipePulse   = swipeAnim.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.4, 1, 0.4] });
 
   const animateText = () => {
     textFade.setValue(0);
@@ -396,6 +410,8 @@ export default function OnboardingScreen() {
   };
 
   const slide = SLIDES[idx];
+  const isLast = idx === SLIDES.length - 1;
+  const canSwipeBack = idx > 0;
 
   return (
     <SafeAreaView style={s.container} edges={["top", "bottom"]}>
@@ -462,17 +478,33 @@ export default function OnboardingScreen() {
           ))}
         </View>
 
-        {/* CTA */}
-        <TouchableOpacity
-          style={[s.cta, { backgroundColor: slide.accent }]}
-          onPress={() => idx < SLIDES.length - 1 ? goTo(idx + 1) : finish()}
-          activeOpacity={0.88}
-        >
-          <Text style={s.ctaTxt}>
-            {idx === SLIDES.length - 1 ? "Get Started" : "Next"}
-          </Text>
-          <ArrowRight size={18} color={colors.bg} strokeWidth={2.5} />
-        </TouchableOpacity>
+        {/* CTA on last slide, animated swipe hint otherwise */}
+        <View style={s.actionSlot}>
+          {isLast ? (
+            <TouchableOpacity
+              style={[s.cta, { backgroundColor: slide.accent }]}
+              onPress={finish}
+              activeOpacity={0.88}
+            >
+              <Text style={s.ctaTxt}>Get Started</Text>
+              <ArrowRight size={18} color={colors.bg} strokeWidth={2.5} />
+            </TouchableOpacity>
+          ) : (
+            <View style={s.swipeHint} pointerEvents="none">
+              {canSwipeBack && (
+                <Animated.View style={{ transform: [{ translateX: swipeLeftTx }], opacity: swipePulse }}>
+                  <ChevronLeft size={20} color={slide.accent} strokeWidth={2.6} />
+                </Animated.View>
+              )}
+              <Text style={[s.swipeTxt, { color: slide.accent }]}>
+                {canSwipeBack ? "Swipe to explore" : "Swipe to continue"}
+              </Text>
+              <Animated.View style={{ transform: [{ translateX: swipeRightTx }], opacity: swipePulse }}>
+                <ChevronRight size={20} color={slide.accent} strokeWidth={2.6} />
+              </Animated.View>
+            </View>
+          )}
+        </View>
       </View>
     </SafeAreaView>
   );
@@ -487,59 +519,59 @@ const vis = StyleSheet.create({
   orbLarge:  { width: 260, height: 260, borderRadius: 130, backgroundColor: colors.primary + "20" },
 
   // Slide 1 — style analysis mock
-  phoneCard:     { width: SW * 0.72, maxWidth: 300, backgroundColor: colors.card, borderRadius: 22, borderWidth: 1, borderColor: colors.cardBorder, padding: 14, gap: 10 },
+  phoneCard:     { width: SW * 0.68, maxWidth: 280, backgroundColor: colors.card, borderRadius: 20, borderWidth: 1, borderColor: colors.cardBorder, padding: 12, gap: 8 },
   phoneTop:      { flexDirection: "row", alignItems: "center", gap: 6 },
-  phoneTopTxt:   { fontSize: 11, fontWeight: "700", color: colors.textMuted, letterSpacing: 0.5 },
-  outfitFrame:   { height: 120, borderRadius: 14, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", gap: 10, borderWidth: 1, borderColor: colors.separator },
-  colorRow:      { flexDirection: "row", gap: 8 },
-  colorDot:      { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.cardBorder },
-  fitBarTrack:   { width: "80%", height: 6, borderRadius: 3, backgroundColor: colors.separator, overflow: "hidden" },
+  phoneTopTxt:   { fontSize: 10, fontWeight: "700", color: colors.textMuted, letterSpacing: 0.5 },
+  outfitFrame:   { height: 96, borderRadius: 12, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", gap: 8, borderWidth: 1, borderColor: colors.separator },
+  colorRow:      { flexDirection: "row", gap: 6 },
+  colorDot:      { width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: colors.cardBorder },
+  fitBarTrack:   { width: "76%", height: 5, borderRadius: 3, backgroundColor: colors.separator, overflow: "hidden" },
   fitBarFill:    { height: "100%", borderRadius: 3, backgroundColor: colors.primary },
-  categoryPill:  { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: colors.primary + "18", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, borderWidth: 1, borderColor: colors.primary + "40" },
-  categoryTxt:   { fontSize: 10, fontWeight: "700", color: colors.primary },
-  scoreRing:     { alignSelf: "center", flexDirection: "row", alignItems: "baseline", backgroundColor: colors.primary + "16", paddingHorizontal: 16, paddingVertical: 8, borderRadius: 14, borderWidth: 1, borderColor: colors.primary + "35" },
+  categoryPill:  { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: colors.primary + "18", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10, borderWidth: 1, borderColor: colors.primary + "40" },
+  categoryTxt:   { fontSize: 9, fontWeight: "700", color: colors.primary },
+  scoreRing:     { alignSelf: "center", flexDirection: "row", alignItems: "baseline", backgroundColor: colors.primary + "16", paddingHorizontal: 14, paddingVertical: 6, borderRadius: 12, borderWidth: 1, borderColor: colors.primary + "35" },
   panelGlow:     { borderColor: colors.primary, backgroundColor: colors.primary + "28" },
-  scoreBig:      { fontSize: 28, fontWeight: "800", color: colors.primary },
-  scoreSub:      { fontSize: 14, fontWeight: "700", color: colors.textMuted, marginLeft: 2 },
-  insightRow:    { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 8, marginTop: 14, paddingHorizontal: 4 },
-  insightChip:   { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8, minWidth: "46%" as any },
+  scoreBig:      { fontSize: 22, fontWeight: "800", color: colors.primary },
+  scoreSub:      { fontSize: 12, fontWeight: "700", color: colors.textMuted, marginLeft: 2 },
+  insightRow:    { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 6, marginTop: 10, paddingHorizontal: 4 },
+  insightChip:   { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6, minWidth: "46%" as any },
   insightChipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  insightLabel:  { fontSize: 12, fontWeight: "700", color: colors.textSecondary },
+  insightLabel:  { fontSize: 11, fontWeight: "700", color: colors.textSecondary },
   insightLabelOn:{ color: colors.bg },
   insightHint:   { fontSize: 9, fontWeight: "600", color: colors.bg + "CC", marginTop: 1 },
 
   // Slide 2 — wardrobe grid
-  gridWrap:  { flexDirection: "row", flexWrap: "wrap", gap: 12, width: 228, justifyContent: "center" },
-  gridCard:  { width: 100, height: 100, borderRadius: 18, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, alignItems: "center", justifyContent: "center", gap: 8 },
+  gridWrap:  { flexDirection: "row", flexWrap: "wrap", gap: 10, width: 196, justifyContent: "center" },
+  gridCard:  { width: 86, height: 86, borderRadius: 16, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, alignItems: "center", justifyContent: "center", gap: 6 },
   gridCardOn:{ borderColor: colors.primary, backgroundColor: colors.primary + "10" },
-  gridIcon:  { width: 44, height: 44, borderRadius: 12, backgroundColor: colors.primary + "12", alignItems: "center", justifyContent: "center" },
-  gridLabel: { fontSize: 11, fontWeight: "700", color: colors.textSecondary },
-  featureDetail:     { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 16, width: SW * 0.78, maxWidth: 320, backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, borderColor: colors.primary + "40", padding: 14 },
-  featureDetailIcon: { width: 44, height: 44, borderRadius: 12, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
-  featureDetailTitle:{ fontSize: 14, fontWeight: "800", color: colors.textPrimary },
-  featureDetailSub:  { fontSize: 12, color: colors.textMuted, marginTop: 2, lineHeight: 17 },
+  gridIcon:  { width: 36, height: 36, borderRadius: 10, backgroundColor: colors.primary + "12", alignItems: "center", justifyContent: "center" },
+  gridLabel: { fontSize: 10, fontWeight: "700", color: colors.textSecondary },
+  featureDetail:     { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 12, width: SW * 0.78, maxWidth: 320, backgroundColor: colors.card, borderRadius: 14, borderWidth: 1, borderColor: colors.primary + "40", padding: 12 },
+  featureDetailIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
+  featureDetailTitle:{ fontSize: 13, fontWeight: "800", color: colors.textPrimary },
+  featureDetailSub:  { fontSize: 11, color: colors.textMuted, marginTop: 2, lineHeight: 15 },
 
   // Slide 3 — Muse chat
-  chatCard:      { width: SW * 0.78, maxWidth: 320, backgroundColor: colors.card, borderRadius: 20, borderWidth: 1, borderColor: colors.cardBorder, overflow: "hidden" },
-  chatHeader:    { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.separator },
-  chatHeaderDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.success },
-  chatHeaderTxt: { fontSize: 12, fontWeight: "700", color: colors.textSecondary },
-  chatBody:      { padding: 12, gap: 10, minHeight: 140 },
+  chatCard:      { width: SW * 0.76, maxWidth: 300, backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.cardBorder, overflow: "hidden" },
+  chatHeader:    { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.separator },
+  chatHeaderDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.success },
+  chatHeaderTxt: { fontSize: 11, fontWeight: "700", color: colors.textSecondary },
+  chatBody:      { padding: 10, gap: 8, minHeight: 120 },
   bubbleRow:     { flexDirection: "row", alignItems: "flex-end", gap: 6, maxWidth: "100%" },
   bubbleRowUser: { justifyContent: "flex-end" },
   bubbleRowMuse: { justifyContent: "flex-start" },
-  bubbleAvatar:  { width: 22, height: 22, borderRadius: 11, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
-  chatBubble:    { maxWidth: "82%", borderRadius: 14, paddingHorizontal: 12, paddingVertical: 9 },
+  bubbleAvatar:  { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
+  chatBubble:    { maxWidth: "82%", borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8 },
   chatBubbleUser:{ backgroundColor: colors.primary, borderBottomRightRadius: 4 },
   chatBubbleMuse:{ backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.cardBorder, borderBottomLeftRadius: 4 },
-  chatTxt:       { fontSize: 11, lineHeight: 16, color: colors.textPrimary },
+  chatTxt:       { fontSize: 10, lineHeight: 15, color: colors.textPrimary },
   chatTxtUser:   { color: colors.bg, fontWeight: "500" },
-  typingBubble:  { paddingVertical: 12 },
+  typingBubble:  { paddingVertical: 10 },
   typingDots:    { flexDirection: "row", gap: 4 },
-  typingDot:     { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.textMuted },
-  museTapWrap:   { alignItems: "center", marginTop: 14, gap: 6 },
-  museFab:       { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: colors.bg },
-  museTapHint:   { fontSize: 11, color: colors.textMuted, fontWeight: "600" },
+  typingDot:     { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.textMuted },
+  museTapWrap:   { alignItems: "center", marginTop: 10, gap: 4 },
+  museFab:       { width: 46, height: 46, borderRadius: 23, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: colors.bg },
+  museTapHint:   { fontSize: 10, color: colors.textMuted, fontWeight: "600" },
 });
 
 // ── Screen styles ────────────────────────────────────────────────────────────
@@ -555,16 +587,19 @@ const s = StyleSheet.create({
 
   pager:      { flex: 1 },
   slidePage:  { flex: 1 },
-  visualArea: { flex: 1, minHeight: SH * 0.38, alignItems: "center", justifyContent: "center" },
+  visualArea: { flex: 1, minHeight: SH * 0.32, alignItems: "center", justifyContent: "center", paddingVertical: 8 },
 
-  textBlock: { paddingHorizontal: 26, paddingBottom: 8, gap: 10, flexShrink: 0 },
-  title:     { fontSize: 38, fontWeight: "800", letterSpacing: -1.5, lineHeight: 44, color: colors.textPrimary },
-  body:      { fontSize: 15, color: colors.textSecondary, lineHeight: 24 },
+  textBlock: { paddingHorizontal: 24, paddingBottom: 6, gap: 8, flexShrink: 0 },
+  title:     { fontSize: 30, fontWeight: "800", letterSpacing: -1.2, lineHeight: 36, color: colors.textPrimary },
+  body:      { fontSize: 14, color: colors.textSecondary, lineHeight: 21 },
 
-  footer:    { paddingHorizontal: 22, paddingBottom: Platform.OS === "ios" ? 10 : 16, gap: 18, paddingTop: 16 },
+  footer:    { paddingHorizontal: 22, paddingBottom: Platform.OS === "ios" ? 12 : 18, gap: 16, paddingTop: 12 },
   dots:      { flexDirection: "row", gap: 8, alignSelf: "center" },
   dot:       { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.cardBorder },
   dotActive: { width: 28, height: 8, borderRadius: 4 },
-  cta:       { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: 18, paddingVertical: 18 },
+  actionSlot:{ minHeight: 56, alignItems: "center", justifyContent: "center" },
+  swipeHint: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 12 },
+  swipeTxt:  { fontSize: 13, fontWeight: "700", letterSpacing: 0.6, textTransform: "uppercase" },
+  cta:       { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: 18, paddingVertical: 16, paddingHorizontal: 28, alignSelf: "stretch" },
   ctaTxt:    { fontSize: 17, fontWeight: "800", color: colors.bg },
 });

@@ -37,6 +37,7 @@ import HairResult3DViewerModal from "@/components/HairResult3DViewerModal";
 import { usePremium } from "@/context/PremiumContext";
 import { useProfile, AUTH_USER_KEY, type ProfileUser } from "@/context/ProfileContext";
 import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/mediaPermissions";
+import { uriToDataUrl } from "@/lib/imageBase64";
 
 // ── Hair try-on helpers ──────────────────────────────────────────────────────
 
@@ -73,43 +74,6 @@ const MALE_STYLES: HairStyle[] = [
   { id: "ivy",      label: "Ivy League",      desc: "an Ivy League cut, slightly longer than a crew cut, neatly combed to the side" },
 ];
 
-async function toBase64Hair(uri: string): Promise<string> {
-  if (uri.startsWith("data:")) return uri;
-  if (Platform.OS === "web") {
-    return new Promise<string>((resolve, reject) => {
-      const img = new (window as any).Image() as HTMLImageElement;
-      img.onload = () => {
-        try {
-          const canvas = document.createElement("canvas");
-          const MAX = 1024;
-          const scale = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight));
-          canvas.width  = Math.round(img.naturalWidth  * scale);
-          canvas.height = Math.round(img.naturalHeight * scale);
-          const ctx = canvas.getContext("2d");
-          if (!ctx) { reject(new Error("No canvas ctx")); return; }
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          resolve(canvas.toDataURL("image/jpeg", 0.75));
-        } catch (e) { reject(e); }
-      };
-      img.onerror = () => reject(new Error("Image load failed"));
-      img.src = uri;
-    });
-  }
-  return new Promise<string>((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.responseType = "blob";
-    xhr.onload = () => {
-      const reader = new FileReader();
-      reader.onloadend = () => resolve(reader.result as string);
-      reader.onerror  = reject;
-      reader.readAsDataURL(xhr.response);
-    };
-    xhr.onerror = () => reject(new Error("XHR failed"));
-    xhr.open("GET", uri);
-    xhr.send();
-  });
-}
-
 const WARDROBE_KEY    = "wardrobe_items";
 const DNA_KEY         = "style_dna_history";
 const HAIR_GENDER_KEY = "hair_tryon_gender";
@@ -122,6 +86,7 @@ export default function ProfileScreen() {
     setProfilePhoto,
     photoSyncing,
     initials,
+    refreshProfile,
   } = useProfile();
   const [wardrobeCount, setWardrobeCount] = useState(0);
   const [analysisCount, setAnalysisCount] = useState(0);
@@ -168,7 +133,7 @@ export default function ProfileScreen() {
 
   const hairMutation = useMutation({
     mutationFn: async ({ styleDesc, gender, photoUri }: { styleDesc: string; gender: HairGender; photoUri: string }) => {
-      const base64 = await toBase64Hair(photoUri);
+      const base64 = await uriToDataUrl(photoUri);
       const genderContext = gender === "female"
         ? "a woman's hairstyle — feminine, styled appropriately for a woman"
         : "a man's hairstyle — masculine, styled appropriately for a man";
@@ -282,6 +247,7 @@ export default function ProfileScreen() {
     setProfilePhoto(uri);
     try {
       await saveProfilePhoto(uri);
+      await refreshProfile();
     } catch (e) {
       console.warn("[Profile] saveProfilePhoto:", e);
       Alert.alert(
@@ -597,7 +563,7 @@ export default function ProfileScreen() {
           <View style={s.photoCard}>
             <TouchableOpacity style={s.photoPreviewWrap} onPress={pickProfilePhoto} activeOpacity={0.85}>
               {profilePhoto ? (
-                <Image source={{ uri: profilePhoto }} style={s.photoPreview} resizeMode="cover" />
+                <Image source={{ uri: profilePhoto }} style={s.photoPreview} resizeMode="contain" />
               ) : (
                 <View style={s.photoEmpty}>
                   <View style={s.photoEmptyIcon}>
@@ -1104,9 +1070,16 @@ const s = StyleSheet.create({
 
   // ── My Photo card
   photoCard:         { backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.cardBorder, overflow: "hidden" },
-  photoPreviewWrap:  { width: "100%", height: 230, backgroundColor: "#0a0a0a" },
-  photoPreview:      { width: "100%", height: 230 },
-  photoEmpty:        { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 28 },
+  photoPreviewWrap:  {
+    width: "100%",
+    aspectRatio: 4 / 5,
+    backgroundColor: "#0a0a0a",
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+  },
+  photoPreview:      { width: "100%", height: "100%" },
+  photoEmpty:        { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 28, width: "100%" },
   photoEmptyIcon:    { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.primary + "14", borderWidth: 1, borderColor: colors.primary + "30", alignItems: "center", justifyContent: "center" },
   photoEmptyTitle:   { fontSize: 15, fontWeight: "700" as const, color: colors.textPrimary },
   photoEmptyHint:    { fontSize: 12, color: colors.textMuted, textAlign: "center", paddingHorizontal: 32, lineHeight: 18 },

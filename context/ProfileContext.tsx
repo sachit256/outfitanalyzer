@@ -1,9 +1,14 @@
 import React, {
-  createContext, useCallback, useContext, useEffect, useState,
+  createContext, useCallback, useContext, useEffect, useRef, useState,
 } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@/supabase";
-import { loadProfilePhoto } from "@/supabase/photoStorage";
+import {
+  loadProfilePhoto,
+  subscribeProfilePhotoChanges,
+  applyRemoteProfilePhotoUpdate,
+  type ProfileRow,
+} from "@/supabase/photoStorage";
 
 export const AUTH_USER_KEY = "auth_user";
 
@@ -17,6 +22,7 @@ export type ProfileUser = {
 type ProfileCtx = {
   user: ProfileUser | null;
   profilePhoto: string | null;
+  profilePhotoUrl: string | null;
   photoSyncing: boolean;
   profileReady: boolean;
   initials: string;
@@ -38,6 +44,7 @@ function initialsFromName(name: string | undefined): string {
 const ProfileContext = createContext<ProfileCtx>({
   user: null,
   profilePhoto: null,
+  profilePhotoUrl: null,
   photoSyncing: false,
   profileReady: false,
   initials: "?",
@@ -53,8 +60,34 @@ export function useProfile() {
 export function ProfileProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<ProfileUser | null>(null);
   const [profilePhoto, setProfilePhotoState] = useState<string | null>(null);
+  const [profilePhotoUrl, setProfilePhotoUrl] = useState<string | null>(null);
   const [photoSyncing, setPhotoSyncing] = useState(false);
   const [profileReady, setProfileReady] = useState(false);
+  const remotePhotoVersionRef = useRef<string | null>(null);
+
+  const applyRemoteRow = useCallback(async (row: ProfileRow) => {
+    const version = row.profile_photo_updated_at ?? null;
+    if (version && remotePhotoVersionRef.current === version) return;
+    remotePhotoVersionRef.current = version;
+
+    setProfilePhotoUrl(row.profile_photo_url ?? null);
+
+    if (!row.profile_photo_path) {
+      setProfilePhotoState(null);
+      setPhotoSyncing(false);
+      return;
+    }
+
+    setPhotoSyncing(true);
+    try {
+      const uri = await applyRemoteProfilePhotoUpdate(row);
+      setProfilePhotoState(uri);
+    } catch (e) {
+      console.warn("[ProfileContext] Remote photo apply:", e);
+    } finally {
+      setPhotoSyncing(false);
+    }
+  }, []);
 
   const refreshProfile = useCallback(async () => {
     setPhotoSyncing(true);
@@ -63,16 +96,30 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       if (!session) {
         setUser(null);
         setProfilePhotoState(null);
+        setProfilePhotoUrl(null);
+        remotePhotoVersionRef.current = null;
         return;
       }
 
-      const [userData, photo] = await Promise.all([
+      const userId = session.user.id;
+
+      const [userData, photo, profileRow] = await Promise.all([
         AsyncStorage.getItem(AUTH_USER_KEY),
         loadProfilePhoto(
           (cloudUri) => setProfilePhotoState(cloudUri),
           () => setPhotoSyncing(false),
         ),
+        supabase
+          .from("profiles")
+          .select("profile_photo_url, profile_photo_updated_at, profile_photo_path")
+          .eq("id", userId)
+          .maybeSingle(),
       ]);
+
+      if (profileRow.data) {
+        setProfilePhotoUrl(profileRow.data.profile_photo_url ?? null);
+        remotePhotoVersionRef.current = profileRow.data.profile_photo_updated_at ?? null;
+      }
 
       if (userData) {
         setUser(JSON.parse(userData) as ProfileUser);
@@ -90,8 +137,6 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
 
       if (photo) {
         setProfilePhotoState(photo);
-      } else {
-        setPhotoSyncing(true);
       }
     } catch (e) {
       console.warn("[ProfileContext] refresh:", e);
@@ -109,6 +154,8 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       if (event === "SIGNED_OUT") {
         setUser(null);
         setProfilePhotoState(null);
+        setProfilePhotoUrl(null);
+        remotePhotoVersionRef.current = null;
         setPhotoSyncing(false);
         setProfileReady(true);
       }
@@ -117,9 +164,23 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
     return () => subscription.unsubscribe();
   }, [refreshProfile]);
 
+  useEffect(() => {
+    const userId = user?.id;
+    if (!userId) return;
+
+    const unsubscribe = subscribeProfilePhotoChanges(userId, (row) => {
+      void applyRemoteRow(row);
+    });
+
+    return unsubscribe;
+  }, [user?.id, applyRemoteRow]);
+
   const setProfilePhoto = useCallback((uri: string | null) => {
     setProfilePhotoState(uri);
-    if (!uri) setPhotoSyncing(false);
+    if (!uri) {
+      setProfilePhotoUrl(null);
+      setPhotoSyncing(false);
+    }
   }, []);
 
   return (
@@ -127,6 +188,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       value={{
         user,
         profilePhoto,
+        profilePhotoUrl,
         photoSyncing,
         profileReady,
         initials: initialsFromName(user?.name),

@@ -24,6 +24,7 @@ import {
   Easing,
 } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMutation } from "@tanstack/react-query";
 import Svg, { Polyline, Circle as SvgCircle } from "react-native-svg";
 import {
@@ -49,7 +50,16 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import ActionBar from "@/components/ActionBar";
 import { useProfile } from "@/context/ProfileContext";
 import colors from "@/constants/colors";
-import { supabase, uploadWardrobeImage, deleteWardrobeImage, refreshWardrobeSignedUrl } from "@/supabase";
+import {
+  supabase,
+  uploadWardrobeImage,
+  deleteWardrobeImage,
+  refreshWardrobeSignedUrl,
+  mergeWardrobeWithCloud,
+  upsertWardrobeItemsToCloud,
+  updateWardrobeItemsStoragePath,
+  deleteWardrobeItemsFromCloud,
+} from "@/supabase";
 import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/mediaPermissions";
 import {
   loadStylePreferences,
@@ -57,6 +67,8 @@ import {
   type StylePreferences,
   DEFAULT_PREFS,
 } from "@/lib/stylePreferences";
+import { uriToDataUrl } from "@/lib/imageBase64";
+import { requestImageEdit } from "@/lib/imageEdit";
 
 const ND = Platform.OS !== "web";
 const { width } = Dimensions.get("window");
@@ -159,8 +171,8 @@ async function fetchWardrobeLookOnYou(
   insight?: WardrobeInsight,
 ): Promise<string> {
   const [myBase64, pieceBase64] = await Promise.all([
-    toBase64(profilePhotoUri),
-    toBase64(item.imageUri),
+    uriToDataUrl(profilePhotoUri),
+    uriToDataUrl(item.imageUri),
   ]);
 
   const pieceDesc =
@@ -174,31 +186,32 @@ async function fetchWardrobeLookOnYou(
       `Companion pieces: ${styledLook.pairing_pieces.join(", ")}.`;
   }
 
-  const prompt =
-    `ABSOLUTE PRIORITY: The person's face must remain 100% IDENTICAL to the person in the SECOND reference photo. ` +
+  const faceLock =
+    `ABSOLUTE PRIORITY: The person's face must remain 100% IDENTICAL. ` +
     `DO NOT change facial features, skin tone, face structure, or facial expression in ANY way.\n\n` +
-    `TWO reference images: FIRST = the wardrobe garment/piece. SECOND = the person who will wear it.\n\n` +
-    `Dress the person (second image) wearing this wardrobe piece from the first image: ${pieceDesc}.${outfitExtras}\n\n` +
     `Apply ONLY clothing, outfit, and styling changes. The person must look exactly the same from the neck up — ` +
     `same expression, eyes, nose, lips, and skin. Keep hair unchanged unless the outfit clearly requires a visible accessory.\n` +
     `Photorealistic three-quarter or full-body fashion photo, flattering natural lighting, simple clean background.\n\n` +
     `RULES: Zero face modifications. Only change outfit and styling as described.`;
 
-  const res = await fetch("https://toolkit.rork.com/images/edit/", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      prompt,
-      images: [
-        { type: "image", image: pieceBase64 },
-        { type: "image", image: myBase64 },
-      ],
-      aspectRatio: "3:4",
-    }),
-  });
-  if (!res.ok) throw new Error("Look preview generation failed");
-  const data = await res.json();
-  return `data:${data.image.mimeType};base64,${data.image.base64Data}`;
+  const dualPrompt =
+    `${faceLock}\n\n` +
+    `TWO reference images: FIRST = the wardrobe garment/piece. SECOND = the person who will wear it.\n\n` +
+    `Dress the person (second image) wearing this wardrobe piece from the first image: ${pieceDesc}.${outfitExtras}`;
+
+  const singlePrompt =
+    `${faceLock}\n\n` +
+    `Dress this person in their wardrobe piece: ${pieceDesc}.${outfitExtras}`;
+
+  try {
+    return await requestImageEdit(dualPrompt, [
+      { type: "image", image: pieceBase64 },
+      { type: "image", image: myBase64 },
+    ]);
+  } catch (dualErr) {
+    console.warn("[Wardrobe] Dual-image look preview failed, retrying single-image:", dualErr);
+    return requestImageEdit(singlePrompt, [{ type: "image", image: myBase64 }]);
+  }
 }
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -240,63 +253,27 @@ const ORBIT_LABEL_PILL_W = 136;
 /** Matches Rork image-edit `aspectRatio: "3:4"` for wardrobe look previews */
 const LOOK_PREVIEW_ASPECT = 3 / 4;
 
-// ── Image → base64 ───────────────────────────────────────────────────────────
+/** Custom tab bar content height (see app/(tabs)/_layout.tsx tb.bar). */
+const TAB_BAR_CONTENT_H = 8 + 30 + 3 + 12;
 
-async function toBase64(uri: string): Promise<string> {
-  if (uri.startsWith("data:")) return uri;
-  if (Platform.OS === "web") {
-    return new Promise<string>((resolve, reject) => {
-      const img = new (window as any).Image() as HTMLImageElement;
-      img.crossOrigin = "anonymous";
-      img.onload = () => {
-        try {
-          const canvas = document.createElement("canvas");
-          const MAX = 1024;
-          const scale = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight));
-          canvas.width  = Math.round(img.naturalWidth  * scale);
-          canvas.height = Math.round(img.naturalHeight * scale);
-          const ctx = canvas.getContext("2d");
-          if (!ctx) { reject(new Error("No canvas ctx")); return; }
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          resolve(canvas.toDataURL("image/jpeg", 0.75));
-        } catch (e) { reject(e); }
-      };
-      img.onerror = () => {
-        const xhr = new XMLHttpRequest();
-        xhr.responseType = "blob";
-        xhr.onload = () => {
-          const reader = new FileReader();
-          reader.onloadend = () => resolve(reader.result as string);
-          reader.onerror = reject;
-          reader.readAsDataURL(xhr.response);
-        };
-        xhr.onerror = () => reject(new Error("Load failed"));
-        xhr.open("GET", uri);
-        xhr.send();
-      };
-      img.src = uri;
-    });
-  }
-  return new Promise<string>((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.responseType = "blob";
-    xhr.onload = () => {
-      const reader = new FileReader();
-      reader.onloadend = () => resolve(reader.result as string);
-      reader.onerror = reject;
-      reader.readAsDataURL(xhr.response);
-    };
-    xhr.onerror = () => reject(new Error("XHR failed"));
-    xhr.open("GET", uri);
-    xhr.send();
-  });
+function modalSheetBottomPad(insets: { bottom: number }) {
+  return Math.max(insets.bottom, Platform.OS === "ios" ? 20 : 12) + 16;
+}
+
+/** Bottom sheets rendered inside a tab screen (sits above the custom tab bar). */
+function tabScreenSheetBottomPad(insets: { bottom: number }) {
+  const tabBarPad = Math.max(insets.bottom, Platform.OS === "ios" ? 20 : 10);
+  return TAB_BAR_CONTENT_H + tabBarPad + 16;
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export default function WardrobeScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { profilePhoto, refreshProfile } = useProfile();
+  const modalSheetPad = modalSheetBottomPad(insets);
+  const tabSheetPad = tabScreenSheetBottomPad(insets);
   const [items,         setItems]         = useState<WardrobeItem[]>([]);
   const [filter,        setFilter]        = useState("All");
   const [loading,       setLoading]       = useState(true);
@@ -318,6 +295,7 @@ export default function WardrobeScreen() {
   const prefsRef               = useRef<StylePreferences>({ ...DEFAULT_PREFS });
   const orbitUiOpacityRef      = useRef(new Animated.Value(0)).current;
   const orbitConnectorPulseRef = useRef(new Animated.Value(0.92)).current;
+  const loadingShimmer         = useRef(new Animated.Value(0)).current;
 
   const scanLine    = useRef(new Animated.Value(0)).current;
   const scanOpacity = useRef(new Animated.Value(0)).current;
@@ -377,10 +355,11 @@ export default function WardrobeScreen() {
     setLoading(true);
     try {
       const raw = await AsyncStorage.getItem(WARDROBE_KEY);
-      const loaded: WardrobeItem[] = raw ? JSON.parse(raw) : [];
-      setItems(loaded);
-      // Refresh Supabase signed URLs in background (non-blocking)
-      refreshAllSignedUrls(loaded);
+      const local: WardrobeItem[] = raw ? JSON.parse(raw) : [];
+      const merged = await mergeWardrobeWithCloud(local);
+      setItems(merged);
+      await AsyncStorage.setItem(WARDROBE_KEY, JSON.stringify(merged));
+      refreshAllSignedUrls(merged);
     } catch {
       setItems([]);
     }
@@ -428,6 +407,10 @@ export default function WardrobeScreen() {
   };
 
   useEffect(() => {
+    Animated.loop(Animated.sequence([
+      Animated.timing(loadingShimmer, { toValue: 1, duration: 1100, useNativeDriver: ND }),
+      Animated.timing(loadingShimmer, { toValue: 0, duration: 1100, useNativeDriver: ND }),
+    ])).start();
     Animated.loop(Animated.sequence([
       Animated.timing(emptyFloat, { toValue: 1, duration: 2800, useNativeDriver: ND }),
       Animated.timing(emptyFloat, { toValue: 0, duration: 2800, useNativeDriver: ND }),
@@ -597,7 +580,7 @@ export default function WardrobeScreen() {
   const doScan = async (uri: string) => {
     startScanAnimation(uri);
     try {
-      const base64 = await toBase64(uri);
+      const base64 = await uriToDataUrl(uri);
 
       const result = await generateObject({
         messages: [{ role: "user", content: [
@@ -660,12 +643,15 @@ export default function WardrobeScreen() {
       AsyncStorage.setItem(WARDROBE_KEY, JSON.stringify(updated));
       return updated;
     });
+    void upsertWardrobeItemsToCloud(newItems);
     Animated.timing(gridFade, { toValue: 1, duration: 500, useNativeDriver: ND }).start();
 
     // ── Phase 2: upload once, upgrade all items from this scan ───────────────
     const itemIds = new Set(newItems.map(i => i.id));
     uploadWardrobeImage(scanId, base64).then(result => {
       if (!result) return; // no session / network — base64 stays as fallback
+      const ids = [...itemIds];
+      void updateWardrobeItemsStoragePath(ids, result.path);
       setItems(prev => {
         const updated = prev.map(item =>
           itemIds.has(item.id)
@@ -673,6 +659,9 @@ export default function WardrobeScreen() {
             : item
         );
         AsyncStorage.setItem(WARDROBE_KEY, JSON.stringify(updated));
+        void upsertWardrobeItemsToCloud(
+          updated.filter((item) => itemIds.has(item.id)),
+        );
         return updated;
       });
     });
@@ -754,6 +743,7 @@ export default function WardrobeScreen() {
    * same storagePath (i.e. came from the same scan / photo upload).
    */
   const removeItem = (id: string) => {
+    void deleteWardrobeItemsFromCloud([id]);
     setItems(prev => {
       const target  = prev.find(i => i.id === id);
       const updated = prev.filter(i => i.id !== id);
@@ -771,6 +761,7 @@ export default function WardrobeScreen() {
   const removeScanGroup = (group: WardrobeItem[]) => {
     const ids = new Set(group.map((i) => i.id));
     const path = group[0]?.storagePath;
+    void deleteWardrobeItemsFromCloud([...ids]);
     setStackGroup(null);
     setItems((prev) => {
       const updated = prev.filter((i) => !ids.has(i.id));
@@ -822,6 +813,7 @@ export default function WardrobeScreen() {
   const emptyFloatY = emptyFloat.interpolate({ inputRange: [0, 1], outputRange: [0, -5] });
   const emptyGlow   = emptyPulse.interpolate({ inputRange: [0, 1], outputRange: [0.05, 0.16] });
   const addBtnOp    = addBtnGlow.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] });
+  const loadingShimmerOp = loadingShimmer.interpolate({ inputRange: [0, 1], outputRange: [0.45, 1] });
 
   const orbitalLayout = useMemo(() => {
     if (!stackGroup?.length) return null;
@@ -940,7 +932,7 @@ export default function WardrobeScreen() {
       {detected && detected.length > 1 && (
         <View style={styles.multiOverlay}>
           <TouchableOpacity style={styles.multiBackdrop} onPress={() => { setDetected(null); setPendingBase64(null); }} />
-          <View style={styles.multiSheet}>
+          <View style={[styles.multiSheet, { paddingBottom: 20 + tabSheetPad }]}>
             <View style={styles.multiHandle} />
             <View style={styles.multiHeader}>
               <View style={styles.multiHeaderLeft}>
@@ -1021,6 +1013,7 @@ export default function WardrobeScreen() {
         visible={sourceOpen}
         transparent
         animationType="fade"
+        statusBarTranslucent
         onDismiss={Platform.OS === "ios" ? flushPendingImagePicker : undefined}
         onRequestClose={() => {
           pendingPickerLaunch.current = null;
@@ -1035,7 +1028,7 @@ export default function WardrobeScreen() {
               setSourceOpen(false);
             }}
           />
-          <View style={styles.pickerSheet}>
+          <View style={[styles.pickerSheet, { paddingBottom: 20 + modalSheetPad }]}>
             <View style={styles.pickerHandle} />
             <Text style={styles.pickerTitle}>Add to Wardrobe</Text>
             <Text style={styles.pickerSub}>One item or a full pile — AI detects everything and saves to your cloud wardrobe</Text>
@@ -1064,7 +1057,13 @@ export default function WardrobeScreen() {
       </Modal>
 
       {/* ── Item detail modal ── */}
-      <Modal visible={!!viewItem} transparent animationType="fade" onRequestClose={() => setViewItem(null)}>
+      <Modal
+        visible={!!viewItem}
+        transparent
+        animationType="slide"
+        statusBarTranslucent
+        onRequestClose={() => setViewItem(null)}
+      >
         <View style={styles.detailOverlay}>
           <Pressable style={styles.detailFlexDismiss} onPress={() => setViewItem(null)} />
           <View style={styles.detailSheet}>
@@ -1076,7 +1075,7 @@ export default function WardrobeScreen() {
 
                 <ScrollView
                   style={styles.detailScroll}
-                  contentContainerStyle={styles.detailScrollInner}
+                  contentContainerStyle={[styles.detailScrollInner, { paddingBottom: 16 + modalSheetPad }]}
                   nestedScrollEnabled
                   keyboardShouldPersistTaps="handled"
                   showsVerticalScrollIndicator={false}
@@ -1280,10 +1279,19 @@ export default function WardrobeScreen() {
       </Modal>
 
       {/* ── Collection explore: shared photo + orbital labels ── */}
-      <Modal visible={!!stackGroup?.length} transparent animationType="fade" onRequestClose={() => setStackGroup(null)}>
+      <Modal
+        visible={!!stackGroup?.length}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setStackGroup(null)}
+      >
         <View style={styles.stackModalRoot}>
           <Pressable style={styles.stackTapDismiss} onPress={() => setStackGroup(null)} />
-          <View style={styles.stackModalContent} pointerEvents="box-none">
+          <View
+            style={[styles.stackModalContent, { paddingBottom: 24 + modalSheetPad }]}
+            pointerEvents="box-none"
+          >
             <View style={styles.stackModalHeader}>
               <Text style={styles.stackModalTitle}>
                 {orbitalLayout ? `${orbitalLayout.sortedOrb.length} pieces · one wardrobe photo` : "Pieces in this photo"}
@@ -1364,9 +1372,11 @@ export default function WardrobeScreen() {
           dense
           title="Wardrobe"
           subtitle={
-            syncing
-              ? `Syncing ${cloudCount} item${cloudCount !== 1 ? "s" : ""} to cloud…`
-              : `${items.length} item${items.length !== 1 ? "s" : ""} · ${cloudCount} in cloud`
+            loading
+              ? "Loading your closet…"
+              : syncing
+                ? `Syncing ${cloudCount} item${cloudCount !== 1 ? "s" : ""} to cloud…`
+                : `${items.length} item${items.length !== 1 ? "s" : ""} · ${cloudCount} in cloud`
           }
           rightContent={
             <Animated.View style={{ transform: [{ scale: addBtnScale }] }}>
@@ -1378,8 +1388,18 @@ export default function WardrobeScreen() {
           }
         />
 
+        {/* ── Initial load ── */}
+        {loading && (
+          <View style={styles.loadingWrap}>
+            <Animated.View style={{ opacity: loadingShimmerOp }}>
+              <Shirt size={42} color={colors.primary} strokeWidth={1.3} />
+            </Animated.View>
+            <Text style={styles.loadingText}>Loading your wardrobe…</Text>
+          </View>
+        )}
+
         {/* ── Category filter ── */}
-        {items.length > 0 && (
+        {!loading && items.length > 0 && (
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -1445,7 +1465,7 @@ export default function WardrobeScreen() {
         )}
 
         {/* ── Wardrobe grid ── */}
-        {items.length > 0 && (
+        {!loading && items.length > 0 && (
         <ScrollView
           style={styles.gridScroll}
           showsVerticalScrollIndicator={false}
@@ -1534,6 +1554,9 @@ const styles = StyleSheet.create({
   mainColumn: { flex: 1 },
   bgOrb:     { position: "absolute", width: 300, height: 300, borderRadius: 150, backgroundColor: colors.primary, opacity: 0.04, top: -60, right: -80 },
 
+  loadingWrap: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16 },
+  loadingText: { fontSize: 14, color: colors.textMuted },
+
   // Scan overlay
   scanOverlay:   { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.93)", zIndex: 100, alignItems: "center", justifyContent: "center", gap: 20 },
   scanBox:       { width: width - 48, height: 300, borderRadius: 16, overflow: "hidden", position: "relative", backgroundColor: "#111" },
@@ -1602,7 +1625,7 @@ const styles = StyleSheet.create({
   stackGridBadgeTxt:{ fontSize: 13, fontWeight: "800" as const, color: colors.bg },
   stackModalRoot:   { flex: 1, backgroundColor: "rgba(0,0,0,0.92)" },
   stackTapDismiss:  { ...StyleSheet.absoluteFillObject },
-  stackModalContent:{ ...StyleSheet.absoluteFillObject, justifyContent: "center", paddingBottom: 48 },
+  stackModalContent:{ ...StyleSheet.absoluteFillObject, justifyContent: "center" },
   stackModalHeader: { alignItems: "center", paddingHorizontal: 24, marginBottom: 8 },
   stackModalTitle:  { fontSize: 18, fontWeight: "800" as const, color: colors.textPrimary, textAlign: "center" },
   stackModalSub:    { fontSize: 12, color: colors.textSecondary, marginTop: 8, textAlign: "center", lineHeight: 17, paddingHorizontal: 10 },
@@ -1732,7 +1755,7 @@ const styles = StyleSheet.create({
   // Multi-item selection
   multiOverlay:     { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 200 },
   multiBackdrop:    { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.7)" },
-  multiSheet:       { position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 1, borderColor: colors.cardBorder, maxHeight: "80%", paddingBottom: 32 },
+  multiSheet:       { position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 1, borderColor: colors.cardBorder, maxHeight: "80%" },
   multiHandle:      { width: 36, height: 4, borderRadius: 2, backgroundColor: colors.cardBorder, alignSelf: "center", marginTop: 12, marginBottom: 6 },
   multiHeader:      { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 18, paddingVertical: 10 },
   multiHeaderLeft:  { flexDirection: "row", alignItems: "center", gap: 8 },
@@ -1765,7 +1788,6 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     padding: 20,
-    paddingBottom: 36,
     borderWidth: 1,
     borderColor: colors.cardBorder,
     gap: 8,
@@ -1792,7 +1814,7 @@ const styles = StyleSheet.create({
   detailFlexDismiss: { flex: 1 },
   detailSheet:     { backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, overflow: "hidden", borderWidth: 1, borderColor: colors.cardBorder, maxHeight: "85%" },
   detailScroll:    {},
-  detailScrollInner: { paddingBottom: 28, flexGrow: 1 },
+  detailScrollInner: { flexGrow: 1 },
   detailClose:     { position: "absolute", top: 14, right: 14, zIndex: 10, width: 30, height: 30, borderRadius: 10, backgroundColor: "rgba(0,0,0,0.5)", alignItems: "center", justifyContent: "center" },
   detailMultiBanner: {
     flexDirection: "row",
