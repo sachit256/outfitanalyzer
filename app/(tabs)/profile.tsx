@@ -8,6 +8,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
+import * as FileSystem from "expo-file-system/legacy";
 import {
   LogOut, Edit3, Sparkles, Shirt, Crown, Camera,
   ChevronRight, Bell, Shield, HelpCircle, Star, Check,
@@ -68,6 +69,7 @@ export default function ProfileScreen() {
   const [showPrefsModal,      setShowPrefsModal]      = useState(false);
   const [showFeedbackModal,   setShowFeedbackModal]   = useState(false);
   const [showPremiumPaywall,  setShowPremiumPaywall]  = useState(false);
+  const [swappingPhotos,      setSwappingPhotos]      = useState(false);
   const { isPremium, refresh: refreshPremium } = usePremium();
   const [savedAnalyses,     setSavedAnalyses]     = useState<SavedAnalysisRecord[]>([]);
   const [savedLoading,      setSavedLoading]      = useState(false);
@@ -132,6 +134,84 @@ export default function ProfileScreen() {
         "Could not save photo",
         "Your photo was selected but could not be saved. Please try again.",
       );
+    }
+  };
+
+  /**
+   * Swap (or copy) Avatar ⇄ AI Reference in one tap.
+   *
+   * • Both set → exchange the two photos.
+   * • Only one set → copy it into the empty slot (keep the source).
+   *
+   * UI is updated optimistically so the action feels instant; the actual
+   * disk copies + Supabase uploads happen in the background. On native we
+   * stash the original Avatar bytes in a temp file before saving so the two
+   * concurrent `saveUserPhoto` calls don't read and overwrite each other.
+   */
+  const swapPhotos = async () => {
+    if (swappingPhotos) return;
+    const prevAvatar = avatarPhoto;
+    const prevReference = referencePhoto;
+    if (!prevAvatar && !prevReference) return;
+
+    // ── Single-photo case → copy into the empty slot, keep the source ─────
+    if (!prevAvatar || !prevReference) {
+      const source = (prevAvatar ?? prevReference)!;
+      const targetKind: PhotoKind = prevAvatar ? "reference" : "avatar";
+
+      if (targetKind === "reference") setReferencePhoto(source);
+      else setAvatarPhoto(source);
+
+      setSwappingPhotos(true);
+      try {
+        const saved = await saveUserPhoto(targetKind, source);
+        if (targetKind === "reference") setReferencePhoto(saved);
+        else setAvatarPhoto(saved);
+      } catch (e) {
+        console.warn("[Profile] copyPhoto:", e);
+        if (targetKind === "reference") setReferencePhoto(prevReference);
+        else setAvatarPhoto(prevAvatar);
+        Alert.alert("Could not copy photo", "Please try again.");
+      } finally {
+        setSwappingPhotos(false);
+      }
+      return;
+    }
+
+    // ── Both set → true swap ──────────────────────────────────────────────
+    setAvatarPhoto(prevReference);
+    setReferencePhoto(prevAvatar);
+    setSwappingPhotos(true);
+
+    try {
+      if (Platform.OS === "web") {
+        // Web URIs are self-contained (data: URLs) — no read/write race
+        const [savedAvatar, savedReference] = await Promise.all([
+          saveUserPhoto("avatar", prevReference),
+          saveUserPhoto("reference", prevAvatar),
+        ]);
+        setAvatarPhoto(savedAvatar);
+        setReferencePhoto(savedReference);
+      } else {
+        // Native: stash the original Avatar bytes before we overwrite the slot
+        const tmpPath = `${FileSystem.cacheDirectory}swap_avatar_backup.jpg`;
+        await FileSystem.copyAsync({ from: prevAvatar, to: tmpPath });
+        try {
+          const savedAvatar = await saveUserPhoto("avatar", prevReference);
+          const savedReference = await saveUserPhoto("reference", tmpPath);
+          setAvatarPhoto(savedAvatar);
+          setReferencePhoto(savedReference);
+        } finally {
+          await FileSystem.deleteAsync(tmpPath, { idempotent: true }).catch(() => {});
+        }
+      }
+    } catch (e) {
+      console.warn("[Profile] swapPhotos:", e);
+      setAvatarPhoto(prevAvatar);
+      setReferencePhoto(prevReference);
+      Alert.alert("Could not swap photos", "Please try again.");
+    } finally {
+      setSwappingPhotos(false);
     }
   };
 
@@ -350,6 +430,8 @@ export default function ProfileScreen() {
             referenceUri={referencePhoto}
             onPickAvatar={() => openPhotoPicker("avatar")}
             onPickReference={() => openPhotoPicker("reference")}
+            onSwap={swapPhotos}
+            swapping={swappingPhotos}
           />
         </View>
 
@@ -668,7 +750,7 @@ const s = StyleSheet.create({
   emailText:   { fontSize: 14, color: colors.textSecondary },
   joinedText:  { fontSize: 12, color: colors.textMuted },
 
-  statsCard:   { flexDirection: "row", marginHorizontal: 20, marginTop: 8, backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.cardBorder, padding: 20 },
+  statsCard:   { flexDirection: "row", marginHorizontal: 20, backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.cardBorder, padding: 15 },
   statItem:    { flex: 1, alignItems: "center", gap: 6 },
   statNum:     { fontSize: 22, fontWeight: "800" as const, color: colors.textPrimary },
   statLabel:   { fontSize: 11, color: colors.textMuted, fontWeight: "600" as const, textAlign: "center" },

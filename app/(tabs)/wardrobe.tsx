@@ -42,6 +42,10 @@ import {
   CloudOff,
   User,
   RotateCcw,
+  LayoutGrid,
+  Images,
+  Layers,
+  ChevronRight,
 } from "lucide-react-native";
 import * as ImagePicker from "expo-image-picker";
 import { generateObject } from "@rork-ai/toolkit-sdk";
@@ -72,7 +76,10 @@ import { requestImageEdit } from "@/lib/imageEdit";
 
 const ND = Platform.OS !== "web";
 const { width } = Dimensions.get("window");
-const TILE = (width - 48) / 2;
+const GRID_HPAD = 16;
+const TILE_GAP = 12;
+const TILE = (width - GRID_HPAD * 2 - TILE_GAP) / 2;
+const TILE_IMG_RATIO = 4 / 5; // slightly portrait — works for tops, bottoms, shoes
 const WARDROBE_KEY = "wardrobe_items";
 
 /** Empty-state hero — same geometry as Analyze tab (clipped emblem + pulse). */
@@ -276,6 +283,7 @@ export default function WardrobeScreen() {
   const tabSheetPad = tabScreenSheetBottomPad(insets);
   const [items,         setItems]         = useState<WardrobeItem[]>([]);
   const [filter,        setFilter]        = useState("All");
+  const [viewMode,      setViewMode]      = useState<"pieces" | "photos">("pieces");
   const [loading,       setLoading]       = useState(true);
   const [syncing,       setSyncing]       = useState(false);
   const [scanning,      setScanning]      = useState(false);
@@ -292,6 +300,9 @@ export default function WardrobeScreen() {
   const [wardrobeInsights, setWardrobeInsights] = useState<Partial<Record<string, WardrobeInsight>>>({});
   const [wardrobeLookPreviews, setWardrobeLookPreviews] = useState<Partial<Record<string, string>>>({});
 
+  /** Set true after the first AsyncStorage read finishes — used to gate the
+   *  loading spinner so subsequent focuses don't flash it again. */
+  const hasLoadedRef           = useRef(false);
   const prefsRef               = useRef<StylePreferences>({ ...DEFAULT_PREFS });
   const orbitUiOpacityRef      = useRef(new Animated.Value(0)).current;
   const orbitConnectorPulseRef = useRef(new Animated.Value(0.92)).current;
@@ -316,7 +327,12 @@ export default function WardrobeScreen() {
   const cornerLoop   = useRef<any>(null);
 
   useFocusEffect(useCallback(() => {
-    loadItems();
+    // On the very first focus we do a full load (spinner if local cache is
+    // empty). On every subsequent focus we silently reconcile with the cloud
+    // so new uploads from another device still appear — but the user never
+    // sees the loading spinner again.
+    loadItems(hasLoadedRef.current);
+    hasLoadedRef.current = true;
     void refreshProfile();
     void loadStylePreferences().then((p) => {
       prefsRef.current = p;
@@ -351,19 +367,56 @@ export default function WardrobeScreen() {
     };
   }, [sourceOpen]);
 
-  const loadItems = async () => {
-    setLoading(true);
+  /**
+   * Load wardrobe items (stale-while-revalidate).
+   *
+   * @param silent - when true, never show the loading spinner. Used on
+   *   subsequent tab focuses so the user sees cached items instantly and
+   *   the cloud merge happens silently in the background.
+   *
+   * Flow:
+   *   1. Read local cache from AsyncStorage.
+   *   2. If we already have something to show (cache hit), surface it
+   *      immediately and skip the spinner.
+   *   3. Reconcile with the cloud in the background. Only re-render if the
+   *      cloud actually returned a different set of items (avoids flashing
+   *      the grid on every focus).
+   *   4. Refresh signed URLs in the background.
+   */
+  const loadItems = async (silent: boolean) => {
     try {
       const raw = await AsyncStorage.getItem(WARDROBE_KEY);
       const local: WardrobeItem[] = raw ? JSON.parse(raw) : [];
+
+      if (silent) {
+        setSyncing(true);
+      } else if (local.length > 0) {
+        setItems(local);
+        setLoading(false);
+        setSyncing(true);
+      } else {
+        setLoading(true);
+      }
+
       const merged = await mergeWardrobeWithCloud(local);
-      setItems(merged);
+
+      setItems((prev) => {
+        if (
+          prev.length === merged.length &&
+          prev.every((p, i) => p.id === merged[i]?.id && p.imageUri === merged[i]?.imageUri)
+        ) {
+          return prev;
+        }
+        return merged;
+      });
       await AsyncStorage.setItem(WARDROBE_KEY, JSON.stringify(merged));
       refreshAllSignedUrls(merged);
     } catch {
-      setItems([]);
+      if (!silent) setItems([]);
+    } finally {
+      setLoading(false);
+      setSyncing(false);
     }
-    setLoading(false);
   };
 
   /**
@@ -787,25 +840,69 @@ export default function WardrobeScreen() {
 
   // ── Derived ─────────────────────────────────────────────────────────────────
 
-  const filteredItems =
-    filter === "All" ? items : items.filter((i) => i.category === filter);
-  const groupMap = new Map<string, WardrobeItem[]>();
-  for (const it of filteredItems) {
-    const k = wardrobeGroupKey(it);
-    const arr = groupMap.get(k) ?? [];
-    arr.push(it);
-    groupMap.set(k, arr);
-  }
-  const gridGroupOrder: string[] = [];
-  const seenGroupKeys = new Set<string>();
-  for (const it of filteredItems) {
-    const k = wardrobeGroupKey(it);
-    if (!seenGroupKeys.has(k)) {
-      seenGroupKeys.add(k);
-      gridGroupOrder.push(k);
+  /** Counts per category — used to label filter pills */
+  const categoryCounts = useMemo(() => {
+    const counts: Record<string, number> = { All: items.length };
+    for (const cat of CATEGORIES) if (cat !== "All") counts[cat] = 0;
+    for (const it of items) counts[it.category] = (counts[it.category] ?? 0) + 1;
+    return counts;
+  }, [items]);
+
+  /**
+   * Scan groups (filter-respecting, view-agnostic).
+   * Every item is grouped by its scan photo. A group appears in the result
+   * if at least one of its pieces matches the active filter — this is the
+   * fix for the previous behaviour where filtering silently broke groups.
+   */
+  const scanGroups = useMemo<WardrobeItem[][]>(() => {
+    const groupMap = new Map<string, WardrobeItem[]>();
+    const order: string[] = [];
+    for (const it of items) {
+      const k = wardrobeGroupKey(it);
+      let arr = groupMap.get(k);
+      if (!arr) {
+        arr = [];
+        groupMap.set(k, arr);
+        order.push(k);
+      }
+      arr.push(it);
     }
-  }
-  const gridGroups = gridGroupOrder.map((k) => groupMap.get(k)!);
+    const groups = order.map((k) => groupMap.get(k)!);
+    if (filter === "All") return groups;
+    return groups.filter((g) => g.some((i) => i.category === filter));
+  }, [items, filter]);
+
+  /**
+   * Pieces-view layout rows.
+   * Solo scans render as 2-col grid tiles (paired automatically by flex-wrap).
+   * Multi-piece scans render as full-width "linked cluster" cards — one
+   * photo + a list of every piece inside — so the user never sees the same
+   * photo repeated across tiles.
+   */
+  type PiecesRow =
+    | { kind: "solos"; items: WardrobeItem[] }
+    | { kind: "cluster"; group: WardrobeItem[] };
+
+  const piecesRows = useMemo<PiecesRow[]>(() => {
+    const rows: PiecesRow[] = [];
+    let solos: WardrobeItem[] = [];
+    const flushSolos = () => {
+      if (solos.length > 0) {
+        rows.push({ kind: "solos", items: solos });
+        solos = [];
+      }
+    };
+    for (const g of scanGroups) {
+      if (g.length === 1) {
+        solos.push(g[0]);
+      } else {
+        flushSolos();
+        rows.push({ kind: "cluster", group: g });
+      }
+    }
+    flushSolos();
+    return rows;
+  }, [scanGroups]);
 
   const cloudCount  = items.filter(i => !!i.storagePath).length;
   const scanLineY   = scanLine.interpolate({ inputRange: [0, 1], outputRange: [0, 260] });
@@ -887,6 +984,169 @@ export default function WardrobeScreen() {
       profileUri: profilePhoto,
       insight: wardrobeInsights[item.id],
     });
+  };
+
+  // ── Tile renderers ──────────────────────────────────────────────────────────
+
+  type GridOpacity =
+    | Animated.AnimatedInterpolation<number>
+    | Animated.Value
+    | number;
+
+  const renderSoloTile = (item: WardrobeItem, opacityVal: GridOpacity) => {
+    const catTint = CAT_COLORS[item.category] || colors.primary;
+    return (
+      <TouchableOpacity
+        key={item.id}
+        activeOpacity={0.88}
+        onPress={() => setViewItem(item)}
+      >
+        <Animated.View style={[styles.tile, { opacity: opacityVal }]}>
+          <View style={styles.tileImgWrap}>
+            <Image
+              source={{ uri: item.imageUri }}
+              style={styles.tileImg}
+              resizeMode="cover"
+            />
+            <View style={styles.tileImgScrim} pointerEvents="none" />
+            <TouchableOpacity
+              style={styles.tileRemove}
+              onPress={() => confirmRemove(item)}
+              hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
+            >
+              <X size={11} color="#fff" strokeWidth={2.5} />
+            </TouchableOpacity>
+          </View>
+          <View style={styles.tileFooter}>
+            <View style={[styles.tileColorDot, { backgroundColor: catTint }]} />
+            <Text style={styles.tileName} numberOfLines={1}>{item.name}</Text>
+          </View>
+        </Animated.View>
+      </TouchableOpacity>
+    );
+  };
+
+  const renderStackTile = (group: WardrobeItem[], opacityVal: GridOpacity) => {
+    const gkey = wardrobeGroupKey(group[0]);
+    const photo = group[0].imageUri;
+    return (
+      <TouchableOpacity
+        key={gkey}
+        activeOpacity={0.88}
+        onPress={() => setStackGroup(sortScanPeers(group))}
+      >
+        <Animated.View style={[styles.tile, { opacity: opacityVal }]}>
+          <View style={styles.tileImgWrap}>
+            <Image
+              source={{ uri: photo }}
+              style={styles.tileImg}
+              resizeMode="cover"
+            />
+            <View style={styles.tileImgScrim} pointerEvents="none" />
+            <View style={styles.stackGridBadge}>
+              <Layers size={11} color="#fff" strokeWidth={2.4} />
+              <Text style={styles.stackGridBadgeTxt}>{group.length}</Text>
+            </View>
+            <TouchableOpacity
+              style={styles.tileRemove}
+              onPress={() => confirmRemoveGroup(group)}
+              hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
+            >
+              <X size={11} color="#fff" strokeWidth={2.5} />
+            </TouchableOpacity>
+          </View>
+          <View style={styles.tileFooter}>
+            <View style={[styles.tileColorDot, { backgroundColor: colors.primary }]} />
+            <Text style={styles.tileName} numberOfLines={1}>
+              {group.length} pieces
+            </Text>
+          </View>
+        </Animated.View>
+      </TouchableOpacity>
+    );
+  };
+
+  /**
+   * Linked-cluster card (Pieces view only).
+   * Shows the source photo once + a tappable row per piece, so pieces that
+   * share a photo stay visually connected and the photo never repeats.
+   */
+  const renderClusterCard = (group: WardrobeItem[]) => {
+    const gkey = wardrobeGroupKey(group[0]);
+    const photo = group[0].imageUri;
+    const visible =
+      filter === "All" ? group : group.filter((p) => p.category === filter);
+    const hiddenCount = group.length - visible.length;
+    return (
+      <View key={`cluster-${gkey}`} style={styles.clusterCard}>
+        <View style={styles.clusterHeader}>
+          <View style={styles.clusterHeaderLeft}>
+            <Layers size={12} color={colors.primary} strokeWidth={2.4} />
+            <Text style={styles.clusterHeaderTitle}>{group.length} linked pieces</Text>
+            <Text style={styles.clusterHeaderSub}>· one photo</Text>
+          </View>
+          <TouchableOpacity
+            style={styles.clusterRemove}
+            onPress={() => confirmRemoveGroup(group)}
+            hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
+          >
+            <X size={12} color={colors.textMuted} strokeWidth={2.5} />
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.clusterBody}>
+          <TouchableOpacity
+            style={styles.clusterPhoto}
+            activeOpacity={0.88}
+            onPress={() => setStackGroup(sortScanPeers(group))}
+          >
+            <Image source={{ uri: photo }} style={styles.clusterPhotoImg} resizeMode="cover" />
+            <View style={styles.clusterPhotoOverlay} pointerEvents="none">
+              <Layers size={10} color="#fff" strokeWidth={2.2} />
+              <Text style={styles.clusterPhotoOverlayTxt}>MAP</Text>
+            </View>
+          </TouchableOpacity>
+
+          <View style={styles.clusterList}>
+            {visible.map((piece, pi) => (
+              <TouchableOpacity
+                key={piece.id}
+                style={[
+                  styles.clusterPieceRow,
+                  pi < visible.length - 1 && styles.clusterPieceRowSep,
+                ]}
+                activeOpacity={0.7}
+                onPress={() => setViewItem(piece)}
+              >
+                <View
+                  style={[
+                    styles.clusterDot,
+                    { backgroundColor: CAT_COLORS[piece.category] || colors.primary },
+                  ]}
+                />
+                <View style={styles.clusterTextWrap}>
+                  <Text style={styles.clusterPieceName} numberOfLines={1}>
+                    {piece.name}
+                  </Text>
+                  <Text style={styles.clusterPieceMeta} numberOfLines={1}>
+                    {piece.category} · {piece.color}
+                  </Text>
+                </View>
+                <ChevronRight size={14} color={colors.textMuted} strokeWidth={2} />
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+
+        {hiddenCount > 0 ? (
+          <View style={styles.clusterHiddenRow}>
+            <Text style={styles.clusterHiddenTxt}>
+              +{hiddenCount} other piece{hiddenCount !== 1 ? "s" : ""} hidden by current filter
+            </Text>
+          </View>
+        ) : null}
+      </View>
+    );
   };
 
   // ── Render ───────────────────────────────────────────────────────────────────
@@ -1398,6 +1658,42 @@ export default function WardrobeScreen() {
           </View>
         )}
 
+        {/* ── View mode toggle (Pieces / Photos) ── */}
+        {!loading && items.length > 0 && (
+          <View style={styles.viewToggleWrap}>
+            <View style={styles.viewToggleRow}>
+              {([
+                { key: "pieces", label: "Pieces", Icon: LayoutGrid },
+                { key: "photos", label: "Photos", Icon: Images },
+              ] as const).map(({ key, label, Icon }) => {
+                const active = viewMode === key;
+                return (
+                  <TouchableOpacity
+                    key={key}
+                    style={[styles.viewToggleBtn, active && styles.viewToggleBtnActive]}
+                    onPress={() => setViewMode(key)}
+                    activeOpacity={0.85}
+                  >
+                    <Icon
+                      size={13}
+                      color={active ? colors.bg : colors.textSecondary}
+                      strokeWidth={2.2}
+                    />
+                    <Text style={[styles.viewToggleTxt, active && styles.viewToggleTxtActive]}>
+                      {label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <Text style={styles.viewToggleHint}>
+              {viewMode === "pieces"
+                ? "Every item, even those from group photos"
+                : "Grouped by the photo you scanned"}
+            </Text>
+          </View>
+        )}
+
         {/* ── Category filter ── */}
         {!loading && items.length > 0 && (
           <ScrollView
@@ -1406,16 +1702,25 @@ export default function WardrobeScreen() {
             contentContainerStyle={styles.filterRow}
             style={styles.filterScroll}
           >
-            {CATEGORIES.map(cat => (
-              <TouchableOpacity
-                key={cat}
-                style={[styles.filterPill, filter === cat && styles.filterPillActive]}
-                onPress={() => setFilter(cat)}
-                activeOpacity={0.8}
-              >
-                <Text style={[styles.filterText, filter === cat && styles.filterTextActive]}>{cat}</Text>
-              </TouchableOpacity>
-            ))}
+            {CATEGORIES.map(cat => {
+              const active = filter === cat;
+              const count = categoryCounts[cat] ?? 0;
+              return (
+                <TouchableOpacity
+                  key={cat}
+                  style={[styles.filterPill, active && styles.filterPillActive]}
+                  onPress={() => setFilter(cat)}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[styles.filterText, active && styles.filterTextActive]}>{cat}</Text>
+                  <View style={[styles.filterCountBox, active && styles.filterCountBoxActive]}>
+                    <Text style={[styles.filterCountTxt, active && styles.filterCountTxtActive]}>
+                      {count}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
           </ScrollView>
         )}
 
@@ -1471,72 +1776,40 @@ export default function WardrobeScreen() {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.grid}
         >
-          {gridGroups.length === 0 ? (
+          {scanGroups.length === 0 ? (
             <View style={styles.noFilter}>
-              <Text style={styles.noFilterText}>No {filter} items yet — tap + to add one.</Text>
+              <View style={styles.noFilterIcon}>
+                <Shirt size={22} color={colors.textMuted} strokeWidth={1.5} />
+              </View>
+              <Text style={styles.noFilterTitle}>
+                {viewMode === "pieces"
+                  ? `No ${filter} pieces yet`
+                  : `No photos with ${filter}`}
+              </Text>
+              <Text style={styles.noFilterText}>
+                Tap the + button to add{filter === "All" ? " your first item" : ` something in ${filter}`}.
+              </Text>
+            </View>
+          ) : viewMode === "photos" ? (
+            <View style={styles.gridRow}>
+              {scanGroups.map((group, i) => {
+                const fadeOpacity = i < 4 ? gridFade : 1;
+                return group.length === 1
+                  ? renderSoloTile(group[0], fadeOpacity)
+                  : renderStackTile(group, fadeOpacity);
+              })}
             </View>
           ) : (
-            <View style={styles.gridRow}>
-              {gridGroups.map((group, i) => {
-                const gkey = wardrobeGroupKey(group[0]);
-                if (group.length === 1) {
-                  const item = group[0];
-                  return (
-                    <TouchableOpacity key={item.id} activeOpacity={0.9} onPress={() => setViewItem(item)}>
-                      <Animated.View style={[styles.tile, { opacity: i < 4 ? gridFade : 1 }]}>
-                        <Image source={{ uri: item.imageUri }} style={styles.tileImg} resizeMode="cover" />
-                        <TouchableOpacity
-                          style={styles.tileRemove}
-                          onPress={() => confirmRemove(item)}
-                          hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
-                        >
-                          <X size={12} color="#fff" strokeWidth={2.5} />
-                        </TouchableOpacity>
-                        <View style={[styles.tileCatBadge, { backgroundColor: (CAT_COLORS[item.category] || colors.primary) + "DD" }]}>
-                          <Text style={styles.tileCatText}>{item.category}</Text>
-                        </View>
-                        {item.storagePath && (
-                          <View style={styles.tileCloud}>
-                            <Cloud size={9} color={colors.success} strokeWidth={2.5} />
-                          </View>
-                        )}
-                        <View style={styles.tileFooter}>
-                          <Text style={styles.tileName} numberOfLines={1}>{item.name}</Text>
-                          <Text style={styles.tileColor} numberOfLines={1}>{item.color} · {item.style}</Text>
-                        </View>
-                      </Animated.View>
-                    </TouchableOpacity>
-                  );
-                }
-                const photo = group[0].imageUri;
-                const clouded = group.some((x) => !!x.storagePath);
-                return (
-                  <TouchableOpacity key={gkey} activeOpacity={0.9} onPress={() => setStackGroup(sortScanPeers(group))}>
-                    <Animated.View style={[styles.tile, styles.stackTile, { opacity: i < 4 ? gridFade : 1 }]}>
-                      <Image source={{ uri: photo }} style={styles.tileImg} resizeMode="cover" />
-                      <View style={styles.stackGridBadge}>
-                        <Text style={styles.stackGridBadgeTxt}>{group.length}</Text>
-                      </View>
-                      <TouchableOpacity
-                        style={styles.tileRemove}
-                        onPress={() => confirmRemoveGroup(group)}
-                        hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
-                      >
-                        <X size={12} color="#fff" strokeWidth={2.5} />
-                      </TouchableOpacity>
-                      {clouded && (
-                        <View style={styles.tileCloud}>
-                          <Cloud size={9} color={colors.success} strokeWidth={2.5} />
-                        </View>
-                      )}
-                      <View style={styles.tileFooter}>
-                        <Text style={styles.tileName} numberOfLines={1}>{group.length} pieces · one photo</Text>
-                        <Text style={styles.tileColor} numberOfLines={1}>Tap to map pieces</Text>
-                      </View>
-                    </Animated.View>
-                  </TouchableOpacity>
-                );
-              })}
+            <View style={styles.piecesList}>
+              {piecesRows.map((row, ri) =>
+                row.kind === "solos" ? (
+                  <View key={`solos-${ri}`} style={styles.gridRow}>
+                    {row.items.map((item) => renderSoloTile(item, 1))}
+                  </View>
+                ) : (
+                  renderClusterCard(row.group)
+                ),
+              )}
             </View>
           )}
           <View style={{ height: 20 }} />
@@ -1579,50 +1852,111 @@ const styles = StyleSheet.create({
   addBtn:    { width: 40, height: 40, borderRadius: 12, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", overflow: "hidden" },
   addBtnGlow:{ position: "absolute", top: 0, left: 0, right: 0, height: "50%", backgroundColor: "rgba(255,255,255,0.15)", borderTopLeftRadius: 12, borderTopRightRadius: 12 },
 
+  // View toggle (Pieces / Photos)
+  viewToggleWrap: {
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    alignItems: "center",
+    gap: 6,
+  },
+  viewToggleRow: {
+    flexDirection: "row",
+    backgroundColor: colors.card,
+    borderRadius: 12,
+    padding: 4,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+  },
+  viewToggleBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingVertical: 7,
+    paddingHorizontal: 18,
+    borderRadius: 9,
+  },
+  viewToggleBtnActive: {
+    backgroundColor: colors.primary,
+  },
+  viewToggleTxt: {
+    fontSize: 12,
+    fontWeight: "700" as const,
+    color: colors.textSecondary,
+    letterSpacing: 0.2,
+  },
+  viewToggleTxtActive: {
+    color: colors.bg,
+  },
+  viewToggleHint: {
+    fontSize: 11,
+    color: colors.textMuted,
+    textAlign: "center",
+  },
+
   // Filter
-  filterScroll:     { flexGrow: 0, flexShrink: 0, marginTop: 10 },
-  filterRow:        {
+  filterScroll: { flexGrow: 0, flexShrink: 0, marginTop: 8 },
+  filterRow: {
     paddingHorizontal: 16,
     paddingTop: 4,
-    paddingBottom: 8,
+    paddingBottom: 10,
     gap: 8,
     flexDirection: "row",
     alignItems: "center",
   },
-  filterPill:       {
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    borderRadius: 22,
+  filterPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    paddingLeft: 14,
+    paddingRight: 6,
+    paddingVertical: 7,
+    borderRadius: 20,
     backgroundColor: colors.card,
-    borderWidth: 1.5,
-    borderColor: colors.primary + "55",
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
   },
   filterPillActive: {
-    backgroundColor: colors.primary + "22",
-    borderColor: colors.primary,
-    borderWidth: 2,
-  },
-  filterText:       { fontSize: 13, fontWeight: "600" as const, color: colors.textSecondary },
-  filterTextActive: { color: colors.primary, fontWeight: "800" as const },
-
-  // Stack grid tile + scatter modal (clip layers so adjacent collections never bleed together)
-  stackTile:        { overflow: "hidden" },
-  stackGridBadge:   {
-    position: "absolute",
-    top: 10,
-    left: 10,
-    minWidth: 28,
-    height: 28,
-    paddingHorizontal: 8,
-    borderRadius: 14,
     backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  filterText: { fontSize: 13, fontWeight: "600" as const, color: colors.textSecondary },
+  filterTextActive: { color: colors.bg, fontWeight: "800" as const },
+  filterCountBox: {
+    minWidth: 22,
+    height: 22,
+    paddingHorizontal: 7,
+    borderRadius: 11,
+    backgroundColor: colors.bg,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 1,
-    borderColor: colors.primaryDark + "88",
+  },
+  filterCountBoxActive: {
+    backgroundColor: "rgba(0,0,0,0.18)",
+  },
+  filterCountTxt: {
+    fontSize: 11,
+    fontWeight: "700" as const,
+    color: colors.textMuted,
+  },
+  filterCountTxtActive: {
+    color: colors.bg,
+  },
+
+  // Stack grid tile + scatter modal (clip layers so adjacent collections never bleed together)
+  stackGridBadge: {
+    position: "absolute",
+    top: 8,
+    left: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 10,
+    backgroundColor: "rgba(0,0,0,0.62)",
     zIndex: 50,
   },
-  stackGridBadgeTxt:{ fontSize: 13, fontWeight: "800" as const, color: colors.bg },
+  stackGridBadgeTxt: { fontSize: 11, fontWeight: "800" as const, color: "#fff" },
   stackModalRoot:   { flex: 1, backgroundColor: "rgba(0,0,0,0.92)" },
   stackTapDismiss:  { ...StyleSheet.absoluteFillObject },
   stackModalContent:{ ...StyleSheet.absoluteFillObject, justifyContent: "center" },
@@ -1731,26 +2065,229 @@ const styles = StyleSheet.create({
   scanNowText:   { fontSize: 16, fontWeight: "800" as const, color: colors.bg },
 
   // Grid
-  gridScroll:   { flex: 1 },
-  grid:         {
-    paddingHorizontal: 16,
+  gridScroll: { flex: 1 },
+  grid: {
+    paddingHorizontal: GRID_HPAD,
     paddingTop: 4,
     paddingBottom: 24,
     flexGrow: 1,
+  },
+  gridRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: TILE_GAP,
+    width: "100%",
+  },
+  tile: {
+    width: TILE,
+    borderRadius: 14,
+    backgroundColor: colors.card,
+    overflow: "hidden",
+  },
+  tileImgWrap: {
+    width: "100%",
+    aspectRatio: TILE_IMG_RATIO,
+    backgroundColor: colors.surface,
+    position: "relative",
+  },
+  tileImg: {
+    width: "100%",
+    height: "100%",
+    backgroundColor: colors.surface,
+  },
+  /** Subtle bottom gradient so badges + remove button stay readable on busy photos */
+  tileImgScrim: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
+    height: 56,
+    backgroundColor: "rgba(0,0,0,0.18)",
+  },
+  tileRemove: {
+    position: "absolute",
+    top: 6,
+    right: 6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 5,
+  },
+  tileFooter: {
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  tileColorDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  tileName: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: "700" as const,
+    color: colors.textPrimary,
+    letterSpacing: -0.1,
+  },
+
+  // Pieces view — vertical stack of solo rows + linked cluster cards
+  piecesList: { gap: 12, width: "100%" },
+
+  // Linked cluster card — one photo + tappable rows for each piece
+  clusterCard: {
+    width: "100%",
+    backgroundColor: colors.card,
+    borderRadius: 16,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+  },
+  clusterHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.separator,
+  },
+  clusterHeaderLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    flex: 1,
+  },
+  clusterHeaderTitle: {
+    fontSize: 13,
+    fontWeight: "800" as const,
+    color: colors.textPrimary,
+    letterSpacing: -0.1,
+  },
+  clusterHeaderSub: {
+    fontSize: 12,
+    color: colors.textMuted,
+    fontWeight: "600" as const,
+  },
+  clusterRemove: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: colors.bg,
+    alignItems: "center",
     justifyContent: "center",
   },
-  gridRow:      { flexDirection: "row", flexWrap: "wrap", gap: 16, justifyContent: "center", width: "100%" },
-  tile:         { width: TILE, borderRadius: 16, backgroundColor: colors.card, overflow: "hidden", borderWidth: 1, borderColor: colors.cardBorder },
-  tileImg:      { width: "100%", height: TILE * 1.2, backgroundColor: colors.surface },
-  tileRemove:   { position: "absolute", top: 8, right: 8, width: 26, height: 26, borderRadius: 13, backgroundColor: "rgba(0,0,0,0.65)", alignItems: "center", justifyContent: "center" },
-  tileCatBadge: { position: "absolute", top: 8, left: 8, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
-  tileCatText:  { fontSize: 10, fontWeight: "700" as const, color: "#fff" },
-  tileCloud:    { position: "absolute", bottom: 46, right: 8, width: 18, height: 18, borderRadius: 9, backgroundColor: colors.success + "22", alignItems: "center", justifyContent: "center" },
-  tileFooter:   { padding: 10, gap: 3 },
-  tileName:     { fontSize: 13, fontWeight: "700" as const, color: colors.textPrimary },
-  tileColor:    { fontSize: 11, color: colors.textMuted },
-  noFilter:     { flex: 1, alignItems: "center", paddingTop: 60 },
-  noFilterText: { fontSize: 14, color: colors.textMuted, textAlign: "center" },
+  clusterBody: {
+    flexDirection: "row",
+    padding: 12,
+    gap: 12,
+  },
+  clusterPhoto: {
+    width: 110,
+    aspectRatio: 1,
+    borderRadius: 12,
+    overflow: "hidden",
+    backgroundColor: colors.surface,
+    position: "relative",
+  },
+  clusterPhotoImg: { width: "100%", height: "100%" },
+  clusterPhotoOverlay: {
+    position: "absolute",
+    bottom: 6,
+    left: 6,
+    right: 6,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: "rgba(0,0,0,0.6)",
+  },
+  clusterPhotoOverlayTxt: {
+    fontSize: 9,
+    fontWeight: "800" as const,
+    color: "#fff",
+    letterSpacing: 0.8,
+  },
+  clusterList: {
+    flex: 1,
+    justifyContent: "center",
+  },
+  clusterPieceRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 9,
+  },
+  clusterPieceRowSep: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.separator,
+  },
+  clusterDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  clusterTextWrap: { flex: 1, gap: 2 },
+  clusterPieceName: {
+    fontSize: 13,
+    fontWeight: "700" as const,
+    color: colors.textPrimary,
+    letterSpacing: -0.1,
+  },
+  clusterPieceMeta: { fontSize: 11, color: colors.textMuted },
+  clusterHiddenRow: {
+    paddingHorizontal: 14,
+    paddingTop: 8,
+    paddingBottom: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.separator,
+    backgroundColor: colors.bg,
+  },
+  clusterHiddenTxt: {
+    fontSize: 11,
+    color: colors.textMuted,
+    fontStyle: "italic",
+  },
+
+  noFilter: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingTop: 40,
+    paddingHorizontal: 24,
+    gap: 8,
+  },
+  noFilterIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 6,
+  },
+  noFilterTitle: {
+    fontSize: 15,
+    fontWeight: "800" as const,
+    color: colors.textPrimary,
+    textAlign: "center",
+  },
+  noFilterText: {
+    fontSize: 13,
+    color: colors.textMuted,
+    textAlign: "center",
+    lineHeight: 18,
+  },
 
   // Multi-item selection
   multiOverlay:     { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 200 },

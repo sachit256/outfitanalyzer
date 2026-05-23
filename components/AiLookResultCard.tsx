@@ -1,8 +1,17 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
-  View, Text, StyleSheet, Image, TouchableOpacity, ActivityIndicator, Platform, Alert,
+  View,
+  Text,
+  StyleSheet,
+  Image,
+  TouchableOpacity,
+  ActivityIndicator,
+  Platform,
+  Alert,
+  Animated,
+  Pressable,
 } from "react-native";
-import { Download, RotateCcw, Sparkles } from "lucide-react-native";
+import { Download, RotateCcw, Sparkles, Camera } from "lucide-react-native";
 import * as FileSystem from "expo-file-system/legacy";
 import * as MediaLibrary from "expo-media-library";
 import colors from "@/constants/colors";
@@ -17,6 +26,16 @@ type Props = {
   hint3d?: string;
 };
 
+const ND = Platform.OS !== "web";
+
+/**
+ * Single-hero result card with a Before/After segmented toggle.
+ *
+ * The previous design rendered the generated result twice (large hero + an
+ * "After" thumbnail in a Before/After row) — that duplication is gone. Users
+ * still compare the original to the result by tapping the segmented control,
+ * which crossfades the hero image.
+ */
 export default function AiLookResultCard({
   beforeUri,
   afterUri,
@@ -26,6 +45,22 @@ export default function AiLookResultCard({
   hint3d = "Tap for 3D view",
 }: Props) {
   const [saving, setSaving] = useState(false);
+  const [showAfter, setShowAfter] = useState(true);
+  const fade = useRef(new Animated.Value(1)).current;
+
+  // Whenever a fresh result lands, jump back to the After view automatically.
+  useEffect(() => {
+    setShowAfter(true);
+  }, [afterUri]);
+
+  const switchTo = (nextShowAfter: boolean) => {
+    if (nextShowAfter === showAfter) return;
+    Animated.sequence([
+      Animated.timing(fade, { toValue: 0.35, duration: 120, useNativeDriver: ND }),
+      Animated.timing(fade, { toValue: 1, duration: 220, useNativeDriver: ND }),
+    ]).start();
+    setShowAfter(nextShowAfter);
+  };
 
   const saveToGallery = async () => {
     if (saving) return;
@@ -73,21 +108,74 @@ export default function AiLookResultCard({
     }
   };
 
+  const heroUri = showAfter ? afterUri : beforeUri;
+  const heroTappable = showAfter && !!onOpen3d;
+
   return (
     <View style={st.wrap}>
+      {/* Segmented Before / After toggle */}
+      <View style={st.toggleRow}>
+        <Pressable
+          style={[st.toggleSeg, !showAfter && st.toggleSegActive]}
+          onPress={() => switchTo(false)}
+          accessibilityLabel="Show original reference photo"
+          accessibilityRole="button"
+        >
+          <Camera
+            size={12}
+            color={!showAfter ? colors.bg : colors.textSecondary}
+            strokeWidth={2.2}
+          />
+          <Text style={[st.toggleTxt, !showAfter && st.toggleTxtActive]}>
+            Before
+          </Text>
+        </Pressable>
+        <Pressable
+          style={[st.toggleSeg, showAfter && st.toggleSegActive]}
+          onPress={() => switchTo(true)}
+          accessibilityLabel="Show generated AI look"
+          accessibilityRole="button"
+        >
+          <Sparkles
+            size={12}
+            color={showAfter ? colors.bg : colors.primary}
+            strokeWidth={2.2}
+          />
+          <Text style={[st.toggleTxt, showAfter && st.toggleTxtActive]}>
+            After
+          </Text>
+        </Pressable>
+      </View>
+
+      {/* Hero — tappable for 3D only when showing the After */}
       <TouchableOpacity
-        activeOpacity={onOpen3d ? 0.92 : 1}
-        onPress={onOpen3d}
-        disabled={!onOpen3d}
+        activeOpacity={heroTappable ? 0.92 : 1}
+        onPress={heroTappable ? onOpen3d : undefined}
+        disabled={!heroTappable}
         style={st.heroWrap}
       >
-        <Image source={{ uri: afterUri }} style={st.heroImg} resizeMode="cover" />
+        <Animated.View style={[st.heroAnim, { opacity: fade }]}>
+          <Image source={{ uri: heroUri }} style={st.heroImg} resizeMode="cover" />
+        </Animated.View>
+
         {regenerating ? (
           <View style={st.heroPending}>
             <ActivityIndicator color={colors.primary} size="large" />
           </View>
         ) : null}
-        {onOpen3d ? (
+
+        <View style={st.heroBadge} pointerEvents="none">
+          {showAfter ? (
+            <Sparkles size={10} color={colors.primary} strokeWidth={2.4} />
+          ) : (
+            <Camera size={10} color={colors.textSecondary} strokeWidth={2.4} />
+          )}
+          <Text style={st.heroBadgeTxt}>
+            {showAfter ? "AI RESULT" : "ORIGINAL"}
+          </Text>
+        </View>
+
+        {heroTappable ? (
           <View style={st.heroHint} pointerEvents="none">
             <Sparkles size={11} color={colors.primary} strokeWidth={2} />
             <Text style={st.heroHintTxt}>{hint3d}</Text>
@@ -95,17 +183,7 @@ export default function AiLookResultCard({
         ) : null}
       </TouchableOpacity>
 
-      <View style={st.thumbRow}>
-        <View style={st.thumbCol}>
-          <Text style={st.thumbLabel}>Before</Text>
-          <Image source={{ uri: beforeUri }} style={st.thumb} resizeMode="cover" />
-        </View>
-        <View style={st.thumbCol}>
-          <Text style={[st.thumbLabel, { color: colors.primary }]}>After</Text>
-          <Image source={{ uri: afterUri }} style={st.thumb} resizeMode="cover" />
-        </View>
-      </View>
-
+      {/* Actions */}
       <View style={st.actions}>
         <TouchableOpacity
           style={[st.saveBtn, saving && st.btnOff]}
@@ -135,22 +213,77 @@ export default function AiLookResultCard({
 
 const st = StyleSheet.create({
   wrap: { gap: 12 },
+
+  // Segmented toggle
+  toggleRow: {
+    flexDirection: "row",
+    backgroundColor: colors.card,
+    borderRadius: 12,
+    padding: 4,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    alignSelf: "center",
+  },
+  toggleSeg: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 16,
+    paddingVertical: 7,
+    borderRadius: 9,
+    minWidth: 96,
+    justifyContent: "center",
+  },
+  toggleSegActive: {
+    backgroundColor: colors.primary,
+  },
+  toggleTxt: {
+    fontSize: 12,
+    fontWeight: "700" as const,
+    color: colors.textSecondary,
+    letterSpacing: 0.2,
+  },
+  toggleTxtActive: {
+    color: colors.bg,
+  },
+
+  // Hero image
   heroWrap: {
     width: "100%",
-    aspectRatio: 4 / 5,
-    maxHeight: 420,
-    borderRadius: 16,
+    // aspectRatio: 4 / 5,
+    // maxHeight: 420,
+    borderRadius: 18,
     overflow: "hidden",
     backgroundColor: "#0a0a0a",
     borderWidth: 1,
     borderColor: colors.primary + "44",
+    position: "relative",
   },
+  heroAnim: { width: "100%", height: "100%" },
   heroImg: { width: "100%", height: "100%" },
   heroPending: {
     ...StyleSheet.absoluteFillObject,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "rgba(0,0,0,0.35)",
+  },
+  heroBadge: {
+    position: "absolute",
+    top: 12,
+    left: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: "rgba(0,0,0,0.62)",
+  },
+  heroBadgeTxt: {
+    fontSize: 10,
+    fontWeight: "800" as const,
+    color: colors.textPrimary,
+    letterSpacing: 1,
   },
   heroHint: {
     position: "absolute",
@@ -161,14 +294,12 @@ const st = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
-    paddingVertical: 8,
+    paddingVertical: 9,
     backgroundColor: "rgba(0,0,0,0.72)",
   },
   heroHintTxt: { fontSize: 11, fontWeight: "700" as const, color: colors.textPrimary },
-  thumbRow: { flexDirection: "row", gap: 10 },
-  thumbCol: { flex: 1, gap: 6 },
-  thumbLabel: { fontSize: 10, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 1.2 },
-  thumb: { width: "100%", aspectRatio: 1, borderRadius: 10, backgroundColor: colors.surface },
+
+  // Actions
   actions: { flexDirection: "row", gap: 10, justifyContent: "center" },
   saveBtn: {
     flex: 1,

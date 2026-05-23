@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView } from "react-native-safe-area-context";
 import {
   GestureHandlerRootView,
   PanGestureHandler,
@@ -20,8 +20,9 @@ import {
   type PanGestureHandlerGestureEvent,
   type PanGestureHandlerStateChangeEvent,
 } from "react-native-gesture-handler";
-import { X, FlipHorizontal2, RotateCw, RotateCcw } from "lucide-react-native";
+import { FlipHorizontal2, RotateCw, RotateCcw } from "lucide-react-native";
 import colors from "@/constants/colors";
+import ScreenHeader from "@/components/ScreenHeader";
 
 const { width: SCREEN_W } = Dimensions.get("window");
 const MAX_ROTATE_Y = 58;
@@ -36,7 +37,6 @@ type Props = {
 };
 
 export default function HairResult3DViewerModal({ visible, imageUri, onClose }: Props) {
-  const insets = useSafeAreaInsets();
   const rotateY = useRef(new Animated.Value(0)).current;
   const rotateX = useRef(new Animated.Value(0)).current;
   const rotateZ = useRef(new Animated.Value(0)).current;
@@ -169,69 +169,78 @@ export default function HairResult3DViewerModal({ visible, imageUri, onClose }: 
   return (
     <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
       <GestureHandlerRootView style={styles.flex}>
-        <View style={[styles.backdrop, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16 }]}>
-          <View style={styles.header}>
-            <Pressable onPress={onClose} hitSlop={14} style={styles.iconBtn}>
-              <X size={24} color={colors.textPrimary} strokeWidth={2} />
-            </Pressable>
-            <View style={styles.headerCenter}>
-              <Text style={styles.headerTitle}>3D hair look</Text>
-              <Text style={styles.headerSub}>Drag to rotate · fine-check the cut from any angle</Text>
-            </View>
-            <View style={styles.iconBtn} />
-          </View>
+        <SafeAreaView style={styles.backdrop} edges={["top", "bottom"]}>
+          <ScreenHeader
+            kicker="STUDIO"
+            title="3D Hair Look"
+            subtitle="Drag to rotate · fine-check the cut from any angle"
+            onBack={onClose}
+          />
 
-          <PanGestureHandler
-            onGestureEvent={onPanGesture}
-            onHandlerStateChange={onPanStateChange}
-            activeOffsetX={[-10, 10]}
-            activeOffsetY={[-10, 10]}
-          >
-            <View style={styles.panShell}>
-              <Animated.View
-                style={[
-                  styles.cardStage,
-                  {
-                    transform: [{ perspective: 1200 }, { rotateY: yDeg }, { rotateX: xDeg }, { rotateZ: zDeg }, { scaleX: mirror }],
-                  },
-                ]}
-              >
-                <View style={[styles.cardChrome, { width: cardW }]}>
-                  <View style={styles.cardInner}>
-                    <Image source={{ uri: imageUri }} style={styles.cardImg} resizeMode="cover" />
-                    <LinearGradient
-                      colors={["rgba(255,255,255,0.22)", "rgba(255,255,255,0)", "rgba(255,255,255,0)", "rgba(0,0,0,0.2)"]}
-                      start={{ x: 0, y: 0.5 }}
-                      end={{ x: 1, y: 0.5 }}
-                      style={StyleSheet.absoluteFill}
-                      pointerEvents="none"
-                    />
+          <View style={styles.content}>
+            <PanGestureHandler
+              onGestureEvent={onPanGesture}
+              onHandlerStateChange={onPanStateChange}
+              activeOffsetX={[-10, 10]}
+              activeOffsetY={[-10, 10]}
+            >
+              <View style={styles.panShell}>
+                <Animated.View
+                  style={[
+                    styles.cardStage,
+                    {
+                      transform: [
+                        { perspective: 1200 },
+                        { rotateY: yDeg },
+                        { rotateX: xDeg },
+                        { rotateZ: zDeg },
+                        { scaleX: mirror },
+                      ],
+                    },
+                  ]}
+                >
+                  <View style={[styles.cardChrome, { width: cardW }]}>
+                    <View style={styles.cardInner}>
+                      <Image source={{ uri: imageUri }} style={styles.cardImg} resizeMode="cover" />
+                      <LinearGradient
+                        colors={[
+                          "rgba(255,255,255,0.22)",
+                          "rgba(255,255,255,0)",
+                          "rgba(255,255,255,0)",
+                          "rgba(0,0,0,0.2)",
+                        ]}
+                        start={{ x: 0, y: 0.5 }}
+                        end={{ x: 1, y: 0.5 }}
+                        style={StyleSheet.absoluteFill}
+                        pointerEvents="none"
+                      />
+                    </View>
                   </View>
-                </View>
-              </Animated.View>
+                </Animated.View>
+              </View>
+            </PanGestureHandler>
+
+            <Text style={styles.dragCue}>← Drag horizontally or vertically →</Text>
+
+            <View style={styles.toolbar}>
+              <Pressable style={styles.toolBtn} onPress={flipMirror}>
+                <FlipHorizontal2 size={20} color={colors.primary} strokeWidth={2.2} />
+                <Text style={styles.toolLabel}>Mirror</Text>
+                <Text style={styles.toolHint}>Swap L/R</Text>
+              </Pressable>
+              <Pressable style={styles.toolBtn} onPress={flip180}>
+                <RotateCw size={20} color={colors.primary} strokeWidth={2.2} />
+                <Text style={styles.toolLabel}>Turn 180°</Text>
+                <Text style={styles.toolHint}>Back view</Text>
+              </Pressable>
+              <Pressable style={styles.toolBtn} onPress={() => resetTransforms(true)}>
+                <RotateCcw size={20} color={colors.textSecondary} strokeWidth={2.2} />
+                <Text style={[styles.toolLabel, { color: colors.textSecondary }]}>Reset</Text>
+                <Text style={styles.toolHint}>Center view</Text>
+              </Pressable>
             </View>
-          </PanGestureHandler>
-
-          <Text style={styles.dragCue}>← Drag horizontally or vertically →</Text>
-
-          <View style={styles.toolbar}>
-            <Pressable style={styles.toolBtn} onPress={flipMirror}>
-              <FlipHorizontal2 size={20} color={colors.primary} strokeWidth={2.2} />
-              <Text style={styles.toolLabel}>Mirror</Text>
-              <Text style={styles.toolHint}>Swap L/R</Text>
-            </Pressable>
-            <Pressable style={styles.toolBtn} onPress={flip180}>
-              <RotateCw size={20} color={colors.primary} strokeWidth={2.2} />
-              <Text style={styles.toolLabel}>Turn 180°</Text>
-              <Text style={styles.toolHint}>Back view</Text>
-            </Pressable>
-            <Pressable style={styles.toolBtn} onPress={() => resetTransforms(true)}>
-              <RotateCcw size={20} color={colors.textSecondary} strokeWidth={2.2} />
-              <Text style={[styles.toolLabel, { color: colors.textSecondary }]}>Reset</Text>
-              <Text style={styles.toolHint}>Center view</Text>
-            </Pressable>
           </View>
-        </View>
+        </SafeAreaView>
       </GestureHandlerRootView>
     </Modal>
   );
@@ -243,16 +252,10 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.94)",
   },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 8,
-    marginBottom: 8,
+  content: {
+    flex: 1,
+    paddingBottom: 16,
   },
-  iconBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  headerCenter: { flex: 1, alignItems: "center" },
-  headerTitle: { fontSize: 17, fontWeight: "800" as const, color: colors.textPrimary, letterSpacing: -0.2 },
-  headerSub: { fontSize: 11, color: colors.textMuted, marginTop: 4, textAlign: "center", paddingHorizontal: 8, lineHeight: 15 },
   panShell: {
     flex: 1,
     alignItems: "center",
