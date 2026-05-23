@@ -6,7 +6,7 @@ import {
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import {
-  ArrowLeft, Camera, ImagePlus, Crown, Droplets, Flame, Layers,
+  Camera, ImagePlus, Crown, Droplets, Flame, Layers,
   AlignJustify, Aperture, Sparkles, Shield, Sun, Moon, Star,
   AlertTriangle, CheckCircle2, ChevronRight, Palette,
 } from "lucide-react-native";
@@ -19,6 +19,7 @@ import PremiumPaywallModal from "@/components/PremiumPaywallModal";
 import PremiumLockedScreen, { PremiumLoadingScreen } from "@/components/PremiumLockedScreen";
 import MagicalLoader from "@/components/MagicalLoader";
 import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/mediaPermissions";
+import ScreenHeader from "@/components/ScreenHeader";
 
 const { width: W } = Dimensions.get("window");
 const ND = Platform.OS !== "web";
@@ -357,7 +358,7 @@ export default function SkinAnalysisScreen() {
 
       {photo ? (
         <View style={s.photoPreviewWrap}>
-          <Image source={{ uri: photo }} style={s.photoPreview} resizeMode="cover" />
+          <Image source={{ uri: photo }} style={s.photoPreview} resizeMode="center" />
           <TouchableOpacity style={s.changePhotoBtn} onPress={pickFromLibrary} activeOpacity={0.8}>
             <ImagePlus size={14} color={colors.bg} strokeWidth={2} />
             <Text style={s.changePhotoBtnTxt}>Change Photo</Text>
@@ -676,23 +677,16 @@ export default function SkinAnalysisScreen() {
 
   return (
     <SafeAreaView style={s.container}>
-      {/* Header */}
-      <View style={s.header}>
-        <View style={s.headerAccent} />
-        <View style={s.headerRow}>
-          <TouchableOpacity style={s.backBtn} onPress={() => router.back()} activeOpacity={0.7}>
-            <ArrowLeft size={18} color={colors.textPrimary} strokeWidth={2.2} />
-          </TouchableOpacity>
-          <View style={s.headerText}>
-            <Text style={s.appLabel}>STYLESENSE AI</Text>
-            <Text style={s.headerTitle}>Skin Analysis</Text>
-          </View>
+      <ScreenHeader
+        title="Skin Analysis"
+        subtitle="Texture, hydration & routine tips"
+        rightContent={
           <View style={s.premiumBadge}>
             <Crown size={9} color={colors.primary} strokeWidth={2.5} />
             <Text style={s.premiumBadgeTxt}>PREMIUM</Text>
           </View>
-        </View>
-      </View>
+        }
+      />
 
       {!isPremium ? (
         <PremiumLockedScreen
@@ -720,13 +714,6 @@ export default function SkinAnalysisScreen() {
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
 
-  header:       { backgroundColor: colors.bg, borderBottomWidth: 1, borderBottomColor: colors.separator, paddingBottom: 10 },
-  headerAccent: { height: 2, width: 40, backgroundColor: colors.primary, marginLeft: 20, marginBottom: 10, borderRadius: 2, opacity: 0.7 },
-  headerRow:    { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, gap: 12 },
-  backBtn:      { width: 34, height: 34, borderRadius: 10, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, alignItems: "center", justifyContent: "center" },
-  headerText:   { flex: 1, gap: 1 },
-  appLabel:     { fontSize: 10, fontWeight: "700" as const, color: colors.primary, letterSpacing: 1.2 },
-  headerTitle:  { fontSize: 18, fontWeight: "800" as const, color: colors.textPrimary, letterSpacing: -0.4 },
   premiumBadge: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.primary + "15", borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6, borderWidth: 1, borderColor: colors.primary + "33" },
   premiumBadgeTxt: { fontSize: 9, fontWeight: "800" as const, color: colors.primary, letterSpacing: 0.8 },
 
@@ -738,7 +725,7 @@ const s = StyleSheet.create({
   introSub:     { fontSize: 13, color: colors.textMuted, textAlign: "center", lineHeight: 20 },
 
   photoPreviewWrap: { borderRadius: 20, overflow: "hidden" as const, borderWidth: 1, borderColor: colors.primary + "44", height: W - 32 },
-  photoPreview:     { width: "100%", height: "100%" },
+  photoPreview:     { width: "100%", height: "100%"},
   changePhotoBtn:   { position: "absolute" as const, bottom: 12, right: 12, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(0,0,0,0.7)", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
   changePhotoBtnTxt:{ fontSize: 12, fontWeight: "700" as const, color: "#fff" },
 

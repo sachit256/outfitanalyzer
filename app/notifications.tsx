@@ -5,10 +5,11 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
-  Bell, Sparkles, Tag, Star, Wand2, CheckCheck, ArrowLeft, Zap,
+  Bell, Sparkles, Tag, Star, Wand2, CheckCheck, Zap,
 } from "lucide-react-native";
-import { router, useFocusEffect } from "expo-router";
+import { useFocusEffect } from "expo-router";
 import { useNotifications, AppNotification, NotifType } from "@/context/NotificationsContext";
+import ScreenHeader from "@/components/ScreenHeader";
 import colors from "@/constants/colors";
 
 // ── Type metadata ─────────────────────────────────────────────────────────────
@@ -122,28 +123,18 @@ export default function NotificationsScreen() {
 
   return (
     <SafeAreaView style={s.container} edges={["top", "bottom"]}>
-      {/* ── Header ── */}
-      <View style={s.header}>
-        <View style={s.headerAccent} />
-        <View style={s.headerRow}>
-          <TouchableOpacity style={s.backBtn} onPress={() => router.back()}>
-            <ArrowLeft size={18} color={colors.textSecondary} strokeWidth={2} />
-          </TouchableOpacity>
-          <View style={s.headerText}>
-            <Text style={s.appLabel}>STYLESENSE AI</Text>
-            <Text style={s.headerTitle}>Notifications</Text>
-            <Text style={s.headerSub}>
-              {unreadCount > 0 ? `${unreadCount} new` : "You're all caught up"}
-            </Text>
-          </View>
-          {unreadCount > 0 && (
+      <ScreenHeader
+        title="Notifications"
+        subtitle={unreadCount > 0 ? `${unreadCount} new` : "You're all caught up"}
+        rightContent={
+          unreadCount > 0 ? (
             <TouchableOpacity style={s.markAllBtn} onPress={markAllSeen}>
               <CheckCheck size={14} color={colors.primary} strokeWidth={2} />
               <Text style={s.markAllTxt}>Mark all read</Text>
             </TouchableOpacity>
-          )}
-        </View>
-      </View>
+          ) : null
+        }
+      />
 
       {/* ── Content ── */}
       {loading && notifications.length === 0 ? (
@@ -198,15 +189,6 @@ export default function NotificationsScreen() {
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
 
-  // Header (mirrors ActionBar style)
-  header:      { backgroundColor: colors.bg, borderBottomWidth: 1, borderBottomColor: colors.separator, paddingBottom: 10 },
-  headerAccent:{ height: 2, width: 40, backgroundColor: colors.primary, marginLeft: 20, marginBottom: 10, borderRadius: 2, opacity: 0.7 },
-  headerRow:   { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, gap: 12 },
-  backBtn:     { width: 34, height: 34, borderRadius: 10, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, alignItems: "center", justifyContent: "center" },
-  headerText:  { flex: 1, gap: 1 },
-  appLabel:    { fontSize: 10, fontWeight: "700" as const, color: colors.primary, letterSpacing: 1.2 },
-  headerTitle: { fontSize: 18, fontWeight: "800" as const, color: colors.textPrimary, letterSpacing: -0.4 },
-  headerSub:   { fontSize: 11, color: colors.textMuted, marginTop: 1 },
   markAllBtn:  { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: colors.primary + "18", borderRadius: 10, paddingHorizontal: 11, paddingVertical: 7, borderWidth: 1, borderColor: colors.primary + "33" },
   markAllTxt:  { fontSize: 11, fontWeight: "700" as const, color: colors.primary },
 

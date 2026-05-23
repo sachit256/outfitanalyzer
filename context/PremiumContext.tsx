@@ -13,6 +13,12 @@ import {
 } from "@/lib/razorpay";
 import { fetchPremiumActive } from "@/lib/premiumAccess";
 
+// ─────────────────────────────────────────────────────────────────────────────
+// TEST MODE — force StyleSense Premium to always be active without paying.
+// Set back to `false` (or delete) BEFORE shipping / before testing payments.
+// ─────────────────────────────────────────────────────────────────────────────
+const PREMIUM_TEST_MODE = true;
+
 interface PremiumCtx {
   isPremium: boolean;
   loading: boolean;
@@ -48,6 +54,11 @@ export function PremiumProvider({ children }: { children: React.ReactNode }) {
     useState<RazorpayCheckoutSession | null>(null);
 
   const refresh = useCallback(async () => {
+    if (PREMIUM_TEST_MODE) {
+      setIsPremium(true);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const { data: { user } } = await supabase.auth.getUser();
@@ -105,7 +116,7 @@ export function PremiumProvider({ children }: { children: React.ReactNode }) {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
       if (event === "SIGNED_IN") refresh();
       if (event === "SIGNED_OUT") {
-        setIsPremium(false);
+        setIsPremium(PREMIUM_TEST_MODE);
         setLoading(false);
         setNativeCheckoutSession(null);
       }

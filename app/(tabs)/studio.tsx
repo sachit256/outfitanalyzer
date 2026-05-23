@@ -1,0 +1,165 @@
+import React from "react";
+import {
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, SafeAreaView, Image,
+} from "react-native";
+import { router } from "expo-router";
+import {
+  Scissors, Crown, Shirt, ScanFace, Droplets, Sparkles, ChevronRight, Lock,
+} from "lucide-react-native";
+import ActionBar from "@/components/ActionBar";
+import colors from "@/constants/colors";
+import { useProfile } from "@/context/ProfileContext";
+import { usePremium } from "@/context/PremiumContext";
+
+type Tool = {
+  id: string;
+  title: string;
+  sub: string;
+  Icon: typeof Scissors;
+  route?: string;
+  locked?: boolean;
+};
+
+const TOOLS: Tool[] = [
+  { id: "hair", title: "Hair Try-On", sub: "New cuts & styles on you", Icon: Scissors, route: "/studio/hair" },
+  { id: "outfit", title: "Outfit on You", sub: "Wardrobe look preview", Icon: Shirt, locked: true },
+  { id: "celeb", title: "Celebrity Look", sub: "Red carpet dupes", Icon: Crown, route: "/celebrity" },
+  { id: "facial", title: "Facial Report", sub: "Aesthetics breakdown", Icon: ScanFace, route: "/facial-report" },
+  { id: "skin", title: "Skin Analysis", sub: "Texture & routine tips", Icon: Droplets, route: "/skin-analysis" },
+  { id: "color", title: "Hair Color", sub: "Coming soon", Icon: Sparkles, locked: true },
+];
+
+export default function StudioScreen() {
+  const { referencePhoto } = useProfile();
+  const { isPremium } = usePremium();
+
+  const openTool = (tool: Tool) => {
+    if (tool.locked) return;
+    if (!tool.route) return;
+    if (!isPremium && tool.id !== "hair") {
+      router.push("/premium" as never);
+      return;
+    }
+    router.push(tool.route as never);
+  };
+
+  return (
+    <SafeAreaView style={s.container}>
+      <ActionBar title="Studio" subtitle="AI try-ons & analysis" />
+      <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
+        <TouchableOpacity
+          style={s.refCard}
+          onPress={() => router.push("/(tabs)/profile" as never)}
+          activeOpacity={0.85}
+        >
+          <View style={s.refThumb}>
+            {referencePhoto ? (
+              <Image source={{ uri: referencePhoto }} style={s.refImg} resizeMode="cover" />
+            ) : (
+              <Sparkles size={20} color={colors.primary} strokeWidth={1.6} />
+            )}
+          </View>
+          <View style={s.refBody}>
+            <Text style={s.refKicker}>AI REFERENCE PHOTO</Text>
+            <Text style={s.refTitle}>{referencePhoto ? "Photo ready" : "Add in Profile"}</Text>
+            <Text style={s.refSub}>Used for all Studio tools — separate from your avatar</Text>
+          </View>
+          <ChevronRight size={16} color={colors.textMuted} />
+        </TouchableOpacity>
+
+        <Text style={s.sectionLabel}>TOOLS</Text>
+        <View style={s.grid}>
+          {TOOLS.map((tool) => {
+            const Ico = tool.Icon;
+            return (
+              <TouchableOpacity
+                key={tool.id}
+                style={[s.tile, tool.locked && s.tileLocked]}
+                onPress={() => openTool(tool)}
+                activeOpacity={tool.locked ? 1 : 0.85}
+              >
+                <View style={s.tileIcon}>
+                  <Ico size={22} color={tool.locked ? colors.textMuted : colors.primary} strokeWidth={1.8} />
+                </View>
+                <Text style={s.tileTitle}>{tool.title}</Text>
+                <Text style={s.tileSub} numberOfLines={2}>{tool.sub}</Text>
+                {tool.locked ? (
+                  <View style={s.lockPill}>
+                    <Lock size={9} color={colors.textMuted} />
+                    <Text style={s.lockTxt}>Soon</Text>
+                  </View>
+                ) : (
+                  <ChevronRight size={14} color={colors.textMuted} style={s.tileChev} />
+                )}
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const s = StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bg },
+  scroll: { padding: 16, paddingBottom: 32, gap: 14 },
+  refCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: colors.card,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.primary + "44",
+    padding: 12,
+  },
+  refThumb: {
+    width: 52,
+    height: 52,
+    borderRadius: 12,
+    backgroundColor: colors.bg,
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+  },
+  refImg: { width: "100%", height: "100%" },
+  refBody: { flex: 1, gap: 2 },
+  refKicker: { fontSize: 9, fontWeight: "800" as const, color: colors.primary, letterSpacing: 1 },
+  refTitle: { fontSize: 15, fontWeight: "800" as const, color: colors.textPrimary },
+  refSub: { fontSize: 11, color: colors.textMuted, lineHeight: 15 },
+  sectionLabel: { fontSize: 11, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 1.6, marginTop: 4 },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  tile: {
+    width: "48%",
+    backgroundColor: colors.card,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    padding: 14,
+    minHeight: 130,
+    gap: 6,
+  },
+  tileLocked: { opacity: 0.55 },
+  tileIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 11,
+    backgroundColor: colors.primary + "12",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  tileTitle: { fontSize: 14, fontWeight: "800" as const, color: colors.textPrimary, marginTop: 4 },
+  tileSub: { fontSize: 11, color: colors.textMuted, lineHeight: 15, flex: 1 },
+  tileChev: { alignSelf: "flex-end" },
+  lockPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    alignSelf: "flex-start",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    backgroundColor: colors.bg,
+  },
+  lockTxt: { fontSize: 10, fontWeight: "700" as const, color: colors.textMuted },
+});

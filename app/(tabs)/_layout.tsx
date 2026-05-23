@@ -4,7 +4,7 @@ import {
   View, Text, TouchableOpacity, StyleSheet, Platform,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Sparkles, Fingerprint, Shirt, Crown, Wand2 } from "lucide-react-native";
+import { Sparkles, Fingerprint, Shirt, Wand2 } from "lucide-react-native";
 import colors from "@/constants/colors";
 import StyleMuse, { StyleMuseRef } from "@/components/StyleMuse";
 
@@ -15,10 +15,10 @@ const LEFT_TABS  = [
   { name: "dna",       label: "DNA",      Icon: Fingerprint, idx: 1 },
 ];
 const RIGHT_TABS = [
-  { name: "wardrobe",  label: "Wardrobe",  Icon: Shirt,  idx: 2 },
-  { name: "celebrity", label: "Celebrity", Icon: Crown,  idx: 3 },
+  { name: "wardrobe",  label: "Wardrobe", Icon: Shirt, idx: 2 },
+  { name: "studio",    label: "Studio",   Icon: Wand2,  idx: 3 },
 ];
-const TAB_ORDER = ["index", "dna", "wardrobe", "celebrity"];
+const TAB_ORDER = ["index", "dna", "wardrobe", "studio"];
 
 const BTN_SZ = 58;
 
@@ -69,7 +69,7 @@ export default function TabLayout() {
         <Tabs.Screen name="index"     options={{ title: "Analyze"   }} />
         <Tabs.Screen name="dna"       options={{ title: "Style DNA" }} />
         <Tabs.Screen name="wardrobe"  options={{ title: "Wardrobe"  }} />
-        <Tabs.Screen name="celebrity" options={{ title: "Celebrity" }} />
+        <Tabs.Screen name="studio"    options={{ title: "Studio"    }} />
         <Tabs.Screen name="profile"   options={{ href: null }}         />
       </Tabs>
 

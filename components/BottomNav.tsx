@@ -16,7 +16,7 @@ const LEFT_TABS = [
 ];
 const RIGHT_TABS = [
   { route: "/(tabs)/wardrobe",  label: "Wardrobe",  Icon: Shirt,       key: "wardrobe"  },
-  { route: "/(tabs)/celebrity", label: "Celebrity", Icon: Crown,       key: "celebrity" },
+  { route: "/celebrity",        label: "Celebrity", Icon: Crown,       key: "celebrity" },
 ];
 
 type TabKey = "analyze" | "dna" | "wardrobe" | "celebrity";

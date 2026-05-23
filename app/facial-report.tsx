@@ -7,10 +7,11 @@ import {
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import {
-  ArrowLeft, Camera, Crown, Check, ChevronRight,
+  Camera, Crown, Check, ChevronRight,
   Sparkles, ImagePlus, RotateCcw, TrendingUp, AlertCircle,
   Scissors, Droplets, Eye, User, Aperture,
 } from "lucide-react-native";
+import ScreenHeader from "@/components/ScreenHeader";
 import { generateObject } from "@rork-ai/toolkit-sdk";
 import { z } from "zod";
 import { useMutation } from "@tanstack/react-query";
@@ -23,6 +24,7 @@ import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/medi
 
 const { width: SCREEN_W } = Dimensions.get("window");
 const ND = Platform.OS !== "web";
+const { width: W } = Dimensions.get("window");
 
 // ── Schema ────────────────────────────────────────────────────────────────────
 
@@ -412,26 +414,19 @@ Be specific to what you actually see. Do not be generic. Be objective, professio
 
   return (
     <SafeAreaView style={s.container}>
-      {/* Header */}
-      <View style={s.header}>
-        <View style={s.headerAccent} />
-        <View style={s.headerRow}>
-          <TouchableOpacity style={s.backBtn} onPress={() => router.back()}>
-            <ArrowLeft size={18} color={colors.textSecondary} strokeWidth={2} />
-          </TouchableOpacity>
-          <View style={s.headerText}>
-            <Text style={s.appLabel}>STYLESENSE AI</Text>
-            <Text style={s.headerTitle}>Facial Report</Text>
-            <Text style={s.headerSub}>Objective Aesthetics Assessment</Text>
-          </View>
+      <ScreenHeader
+        title="Facial Report"
+        subtitle="Objective Aesthetics Assessment"
+        rightContent={
           <View style={s.premiumBadge}>
             <Crown size={11} color={colors.primary} strokeWidth={2.5} />
             <Text style={s.premiumBadgeTxt}>PREMIUM</Text>
           </View>
-        </View>
-      </View>
+        }
+      />
 
       <MagicalLoader
+        fullScreen
         visible={generating}
         text="Analysing your facial features…"
       />
@@ -447,7 +442,9 @@ Be specific to what you actually see. Do not be generic. Be objective, professio
 
           {/* Photo + Overall Score */}
           <View style={s.photoReportRow}>
-            <Image source={{ uri: photo! }} style={s.reportPhoto} resizeMode="cover" />
+            <View style={s.reportPhotoWrap}>
+              <Image source={{ uri: photo! }} style={s.reportPhoto} resizeMode="contain" />
+            </View>
             <ScoreHero
               score={report.overallScore}
               label={report.overallLabel || overallLabel(report.overallScore)}
@@ -554,7 +551,7 @@ Be specific to what you actually see. Do not be generic. Be objective, professio
           {/* Photo area */}
           {photo ? (
             <View style={s.photoPreviewWrap}>
-              <Image source={{ uri: photo }} style={s.photoPreview} resizeMode="cover" />
+              <Image source={{ uri: photo }} style={s.photoPreview} resizeMode="contain" />
               <TouchableOpacity style={s.changePhotoBtn} onPress={pickFromLibrary} activeOpacity={0.8}>
                 <ImagePlus size={14} color={colors.bg} strokeWidth={2} />
                 <Text style={s.changePhotoBtnTxt}>Change Photo</Text>
@@ -651,15 +648,6 @@ Be specific to what you actually see. Do not be generic. Be objective, professio
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
 
-  // Header
-  header:       { backgroundColor: colors.bg, borderBottomWidth: 1, borderBottomColor: colors.separator, paddingBottom: 10 },
-  headerAccent: { height: 2, width: 40, backgroundColor: colors.primary, marginLeft: 20, marginBottom: 10, borderRadius: 2, opacity: 0.7 },
-  headerRow:    { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, gap: 12 },
-  backBtn:      { width: 34, height: 34, borderRadius: 10, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, alignItems: "center", justifyContent: "center" },
-  headerText:   { flex: 1, gap: 1 },
-  appLabel:     { fontSize: 10, fontWeight: "700" as const, color: colors.primary, letterSpacing: 1.2 },
-  headerTitle:  { fontSize: 18, fontWeight: "800" as const, color: colors.textPrimary, letterSpacing: -0.4 },
-  headerSub:    { fontSize: 11, color: colors.textMuted, marginTop: 1 },
   premiumBadge: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.primary + "15", borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6, borderWidth: 1, borderColor: colors.primary + "33" },
   premiumBadgeTxt: { fontSize: 9, fontWeight: "800" as const, color: colors.primary, letterSpacing: 0.8 },
 
@@ -677,9 +665,9 @@ const s = StyleSheet.create({
   introTitle:   { fontSize: 20, fontWeight: "800" as const, color: colors.textPrimary, textAlign: "center", letterSpacing: -0.3 },
   introSub:     { fontSize: 13, color: colors.textMuted, textAlign: "center", lineHeight: 20 },
 
-  photoPreviewWrap: { borderRadius: 20, overflow: "hidden" as const, borderWidth: 1, borderColor: colors.primary + "44" },
-  photoPreview:     { width: "100%", height: SCREEN_W - 32, borderRadius: 20 },
-  changePhotoBtn:   { position: "absolute" as const, bottom: 12, right: 12, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(0,0,0,0.7)", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
+  photoPreviewWrap: { borderRadius: 20, overflow: "hidden" as const, borderWidth: 1, borderColor: colors.primary + "44", height: W - 32 },
+  photoPreview:     { width: "100%", height: "100%" },
+  changePhotoBtn:   { position: "absolute" as const, bottom: 12, alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(0,0,0,0.7)", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
   changePhotoBtnTxt:{ fontSize: 12, fontWeight: "700" as const, color: "#fff" },
 
   uploadArea:    { backgroundColor: colors.card, borderRadius: 20, borderWidth: 2, borderColor: colors.primary + "33", borderStyle: "dashed" as const, padding: 20, alignItems: "center", gap: 14 },
@@ -717,7 +705,8 @@ const s = StyleSheet.create({
   // Results flow
   scroll:        { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 40, gap: 0 },
   photoReportRow:{ marginBottom: 16, gap: 12 },
-  reportPhoto:   { width: "100%", height: SCREEN_W * 0.8, borderRadius: 20, borderWidth: 1, borderColor: colors.cardBorder },
+  reportPhotoWrap:{ width: "100%", aspectRatio: 4 / 5, maxHeight: 380, borderRadius: 20, overflow: "hidden" as const, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: "#0a0a0a", alignItems: "center", justifyContent: "center" },
+  reportPhoto:   { width: "100%", height: "100%" },
   section:       { marginBottom: 20 },
 
   categoryGrid:{ flexDirection: "row", flexWrap: "wrap" as const, gap: 10 },

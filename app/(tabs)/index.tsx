@@ -51,7 +51,8 @@ export default function AnalyzeTab() {
   const { action } = useLocalSearchParams<{ action?: string }>();
   const actionHandled = useRef(false);
 
-  const { profilePhoto, initials: profileInitials } = useProfile();
+  const { avatarPhoto, referencePhoto, initials: profileInitials } = useProfile();
+  const headerAvatarUri = avatarPhoto ?? referencePhoto;
   const prefsRef = React.useRef<StylePreferences>({ ...DEFAULT_PREFS });
 
   useFocusEffect(useCallback(() => {
@@ -248,7 +249,7 @@ export default function AnalyzeTab() {
         subtitle="Upload an outfit for instant AI style feedback"
         rightContent={
           <ProfileAvatar
-            uri={profilePhoto}
+            uri={headerAvatarUri}
             initials={profileInitials}
             size={40}
             onPress={() => router.navigate("/(tabs)/profile" as any)}

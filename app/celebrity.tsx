@@ -16,7 +16,7 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import { generateObject } from "@rork-ai/toolkit-sdk";
 import { z } from "zod";
-import ActionBar from "@/components/ActionBar";
+import ScreenHeader from "@/components/ScreenHeader";
 import MagicalLoader from "@/components/MagicalLoader";
 import colors from "@/constants/colors";
 import { loadStylePreferences, buildPrefsPromptSnippet, StylePreferences, DEFAULT_PREFS } from "@/lib/stylePreferences";
@@ -568,7 +568,7 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
 
   return (
     <SafeAreaView style={s.container}>
-      <ActionBar
+      <ScreenHeader
         title="Celebrity Match"
         subtitle="Dupes + see how it looks on you"
         rightContent={

@@ -11,79 +11,44 @@ import * as ImagePicker from "expo-image-picker";
 import {
   LogOut, Edit3, Sparkles, Shirt, Crown, Camera,
   ChevronRight, Bell, Shield, HelpCircle, Star, Check,
-  PlayCircle, TrendingUp, User, ImagePlus, X,
-  Scissors, Wand2, RotateCcw, MessageSquare,
+  PlayCircle, Wand2, ImagePlus, X,
+  MessageSquare,
   History,
   FileText,
 } from "lucide-react-native";
-import { useMutation } from "@tanstack/react-query";
 import colors from "@/constants/colors";
 import ActionBar from "@/components/ActionBar";
 import ProfileAvatar from "@/components/ProfileAvatar";
 import ProfilePhotoCropModal from "@/components/ProfilePhotoCropModal";
-import StyleProgressChart, { MonthPoint } from "@/components/StyleProgressChart";
+import ProfilePhotosSection from "@/components/ProfilePhotosSection";
+import ProfileDnaPeek from "@/components/ProfileDnaPeek";
 import {
   supabase,
-  saveProfilePhoto,
-  deleteProfilePhoto,
+  saveUserPhoto,
+  deleteUserPhoto,
   listSavedAnalyses,
   type SavedAnalysisRecord,
+  type PhotoKind,
 } from "@/supabase";
 import StylePreferencesModal from "@/components/StylePreferencesModal";
 import FeedbackModal from "@/components/FeedbackModal";
 import SavedAnalysisViewerModal from "@/components/SavedAnalysisViewerModal";
 import PremiumPaywallModal from "@/components/PremiumPaywallModal";
-import HairResult3DViewerModal from "@/components/HairResult3DViewerModal";
 import { usePremium } from "@/context/PremiumContext";
 import { useProfile, AUTH_USER_KEY, type ProfileUser } from "@/context/ProfileContext";
 import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/mediaPermissions";
-import { uriToDataUrl } from "@/lib/imageBase64";
 
-// ── Hair try-on helpers ──────────────────────────────────────────────────────
-
-type HairStyle = { id: string; label: string; desc: string };
-type HairGender = "female" | "male";
-
-const FEMALE_STYLES: HairStyle[] = [
-  { id: "lob",      label: "Lob",            desc: "a collarbone-length lob (long bob) with soft ends and face-framing layers" },
-  { id: "bob",      label: "Bob Cut",         desc: "a sleek chin-length bob cut with clean blunt ends" },
-  { id: "waves",    label: "Beach Waves",     desc: "loose natural beach waves with tousled sun-kissed texture" },
-  { id: "curly",    label: "Curly Natural",   desc: "voluminous natural curls with a defined curl pattern and frizz-free finish" },
-  { id: "straight", label: "Sleek Straight",  desc: "pin-straight glossy smooth hair falling perfectly sleek" },
-  { id: "pixie",    label: "Pixie Cut",       desc: "a chic feminine pixie cut with textured top layers and soft sides" },
-  { id: "layers",   label: "Long Layers",     desc: "long hair with soft cascading layers, feathered ends and volume at the crown" },
-  { id: "braids",   label: "Box Braids",      desc: "neat protective box braids styled down past the shoulders" },
-  { id: "bun",      label: "High Bun",        desc: "an elegant sleek high bun with smooth pulled-back hair and baby hairs" },
-  { id: "bangs",    label: "Curtain Bangs",   desc: "trendy curtain bangs parted softly in the middle, framing the face" },
-  { id: "updo",     label: "Elegant Updo",    desc: "a sophisticated updo with loose romantic curls and face-framing tendrils" },
-  { id: "shag",     label: "Shag Cut",        desc: "a textured shag with choppy layers, curtain bangs and effortless lived-in look" },
-];
-
-const MALE_STYLES: HairStyle[] = [
-  { id: "crew",     label: "Crew Cut",        desc: "a clean short crew cut with tapered sides and a neat finish" },
-  { id: "buzz",     label: "Buzz Cut",        desc: "a uniform close-cropped buzz cut all over the head" },
-  { id: "undercut", label: "Undercut",        desc: "a sharp undercut with closely shaved sides and longer textured hair on top" },
-  { id: "pompadour",label: "Pompadour",       desc: "a classic men's pompadour swept back with volume at the front and tapered sides" },
-  { id: "fade",     label: "Skin Fade",       desc: "a high skin fade with short textured hair on top blending seamlessly" },
-  { id: "sidepart", label: "Side Part",       desc: "a clean side part with combed hair, classic and polished" },
-  { id: "slicked",  label: "Slicked Back",    desc: "slicked-back hair combed away from the face with a natural sheen" },
-  { id: "quiff",    label: "Textured Quiff",  desc: "a textured quiff with lifted volume at the front and tapered sides" },
-  { id: "crop",     label: "French Crop",     desc: "a neat French crop with a short textured fringe across the forehead" },
-  { id: "manbun",   label: "Man Bun",         desc: "a tidy half-up man bun with loose sides and natural texture" },
-  { id: "curly",    label: "Curly Top",       desc: "natural curls on top with close-cropped sides for a modern look" },
-  { id: "ivy",      label: "Ivy League",      desc: "an Ivy League cut, slightly longer than a crew cut, neatly combed to the side" },
-];
-
-const WARDROBE_KEY    = "wardrobe_items";
-const DNA_KEY         = "style_dna_history";
-const HAIR_GENDER_KEY = "hair_tryon_gender";
+const WARDROBE_KEY = "wardrobe_items";
+const DNA_KEY = "style_dna_history";
 
 export default function ProfileScreen() {
   const {
     user,
     setUser,
-    profilePhoto,
-    setProfilePhoto,
+    avatarPhoto,
+    referencePhoto,
+    setAvatarPhoto,
+    setReferencePhoto,
     photoSyncing,
     initials,
     refreshProfile,
@@ -93,10 +58,8 @@ export default function ProfileScreen() {
   const [editing,       setEditing]       = useState(false);
   const [editName,      setEditName]      = useState("");
   const [saved,         setSaved]         = useState(false);
-  const [monthlyData,    setMonthlyData]    = useState<MonthPoint[]>([]);
-  const [isMonthly,      setIsMonthly]      = useState(false);
-  const [chartWidth,     setChartWidth]     = useState(0);
   const [photoPickerOpen,  setPhotoPickerOpen]  = useState(false);
+  const [photoPickTarget,  setPhotoPickTarget]  = useState<PhotoKind>("reference");
   const [cropSourceUri,    setCropSourceUri]    = useState<string | null>(null);
   const pendingPickerLaunch = useRef<(() => void) | null>(null);
   const latestUserRef = useRef(user);
@@ -110,56 +73,8 @@ export default function ProfileScreen() {
   const [savedLoading,      setSavedLoading]      = useState(false);
   const [selectedSaved,     setSelectedSaved]     = useState<SavedAnalysisRecord | null>(null);
 
-  // ── Hair try-on state ──
-  const [hairGender,  setHairGenderState] = useState<HairGender>("female");
-  const [hairStyleId, setHairStyleId]     = useState<string | null>(null);
-  const [hairCustom,  setHairCustom]      = useState("");
-  const [hairResult,  setHairResult]      = useState<string | null>(null);
-  const [hair3dOpen,  setHair3dOpen]      = useState(false);
-
-  useEffect(() => {
-    if (!hairResult) setHair3dOpen(false);
-  }, [hairResult]);
-
-  const setHairGender = async (g: HairGender) => {
-    setHairGenderState(g);
-    setHairStyleId(null);
-    setHairResult(null);
-    setHairCustom("");
-    await AsyncStorage.setItem(HAIR_GENDER_KEY, g);
-  };
-
-  const activeStyles = hairGender === "female" ? FEMALE_STYLES : MALE_STYLES;
-
-  const hairMutation = useMutation({
-    mutationFn: async ({ styleDesc, gender, photoUri }: { styleDesc: string; gender: HairGender; photoUri: string }) => {
-      const base64 = await uriToDataUrl(photoUri);
-      const genderContext = gender === "female"
-        ? "a woman's hairstyle — feminine, styled appropriately for a woman"
-        : "a man's hairstyle — masculine, styled appropriately for a man";
-      const prompt =
-        `ABSOLUTE PRIORITY: The person's face must remain 100% IDENTICAL. ` +
-        `DO NOT change facial features, skin tone, face structure, or body in ANY way.\n\n` +
-        `Transform ONLY the hairstyle to: ${styleDesc}.\n` +
-        `This is ${genderContext}.\n\n` +
-        `STRICT RULES:\n` +
-        `- Face must look exactly the same — same eyes, nose, lips, skin tone\n` +
-        `- Keep clothing and background completely unchanged\n` +
-        `- ONLY change the hair style, length, cut and texture as described\n` +
-        `- Make the hairstyle look photorealistic, natural and gender-appropriate\n` +
-        `- Zero facial modifications whatsoever`;
-      const res = await fetch("https://toolkit.rork.com/images/edit/", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt, images: [{ type: "image", image: base64 }], aspectRatio: "3:4" }),
-      });
-      if (!res.ok) throw new Error("Generation failed");
-      const data = await res.json();
-      return `data:${data.image.mimeType};base64,${data.image.base64Data}`;
-    },
-    onSuccess: (uri) => setHairResult(uri),
-    onError: () => Alert.alert("Hair Try-On", "Generation failed — please try again."),
-  });
+  const displayAvatarUri = avatarPhoto ?? referencePhoto;
+  const activePickerUri = photoPickTarget === "avatar" ? avatarPhoto : referencePhoto;
 
   useEffect(() => {
     if (!editing && user) setEditName(user.name);
@@ -169,15 +84,13 @@ export default function ProfileScreen() {
     void refreshPremium();
     (async () => {
       setSavedLoading(true);
-      const [wardrobeData, dnaRaw, savedGender, cloudSaved] = await Promise.all([
+      const [wardrobeData, dnaRaw, cloudSaved] = await Promise.all([
         AsyncStorage.getItem(WARDROBE_KEY),
         AsyncStorage.getItem(DNA_KEY),
-        AsyncStorage.getItem(HAIR_GENDER_KEY),
         listSavedAnalyses(),
       ]);
       setSavedAnalyses(cloudSaved);
       setSavedLoading(false);
-      if (savedGender === "male" || savedGender === "female") setHairGenderState(savedGender);
 
       const u = latestUserRef.current;
       if (u) setEditName(u.name);
@@ -185,49 +98,10 @@ export default function ProfileScreen() {
         try { setWardrobeCount(JSON.parse(wardrobeData).length); } catch {}
       }
 
-      // Process DNA history into chart points
       const history: Array<{ date: string; rating: number }> = dnaRaw
         ? JSON.parse(dnaRaw)
         : [];
       setAnalysisCount(cloudSaved.length > 0 ? cloudSaved.length : history.length);
-
-      const byMonth: Record<string, { scores: number[]; label: string }> = {};
-      for (const entry of history) {
-        const d   = new Date(entry.date);
-        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-        const lbl = d.toLocaleDateString("en-US", { month: "short" });
-        if (!byMonth[key]) byMonth[key] = { scores: [], label: lbl };
-        byMonth[key].scores.push(entry.rating);
-      }
-
-      const monthKeys = Object.keys(byMonth);
-      const useMonthly = monthKeys.length >= 2;
-      setIsMonthly(useMonthly);
-
-      let points: MonthPoint[];
-      if (useMonthly) {
-        // Multi-month: show monthly averages (last 6 months)
-        points = Object.entries(byMonth)
-          .sort(([a], [b]) => a.localeCompare(b))
-          .slice(-6)
-          .map(([, { scores, label }]) => ({
-            label,
-            avg: scores.reduce((s, v) => s + v, 0) / scores.length,
-            count: scores.length,
-          }));
-      } else {
-        // Single month or less: show individual sessions (last 10), labelled by day number
-        const sessions = history.slice(-10);
-        points = sessions.map((entry, i) => {
-          const d = new Date(entry.date);
-          // Only label first, last, and every 2nd point to avoid crowding
-          const showLabel = i === 0 || i === sessions.length - 1 || sessions.length <= 5 || i % 2 === 0;
-          const label = showLabel ? String(d.getDate()) : "";
-          return { label, avg: entry.rating, count: 1 };
-        });
-      }
-
-      setMonthlyData(points);
     })();
   }, [refreshPremium]));
 
@@ -241,15 +115,19 @@ export default function ProfileScreen() {
     setTimeout(() => setSaved(false), 2000);
   };
 
-  const pickProfilePhoto = () => setPhotoPickerOpen(true);
+  const openPhotoPicker = (kind: PhotoKind) => {
+    setPhotoPickTarget(kind);
+    setPhotoPickerOpen(true);
+  };
 
   const applyPickedPhoto = async (uri: string) => {
-    setProfilePhoto(uri);
+    const kind = photoPickTarget;
     try {
-      await saveProfilePhoto(uri);
-      await refreshProfile();
+      const localUri = await saveUserPhoto(kind, uri);
+      if (kind === "avatar") setAvatarPhoto(localUri);
+      else setReferencePhoto(localUri);
     } catch (e) {
-      console.warn("[Profile] saveProfilePhoto:", e);
+      console.warn("[Profile] saveUserPhoto:", e);
       Alert.alert(
         "Could not save photo",
         "Your photo was selected but could not be saved. Please try again.",
@@ -335,10 +213,13 @@ export default function ProfileScreen() {
   };
 
   const removePhoto = async () => {
+    const kind = photoPickTarget;
     pendingPickerLaunch.current = null;
     setPhotoPickerOpen(false);
-    await deleteProfilePhoto();
-    setProfilePhoto(null);
+    await deleteUserPhoto(kind);
+    if (kind === "avatar") setAvatarPhoto(null);
+    else setReferencePhoto(null);
+    await refreshProfile();
   };
 
   const logout = async () => {
@@ -362,11 +243,6 @@ export default function ProfileScreen() {
       },
     } as any);
   };
-
-  const trend = monthlyData.length >= 2
-    ? monthlyData[monthlyData.length - 1].avg - monthlyData[monthlyData.length - 2].avg
-    : null;
-  const trendUp = trend !== null && trend >= 0;
 
   const PREFS: { Icon: any; label: string; hint: string; onPress?: () => void }[] = [
     { Icon: Bell,   label: "Notifications",     hint: "Manage your alerts",    onPress: () => router.push("/notifications") },
@@ -407,16 +283,16 @@ export default function ProfileScreen() {
         <View style={s.avatarSection}>
           <View style={s.avatarWrap}>
             <ProfileAvatar
-              uri={profilePhoto}
+              uri={displayAvatarUri}
               initials={initials}
               size={96}
-              syncing={photoSyncing && !profilePhoto}
-              onPress={pickProfilePhoto}
+              syncing={photoSyncing && !displayAvatarUri}
+              onPress={() => openPhotoPicker("avatar")}
             />
-            {photoSyncing && profilePhoto ? (
+            {photoSyncing && displayAvatarUri ? (
               <View style={s.syncRing} />
             ) : null}
-            <TouchableOpacity style={s.camBadge} onPress={pickProfilePhoto} activeOpacity={0.85}>
+            <TouchableOpacity style={s.camBadge} onPress={() => openPhotoPicker("avatar")} activeOpacity={0.85}>
               <Camera size={11} color={colors.bg} strokeWidth={2.5} />
             </TouchableOpacity>
           </View>
@@ -468,6 +344,35 @@ export default function ProfileScreen() {
           </View>
         </View>
 
+        <View style={s.section}>
+          <ProfilePhotosSection
+            avatarUri={avatarPhoto}
+            referenceUri={referencePhoto}
+            onPickAvatar={() => openPhotoPicker("avatar")}
+            onPickReference={() => openPhotoPicker("reference")}
+          />
+        </View>
+
+        {/* <View style={s.section}>
+          <ProfileDnaPeek />
+        </View> */}
+
+        {/* <TouchableOpacity
+          style={[s.section, s.studioRow]}
+          onPress={() => router.push("/(tabs)/studio" as never)}
+          activeOpacity={0.85}
+        >
+          <View style={s.studioIcon}>
+            <Wand2 size={20} color={colors.primary} strokeWidth={1.7} />
+          </View>
+          <View style={s.studioBody}>
+            <Text style={s.studioKicker}>STUDIO</Text>
+            <Text style={s.studioTitle}>Hair, celebrity & skin AI</Text>
+            <Text style={s.studioSub}>Try-ons use your reference photo</Text>
+          </View>
+          <ChevronRight size={18} color={colors.textMuted} strokeWidth={2} />
+        </TouchableOpacity> */}
+
         {/* ── Saved analyses (Supabase) ── */}
         <View style={s.section}>
           <View style={s.sectionRow}>
@@ -480,7 +385,7 @@ export default function ProfileScreen() {
             )}
           </View>
           <Text style={s.savedHint}>
-            Past outfit photos and reports — reopen anytime without using AI credits again.
+            Past outfit photos and reports reopen anytime without using AI credits again.
           </Text>
           {savedLoading ? (
             <View style={s.savedLoadingBox}>
@@ -492,7 +397,7 @@ export default function ProfileScreen() {
               <Sparkles size={22} color={colors.primary} strokeWidth={1.5} />
               <Text style={s.savedEmptyTitle}>No saved analyses yet</Text>
               <Text style={s.savedEmptySub}>
-                Analyze an outfit on the home tab — it will appear here automatically.
+                Analyze an outfit on the home tab it will appear here automatically.
               </Text>
             </View>
           ) : (
@@ -554,237 +459,6 @@ export default function ProfileScreen() {
                 </View>
               )}
             </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* ── My Photo / Add Me ── */}
-        <View style={s.section}>
-          <Text style={s.sectionLabel}>MY PHOTO</Text>
-          <View style={s.photoCard}>
-            <TouchableOpacity style={s.photoPreviewWrap} onPress={pickProfilePhoto} activeOpacity={0.85}>
-              {profilePhoto ? (
-                <Image source={{ uri: profilePhoto }} style={s.photoPreview} resizeMode="contain" />
-              ) : (
-                <View style={s.photoEmpty}>
-                  <View style={s.photoEmptyIcon}>
-                    <User size={32} color={colors.primary} strokeWidth={1.5} />
-                  </View>
-                  <Text style={s.photoEmptyTitle}>Add your photo</Text>
-                  <Text style={s.photoEmptyHint}>Used by Muse, Celebrity Try-On, and AI outfit analysis</Text>
-                </View>
-              )}
-            </TouchableOpacity>
-            {profilePhoto && (
-              <View style={s.photoMeta}>
-                <View style={s.photoMetaLeft}>
-                  <View style={s.photoActiveDot} />
-                  <Text style={s.photoActiveText}>Active across all AI features</Text>
-                </View>
-                <View style={s.photoActions}>
-                  <TouchableOpacity style={s.photoBtn} onPress={pickProfilePhoto} activeOpacity={0.7}>
-                    <Camera size={14} color={colors.primary} strokeWidth={2} />
-                    <Text style={s.photoBtnTxt}>Change</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            )}
-            {!profilePhoto && (
-              <View style={s.photoAddRow}>
-                <TouchableOpacity style={s.photoAddBtn} onPress={() => pickFromCamera(false)} activeOpacity={0.8}>
-                  <Camera size={15} color={colors.bg} strokeWidth={2} />
-                  <Text style={s.photoAddBtnTxt}>Take Photo</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={[s.photoAddBtn, s.photoAddBtnOutline]} onPress={() => pickFromLibrary(false)} activeOpacity={0.8}>
-                  <ImagePlus size={15} color={colors.primary} strokeWidth={2} />
-                  <Text style={[s.photoAddBtnTxt, { color: colors.primary }]}>Upload</Text>
-                </TouchableOpacity>
-              </View>
-            )}
-          </View>
-        </View>
-
-        {/* ── Hair Try-On ── */}
-        {profilePhoto ? (
-          <View style={s.section}>
-            <View style={s.sectionRow}>
-              <Text style={s.sectionLabel}>HAIR TRY-ON</Text>
-              <View style={h.badge}>
-                <Scissors size={10} color={colors.primary} strokeWidth={2.5} />
-                <Text style={h.badgeTxt}>AI Powered</Text>
-              </View>
-            </View>
-
-            <View style={h.card}>
-              <Text style={h.cardHint}>Pick a style preset or describe your own — AI will apply it to your photo</Text>
-
-              {/* Gender toggle */}
-              <View style={h.genderRow}>
-                <TouchableOpacity
-                  style={[h.genderBtn, hairGender === "female" && h.genderBtnActive]}
-                  onPress={() => setHairGender("female")}
-                  activeOpacity={0.8}
-                >
-                  <Text style={[h.genderBtnTxt, hairGender === "female" && h.genderBtnTxtActive]}>Female</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[h.genderBtn, hairGender === "male" && h.genderBtnActive]}
-                  onPress={() => setHairGender("male")}
-                  activeOpacity={0.8}
-                >
-                  <Text style={[h.genderBtnTxt, hairGender === "male" && h.genderBtnTxtActive]}>Male</Text>
-                </TouchableOpacity>
-              </View>
-
-              {/* Style chips */}
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={h.chipsRow}>
-                {activeStyles.map(style => {
-                  const active = hairStyleId === style.id;
-                  return (
-                    <TouchableOpacity
-                      key={style.id}
-                      style={[h.chip, active && h.chipActive]}
-                      onPress={() => { setHairStyleId(active ? null : style.id); setHairCustom(""); setHairResult(null); }}
-                      activeOpacity={0.75}
-                    >
-                      <Text style={[h.chipTxt, active && h.chipTxtActive]}>{style.label}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-
-              {/* Custom input */}
-              <View style={h.inputRow}>
-                <Scissors size={14} color={colors.textMuted} strokeWidth={2} />
-                <TextInput
-                  style={h.input}
-                  placeholder="Or describe a custom style…"
-                  placeholderTextColor={colors.textMuted}
-                  value={hairCustom}
-                  onChangeText={v => { setHairCustom(v); setHairStyleId(null); setHairResult(null); }}
-                />
-              </View>
-
-              {/* Generate button */}
-              <TouchableOpacity
-                style={[h.genBtn, (!hairStyleId && !hairCustom.trim()) && h.genBtnOff]}
-                onPress={() => {
-                  const found = activeStyles.find(st => st.id === hairStyleId);
-                  const desc  = found ? found.desc : hairCustom.trim();
-                  if (!desc || !profilePhoto) return;
-                  setHairResult(null);
-                  hairMutation.mutate({ styleDesc: desc, gender: hairGender, photoUri: profilePhoto });
-                }}
-                disabled={(!hairStyleId && !hairCustom.trim()) || hairMutation.isPending}
-                activeOpacity={0.85}
-              >
-                {hairMutation.isPending ? (
-                  <ActivityIndicator size="small" color={colors.bg} />
-                ) : (
-                  <>
-                    <Wand2 size={15} color={colors.bg} strokeWidth={2.2} />
-                    <Text style={h.genBtnTxt}>Try This Style</Text>
-                  </>
-                )}
-              </TouchableOpacity>
-
-              {hairMutation.isPending && (
-                <Text style={h.loadingHint}>Styling your hair… this takes about 20 seconds</Text>
-              )}
-
-              {/* Before / After result */}
-              {hairResult && (
-                <View style={h.resultWrap}>
-                  <View style={h.resultRow}>
-                    <View style={h.resultPane}>
-                      <Text style={h.resultLabel}>BEFORE</Text>
-                      <Image source={{ uri: profilePhoto }} style={h.resultImg} resizeMode="cover" />
-                    </View>
-                    <View style={h.resultDivider} />
-                    <View style={h.resultPane}>
-                      <Text style={[h.resultLabel, { color: colors.primary }]}>AFTER</Text>
-                      <TouchableOpacity
-                        activeOpacity={0.92}
-                        onPress={() => setHair3dOpen(true)}
-                        style={h.resultAfterTap}
-                      >
-                        <Image source={{ uri: hairResult }} style={h.resultImg} resizeMode="cover" />
-                        <View style={h.result3dHint} pointerEvents="none">
-                          <Sparkles size={12} color={colors.primary} strokeWidth={2.2} />
-                          <Text style={h.result3dHintTxt}>Tap · 3D look</Text>
-                        </View>
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-                  <TouchableOpacity
-                    style={h.retryBtn}
-                    onPress={() => { setHairResult(null); setHairStyleId(null); setHairCustom(""); }}
-                    activeOpacity={0.7}
-                  >
-                    <RotateCcw size={12} color={colors.textMuted} strokeWidth={2} />
-                    <Text style={h.retryTxt}>Try another style</Text>
-                  </TouchableOpacity>
-                </View>
-              )}
-            </View>
-          </View>
-        ) : (
-          <View style={s.section}>
-            <View style={s.sectionRow}>
-              <Text style={s.sectionLabel}>HAIR TRY-ON</Text>
-            </View>
-            <View style={h.lockedCard}>
-              <View style={h.lockedIcon}>
-                <Scissors size={22} color={colors.primary} strokeWidth={1.5} />
-              </View>
-              <Text style={h.lockedTitle}>Add Your Photo First</Text>
-              <Text style={h.lockedHint}>Upload a photo above to try on different hairstyles with AI</Text>
-            </View>
-          </View>
-        )}
-
-        {/* ── Style Progress ── */}
-        <View style={s.section}>
-          <View style={s.sectionRow}>
-            <Text style={s.sectionLabel}>STYLE PROGRESS</Text>
-            {trend !== null && (
-              <View style={[s.trendBadge, trendUp ? s.trendBadgeUp : s.trendBadgeDown]}>
-                <Text style={[s.trendTxt, { color: trendUp ? colors.success : colors.accent }]}>
-                  {trendUp ? "↑" : "↓"} {Math.abs(trend).toFixed(1)} pts this month
-                </Text>
-              </View>
-            )}
-          </View>
-
-          <View
-            style={s.chartCard}
-            onLayout={e => setChartWidth(e.nativeEvent.layout.width)}
-          >
-            {monthlyData.length >= 1 && chartWidth > 0 ? (
-              <>
-                <StyleProgressChart
-                  data={monthlyData}
-                  width={chartWidth - 32}
-                />
-                <View style={s.chartFooter}>
-                  <TrendingUp size={12} color={colors.textMuted} strokeWidth={1.8} />
-                  <Text style={s.chartFooterTxt}>
-                    {isMonthly
-                      ? `Monthly averages · ${analysisCount} outfit${analysisCount !== 1 ? "s" : ""} total`
-                      : `Last ${monthlyData.length} session${monthlyData.length !== 1 ? "s" : ""} · avg ${(monthlyData.reduce((sum, m) => sum + m.avg, 0) / monthlyData.length).toFixed(1)}/10`}
-                  </Text>
-                </View>
-              </>
-            ) : (
-              <View style={s.emptyChart}>
-                <View style={s.emptyChartIcon}>
-                  <TrendingUp size={26} color={colors.primary} strokeWidth={1.5} />
-                </View>
-                <Text style={s.emptyChartTitle}>Start building your history</Text>
-                <Text style={s.emptyChartSub}>
-                  Analyse outfits to see your month-over-month style score graph here.
-                </Text>
-              </View>
-            )}
           </View>
         </View>
 
@@ -855,12 +529,6 @@ export default function ProfileScreen() {
         }}
       />
 
-      <HairResult3DViewerModal
-        visible={hair3dOpen && !!hairResult}
-        imageUri={hairResult ?? ""}
-        onClose={() => setHair3dOpen(false)}
-      />
-
       <ProfilePhotoCropModal
         visible={!!cropSourceUri}
         imageUri={cropSourceUri ?? ""}
@@ -892,8 +560,14 @@ export default function ProfileScreen() {
           />
           <View style={s.pickerSheet}>
             <View style={s.pickerHandle} />
-            <Text style={s.pickerTitle}>Update Your Photo</Text>
-            <Text style={s.pickerSub}>This photo powers all your AI features</Text>
+            <Text style={s.pickerTitle}>
+              {photoPickTarget === "avatar" ? "Update Avatar" : "Update AI Reference"}
+            </Text>
+            <Text style={s.pickerSub}>
+              {photoPickTarget === "avatar"
+                ? "Shown on your profile and app header"
+                : "Used by Studio try-ons — hair, outfit & face tools"}
+            </Text>
             <TouchableOpacity style={s.pickerOpt} onPress={() => pickFromCamera(true)} activeOpacity={0.7}>
               <View style={s.pickerOptIcon}><Camera size={18} color={colors.primary} strokeWidth={1.8} /></View>
               <View style={s.pickerOptText}>
@@ -909,14 +583,18 @@ export default function ProfileScreen() {
                 <Text style={s.pickerOptHint}>Pick an existing photo</Text>
               </View>
             </TouchableOpacity>
-            {profilePhoto ? (
+            {activePickerUri ? (
               <>
                 <View style={s.pickerDivider} />
                 <TouchableOpacity style={s.pickerOpt} onPress={removePhoto} activeOpacity={0.7}>
                   <View style={[s.pickerOptIcon, s.pickerOptIconRed]}><X size={18} color={colors.accent} strokeWidth={1.8} /></View>
                   <View style={s.pickerOptText}>
-                    <Text style={[s.pickerOptLabel, { color: colors.accent }]}>Remove Photo</Text>
-                    <Text style={s.pickerOptHint}>Go back to initials</Text>
+                    <Text style={[s.pickerOptLabel, { color: colors.accent }]}>
+                      {photoPickTarget === "avatar" ? "Remove Avatar" : "Remove Reference"}
+                    </Text>
+                    <Text style={s.pickerOptHint}>
+                      {photoPickTarget === "avatar" ? "Show initials until you add one" : "Studio tools will ask for a photo"}
+                    </Text>
                   </View>
                 </TouchableOpacity>
               </>
@@ -1020,22 +698,28 @@ const s = StyleSheet.create({
   savedThumbScore: { fontSize: 12, fontWeight: "800", color: colors.primary },
   savedThumbCat:   { fontSize: 9, fontWeight: "600", color: colors.textSecondary, marginTop: 1 },
 
-  // ── Trend badge
-  trendBadge:     { flexDirection: "row", alignItems: "center", borderRadius: 8, paddingHorizontal: 9, paddingVertical: 4, borderWidth: 1 },
-  trendBadgeUp:   { backgroundColor: colors.success + "12", borderColor: colors.success + "35" },
-  trendBadgeDown: { backgroundColor: colors.accent   + "12", borderColor: colors.accent   + "35" },
-  trendTxt:       { fontSize: 11, fontWeight: "700" as const },
-
-  // ── Chart card
-  chartCard:      { backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.cardBorder, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 },
-  chartFooter:    { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 4, paddingHorizontal: 4 },
-  chartFooterTxt: { fontSize: 11, color: colors.textMuted },
-
-  // ── Empty chart state
-  emptyChart:      { alignItems: "center", paddingVertical: 28, gap: 10 },
-  emptyChartIcon:  { width: 56, height: 56, borderRadius: 16, backgroundColor: colors.primary + "12", borderWidth: 1, borderColor: colors.primary + "25", alignItems: "center", justifyContent: "center" },
-  emptyChartTitle: { fontSize: 15, fontWeight: "700" as const, color: colors.textPrimary },
-  emptyChartSub:   { fontSize: 13, color: colors.textMuted, textAlign: "center", lineHeight: 20, paddingHorizontal: 12 },
+  studioRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: colors.card,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    padding: 14,
+  },
+  studioIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: colors.primary + "14",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  studioBody: { flex: 1, gap: 2 },
+  studioKicker: { fontSize: 9, fontWeight: "800" as const, color: colors.primary, letterSpacing: 1.2 },
+  studioTitle: { fontSize: 15, fontWeight: "800" as const, color: colors.textPrimary },
+  studioSub: { fontSize: 12, color: colors.textMuted },
 
   // ── Menu sections
   menuCard:     { backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, borderColor: colors.cardBorder, overflow: "hidden" },
@@ -1068,33 +752,6 @@ const s = StyleSheet.create({
 
   versionTxt: { fontSize: 12, color: colors.textMuted, textAlign: "center", marginTop: 20 },
 
-  // ── My Photo card
-  photoCard:         { backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.cardBorder, overflow: "hidden" },
-  photoPreviewWrap:  {
-    width: "100%",
-    aspectRatio: 4 / 5,
-    backgroundColor: "#0a0a0a",
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-  },
-  photoPreview:      { width: "100%", height: "100%" },
-  photoEmpty:        { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 28, width: "100%" },
-  photoEmptyIcon:    { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.primary + "14", borderWidth: 1, borderColor: colors.primary + "30", alignItems: "center", justifyContent: "center" },
-  photoEmptyTitle:   { fontSize: 15, fontWeight: "700" as const, color: colors.textPrimary },
-  photoEmptyHint:    { fontSize: 12, color: colors.textMuted, textAlign: "center", paddingHorizontal: 32, lineHeight: 18 },
-  photoMeta:         { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.separator },
-  photoMetaLeft:     { flexDirection: "row", alignItems: "center", gap: 7 },
-  photoActiveDot:    { width: 7, height: 7, borderRadius: 4, backgroundColor: "#4CAF50" },
-  photoActiveText:   { fontSize: 12, color: colors.textSecondary, fontWeight: "600" as const },
-  photoActions:      { flexDirection: "row", gap: 8 },
-  photoBtn:          { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: colors.primary + "14", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 7, borderWidth: 1, borderColor: colors.primary + "30" },
-  photoBtnTxt:       { fontSize: 12, fontWeight: "700" as const, color: colors.primary },
-  photoAddRow:       { flexDirection: "row", gap: 10, padding: 14 },
-  photoAddBtn:       { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 12 },
-  photoAddBtnOutline:{ backgroundColor: "transparent", borderWidth: 1, borderColor: colors.primary + "50" },
-  photoAddBtnTxt:    { fontSize: 13, fontWeight: "700" as const, color: colors.bg },
-
   // ── Photo picker modal
   pickerOverlay:    { flex: 1, justifyContent: "flex-end" },
   pickerBackdrop:   { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.55)" },
@@ -1118,65 +775,4 @@ const s = StyleSheet.create({
   pickerOptLabel:   { fontSize: 15, fontWeight: "700" as const, color: colors.textPrimary },
   pickerOptHint:    { fontSize: 12, color: colors.textMuted, marginTop: 2 },
   pickerDivider:    { height: 1, backgroundColor: colors.separator, marginHorizontal: 20 },
-});
-
-// ── Hair try-on styles ────────────────────────────────────────────────────────
-const h = StyleSheet.create({
-  badge:       { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.primary + "15", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, borderWidth: 1, borderColor: colors.primary + "30" },
-  badgeTxt:    { fontSize: 10, fontWeight: "700" as const, color: colors.primary, letterSpacing: 0.5 },
-
-  card:        { backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.cardBorder, padding: 16, gap: 14 },
-  cardHint:    { fontSize: 12, color: colors.textMuted, lineHeight: 18 },
-
-  genderRow:       { flexDirection: "row", gap: 8 },
-  genderBtn:       { flex: 1, alignItems: "center", paddingVertical: 9, borderRadius: 12, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.cardBorder },
-  genderBtnActive: { backgroundColor: colors.primary + "22", borderColor: colors.primary },
-  genderBtnTxt:    { fontSize: 13, fontWeight: "600" as const, color: colors.textSecondary },
-  genderBtnTxtActive: { color: colors.primary, fontWeight: "700" as const },
-
-  chipsRow:    { flexDirection: "row", gap: 8, paddingVertical: 2 },
-  chip:        { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.cardBorder },
-  chipActive:  { backgroundColor: colors.primary + "20", borderColor: colors.primary },
-  chipTxt:     { fontSize: 13, fontWeight: "600" as const, color: colors.textSecondary },
-  chipTxtActive:{ color: colors.primary, fontWeight: "700" as const },
-
-  inputRow:    { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: colors.bg, borderRadius: 12, borderWidth: 1, borderColor: colors.cardBorder, paddingHorizontal: 12, paddingVertical: 10 },
-  input:       { flex: 1, fontSize: 14, color: colors.textPrimary },
-
-  genBtn:      { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: colors.primary, borderRadius: 14, paddingVertical: 14 },
-  genBtnOff:   { opacity: 0.4 },
-  genBtnTxt:   { fontSize: 15, fontWeight: "800" as const, color: colors.bg, letterSpacing: 0.2 },
-
-  loadingHint: { fontSize: 12, color: colors.textMuted, textAlign: "center" },
-
-  resultWrap:  { gap: 12 },
-  resultRow:   { flexDirection: "row", borderRadius: 14, overflow: "hidden", borderWidth: 1, borderColor: colors.cardBorder },
-  resultPane:  { flex: 1 },
-  resultDivider:{ width: 1, backgroundColor: colors.cardBorder },
-  resultLabel: { fontSize: 10, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 1.5, textAlign: "center", paddingVertical: 7, backgroundColor: colors.bg + "CC" },
-  resultImg:   { width: "100%", aspectRatio: 3 / 4 },
-  resultAfterTap: { position: "relative" as const },
-  result3dHint: {
-    position: "absolute" as const,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    gap: 6,
-    paddingVertical: 8,
-    backgroundColor: "rgba(0,0,0,0.72)",
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-  },
-  result3dHintTxt: { fontSize: 11, fontWeight: "800" as const, color: colors.textPrimary, letterSpacing: 0.2 },
-
-  retryBtn:    { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
-  retryTxt:    { fontSize: 13, color: colors.textMuted, fontWeight: "600" as const },
-
-  lockedCard:  { backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.cardBorder, alignItems: "center", paddingVertical: 28, paddingHorizontal: 20, gap: 10 },
-  lockedIcon:  { width: 56, height: 56, borderRadius: 16, backgroundColor: colors.primary + "12", borderWidth: 1, borderColor: colors.primary + "25", alignItems: "center", justifyContent: "center" },
-  lockedTitle: { fontSize: 15, fontWeight: "700" as const, color: colors.textPrimary },
-  lockedHint:  { fontSize: 13, color: colors.textMuted, textAlign: "center", lineHeight: 20 },
 });

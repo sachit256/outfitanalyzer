@@ -6,10 +6,16 @@ export {
   saveProfilePhoto,
   loadProfilePhoto,
   deleteProfilePhoto,
+  saveUserPhoto,
+  loadUserPhoto,
+  deleteUserPhoto,
   subscribeProfilePhotoChanges,
+  subscribeProfileRowChanges,
   applyRemoteProfilePhotoUpdate,
+  applyRemotePhotoUpdate,
   type ProfileRow,
-} from "./photoStorage";
+  type PhotoKind,
+} from "./profilePhotosStorage";
 export { uploadWardrobeImage, deleteWardrobeImage, refreshWardrobeSignedUrl } from "./wardrobeStorage";
 export {
   listWardrobeItemsFromCloud,

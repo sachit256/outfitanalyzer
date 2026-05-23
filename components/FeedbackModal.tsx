@@ -10,11 +10,11 @@ import colors from "@/constants/colors";
 
 type FeedbackType = "suggestion" | "feature_request" | "bug_report" | "other";
 
-const TYPES: { key: FeedbackType; label: string; hint: string; Icon: any; color: string }[] = [
-  { key: "suggestion",      label: "Suggestion",       hint: "General idea to improve the app",   Icon: Lightbulb,    color: colors.primary },
-  { key: "feature_request", label: "Feature Request",  hint: "Something new you'd love to see",   Icon: Sparkles,     color: "#A78BFA" },
-  { key: "bug_report",      label: "Bug Report",       hint: "Something isn't working right",     Icon: Bug,          color: colors.accent  },
-  { key: "other",           label: "Other",            hint: "Anything else on your mind",        Icon: MessageSquare, color: colors.textSecondary },
+const TYPES: { key: FeedbackType; label: string; hint: string; Icon: any }[] = [
+  { key: "suggestion",      label: "Suggestion",       hint: "General idea to improve the app",   Icon: Lightbulb },
+  { key: "feature_request", label: "Feature Request",  hint: "Something new you'd love to see",   Icon: Sparkles },
+  { key: "bug_report",      label: "Bug Report",       hint: "Something isn't working right",     Icon: Bug },
+  { key: "other",           label: "Other",            hint: "Anything else on your mind",        Icon: MessageSquare },
 ];
 
 const MAX = 1000;
@@ -103,21 +103,20 @@ export default function FeedbackModal({ visible, onClose }: Props) {
                 {/* Type selector */}
                 <Text style={s.fieldLabel}>WHAT KIND OF FEEDBACK?</Text>
                 <View style={s.typeGrid}>
-                  {TYPES.map(({ key, label, hint, Icon, color }) => {
+                  {TYPES.map(({ key, label, hint, Icon }) => {
                     const active = type === key;
+                    const iconColor = active ? colors.primary : colors.textSecondary;
                     return (
                       <TouchableOpacity
                         key={key}
-                        style={[s.typeCard, active && { borderColor: color, backgroundColor: color + "12" }]}
+                        style={[s.typeCard, active && s.typeCardActive]}
                         onPress={() => setType(key)}
                         activeOpacity={0.75}
                       >
-                        <View style={[s.typeIconWrap, { backgroundColor: color + "18", borderColor: color + "40" }]}>
-                          <Icon size={16} color={color} strokeWidth={1.8} />
-                        </View>
-                        <Text style={[s.typeLabel, active && { color }]}>{label}</Text>
+                        <Icon size={18} color={iconColor} strokeWidth={1.8} />
+                        <Text style={[s.typeLabel, active && s.typeLabelActive]}>{label}</Text>
                         <Text style={s.typeHint} numberOfLines={2}>{hint}</Text>
-                        {active && <View style={[s.typeActiveDot, { backgroundColor: color }]} />}
+                        {active && <View style={s.typeActiveDot} />}
                       </TouchableOpacity>
                     );
                   })}
@@ -205,11 +204,12 @@ const s = StyleSheet.create({
   fieldLabel:  { fontSize: 11, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2, marginBottom: 12 },
 
   typeGrid:    { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  typeCard:    { width: "47%", backgroundColor: colors.card, borderRadius: 14, borderWidth: 1.5, borderColor: colors.cardBorder, padding: 12, gap: 6, position: "relative" as const, overflow: "hidden" as const },
-  typeIconWrap:{ width: 34, height: 34, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  typeCard:    { width: "47%", backgroundColor: colors.card, borderRadius: 14, borderWidth: 1.5, borderColor: colors.cardBorder, padding: 12, gap: 8, position: "relative" as const, overflow: "hidden" as const },
+  typeCardActive:{ borderColor: colors.primary, backgroundColor: colors.primary + "12" },
   typeLabel:   { fontSize: 13, fontWeight: "700" as const, color: colors.textPrimary },
+  typeLabelActive:{ color: colors.primary },
   typeHint:    { fontSize: 11, color: colors.textMuted, lineHeight: 16 },
-  typeActiveDot:{ position: "absolute" as const, top: 10, right: 10, width: 7, height: 7, borderRadius: 4 },
+  typeActiveDot:{ position: "absolute" as const, top: 10, right: 10, width: 7, height: 7, borderRadius: 4, backgroundColor: colors.primary },
 
   textAreaWrap:{ backgroundColor: colors.card, borderRadius: 16, borderWidth: 1.5, borderColor: colors.cardBorder, padding: 14, gap: 8 },
   textArea:    { fontSize: 14, color: colors.textPrimary, lineHeight: 22, minHeight: 120 },
