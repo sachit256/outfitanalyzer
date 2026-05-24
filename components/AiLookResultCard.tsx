@@ -10,6 +10,7 @@ import {
   Alert,
   Animated,
   Pressable,
+  Dimensions,
 } from "react-native";
 import { Download, RotateCcw, Sparkles, Camera } from "lucide-react-native";
 import * as FileSystem from "expo-file-system/legacy";
@@ -27,6 +28,23 @@ type Props = {
 };
 
 const ND = Platform.OS !== "web";
+
+// Cap the hero so the Save / Regenerate row stays visible above the bottom
+// safe-area without scroll on every phone.
+//
+// Layout above hero on Studio screens: header (~90) + family toggle (~62) +
+// swatch row (~64) + before/after toggle in this card (~62) = ~280, plus
+// safe-area top (~47) and 16 of scroll padding ⇒ ~340 of overhead.
+// Layout below hero: actions row (~50) + bottom padding (~24) + safe-area
+// bottom (~34) ⇒ ~108. Total non-hero ~450 — so hero must be ≤ SCREEN_H − 450
+// to avoid scrolling.
+const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get("window");
+const SCREEN_HPAD = 32; // matches studio screens' 16px horizontal padding
+const HERO_AVAILABLE_W = SCREEN_W - SCREEN_HPAD;
+const HERO_FIT_H = SCREEN_H - 450;
+const HERO_MAX_H = Math.max(220, Math.min(400, HERO_FIT_H));
+const HERO_H = Math.min((HERO_AVAILABLE_W * 4) / 3, HERO_MAX_H);
+const HERO_W = (HERO_H * 3) / 4;
 
 /**
  * Single-hero result card with a Before/After segmented toggle.
@@ -247,17 +265,18 @@ const st = StyleSheet.create({
     color: colors.bg,
   },
 
-  // Hero image
+  // Hero image — fixed 3:4 portrait (matches API output) sized so the action
+  // row stays visible above the safe-area on every phone without scrolling.
   heroWrap: {
-    width: "100%",
-    // aspectRatio: 4 / 5,
-    // maxHeight: 420,
+    width: HERO_W,
+    height: HERO_H,
     borderRadius: 18,
     overflow: "hidden",
     backgroundColor: "#0a0a0a",
     borderWidth: 1,
     borderColor: colors.primary + "44",
     position: "relative",
+    alignSelf: "center",
   },
   heroAnim: { width: "100%", height: "100%" },
   heroImg: { width: "100%", height: "100%" },

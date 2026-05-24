@@ -60,10 +60,16 @@ import {
   deleteWardrobeImage,
   refreshWardrobeSignedUrl,
   mergeWardrobeWithCloud,
+  discardStaleWardrobeCache,
   upsertWardrobeItemsToCloud,
   updateWardrobeItemsStoragePath,
   deleteWardrobeItemsFromCloud,
 } from "@/supabase";
+import {
+  WARDROBE_KEY,
+  getCurrentAuthUserId,
+  persistWardrobeCache,
+} from "@/lib/userSession";
 import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/mediaPermissions";
 import {
   loadStylePreferences,
@@ -80,8 +86,6 @@ const GRID_HPAD = 16;
 const TILE_GAP = 12;
 const TILE = (width - GRID_HPAD * 2 - TILE_GAP) / 2;
 const TILE_IMG_RATIO = 4 / 5; // slightly portrait — works for tops, bottoms, shoes
-const WARDROBE_KEY = "wardrobe_items";
-
 /** Empty-state hero — same geometry as Analyze tab (clipped emblem + pulse). */
 const EMP_EMBLEM = 152;
 const EMP_GLOW_SZ = 130;
@@ -278,7 +282,7 @@ function tabScreenSheetBottomPad(insets: { bottom: number }) {
 export default function WardrobeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { profilePhoto, refreshProfile } = useProfile();
+  const { profilePhoto, refreshProfile, user } = useProfile();
   const modalSheetPad = modalSheetBottomPad(insets);
   const tabSheetPad = tabScreenSheetBottomPad(insets);
   const [items,         setItems]         = useState<WardrobeItem[]>([]);
@@ -303,6 +307,13 @@ export default function WardrobeScreen() {
   /** Set true after the first AsyncStorage read finishes — used to gate the
    *  loading spinner so subsequent focuses don't flash it again. */
   const hasLoadedRef           = useRef(false);
+  const wardrobeUserRef        = useRef<string | undefined>(undefined);
+
+  const saveWardrobeLocal = useCallback(async (next: WardrobeItem[]) => {
+    const userId = await getCurrentAuthUserId();
+    if (!userId) return;
+    await persistWardrobeCache(next, userId);
+  }, []);
   const prefsRef               = useRef<StylePreferences>({ ...DEFAULT_PREFS });
   const orbitUiOpacityRef      = useRef(new Animated.Value(0)).current;
   const orbitConnectorPulseRef = useRef(new Animated.Value(0.92)).current;
@@ -338,6 +349,22 @@ export default function WardrobeScreen() {
       prefsRef.current = p;
     });
   }, [refreshProfile]));
+
+  /** When the signed-in account changes, drop in-memory wardrobe state and reload. */
+  useEffect(() => {
+    const id = user?.id;
+    if (!id) return;
+    if (wardrobeUserRef.current && wardrobeUserRef.current !== id) {
+      setItems([]);
+      setViewItem(null);
+      setStackGroup(null);
+      setWardrobeInsights({});
+      setWardrobeLookPreviews({});
+      hasLoadedRef.current = false;
+      void loadItems(false);
+    }
+    wardrobeUserRef.current = id;
+  }, [user?.id]);
 
   /** After native modal is gone — avoid InteractionManager (waits on unrelated work → 1–2s lag). */
   const flushPendingImagePicker = useCallback(() => {
@@ -385,6 +412,7 @@ export default function WardrobeScreen() {
    */
   const loadItems = async (silent: boolean) => {
     try {
+      await discardStaleWardrobeCache();
       const raw = await AsyncStorage.getItem(WARDROBE_KEY);
       const local: WardrobeItem[] = raw ? JSON.parse(raw) : [];
 
@@ -409,7 +437,7 @@ export default function WardrobeScreen() {
         }
         return merged;
       });
-      await AsyncStorage.setItem(WARDROBE_KEY, JSON.stringify(merged));
+      await saveWardrobeLocal(merged);
       refreshAllSignedUrls(merged);
     } catch {
       if (!silent) setItems([]);
@@ -451,7 +479,7 @@ export default function WardrobeScreen() {
             ? { ...item, imageUri: urlMap[item.storagePath] }
             : item
         );
-        AsyncStorage.setItem(WARDROBE_KEY, JSON.stringify(refreshed));
+        void saveWardrobeLocal(refreshed);
         return refreshed;
       });
     } finally {
@@ -693,7 +721,7 @@ export default function WardrobeScreen() {
     // ── Phase 1: instant add ──────────────────────────────────────────────────
     setItems(prev => {
       const updated = [...newItems, ...prev];
-      AsyncStorage.setItem(WARDROBE_KEY, JSON.stringify(updated));
+      void saveWardrobeLocal(updated);
       return updated;
     });
     void upsertWardrobeItemsToCloud(newItems);
@@ -711,7 +739,7 @@ export default function WardrobeScreen() {
             ? { ...item, imageUri: result.signedUrl, storagePath: result.path, scanGroupId: item.scanGroupId ?? scanId }
             : item
         );
-        AsyncStorage.setItem(WARDROBE_KEY, JSON.stringify(updated));
+        void saveWardrobeLocal(updated);
         void upsertWardrobeItemsToCloud(
           updated.filter((item) => itemIds.has(item.id)),
         );
@@ -806,7 +834,7 @@ export default function WardrobeScreen() {
         if (!stillUsed) deleteWardrobeImage(target.storagePath);
       }
 
-      AsyncStorage.setItem(WARDROBE_KEY, JSON.stringify(updated));
+      void saveWardrobeLocal(updated);
       return updated;
     });
   };
@@ -822,7 +850,7 @@ export default function WardrobeScreen() {
         const stillUsed = updated.some((i) => i.storagePath === path);
         if (!stillUsed) deleteWardrobeImage(path);
       }
-      AsyncStorage.setItem(WARDROBE_KEY, JSON.stringify(updated));
+      void saveWardrobeLocal(updated);
       return updated;
     });
   };

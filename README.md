@@ -142,3 +142,36 @@ bunx tsc --noEmit --skipLibCheck
 - **TypeScript** — type-safe development
 - **TanStack Query** — server state and API calls
 - **Lucide React Native** — icon library
+
+---
+
+## Web Marketing Site (Monorepo)
+
+This repo now includes a separate web app at `apps/web` for product marketing:
+- Feature overview
+- Animated screenshot sections
+- App Store + Play Store download links
+
+### Run web app locally
+
+```bash
+bun install
+bun run web:dev
+```
+
+### Build web app
+
+```bash
+bun run web:build
+```
+
+### Netlify deploy
+
+`netlify.toml` is preconfigured at repo root:
+- Build command: `bun run web:build`
+- Publish directory: `apps/web/dist`
+- SPA redirect to `index.html`
+
+Set these Netlify environment variables for your real store links:
+- `VITE_APP_STORE_URL`
+- `VITE_PLAY_STORE_URL`

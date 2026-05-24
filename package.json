@@ -8,7 +8,10 @@
     "start-web": "bunx rork start -p mxj4hmtvtd9se889pfkrc --web --tunnel",
     "start-web:lan": "bunx rork start -p mxj4hmtvtd9se889pfkrc --web",
     "start-web-dev": "DEBUG=expo* bunx rork start -p mxj4hmtvtd9se889pfkrc --web --tunnel",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "web:dev": "bun run --cwd apps/web dev",
+    "web:build": "bun run --cwd apps/web build",
+    "web:preview": "bun run --cwd apps/web preview"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
@@ -65,5 +68,8 @@
     "eslint-config-expo": "~10.0.0",
     "typescript": "~5.9.2"
   },
-  "private": true
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ]
 }

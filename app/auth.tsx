@@ -9,8 +9,10 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Sparkles, Mail, Lock, User, Eye, EyeOff } from "lucide-react-native";
 import colors from "@/constants/colors";
 import { supabase } from "@/supabase";
+import { clearUserSessionData, AUTH_USER_KEY } from "@/lib/userSession";
+import { queryClient } from "@/lib/queryClient";
 
-export const AUTH_USER_KEY = "auth_user";
+export { AUTH_USER_KEY };
 
 export default function AuthScreen() {
   const [mode, setMode]         = useState<"login" | "signup">("login");
@@ -44,6 +46,8 @@ export default function AuthScreen() {
         });
         if (sbErr) { setError(sbErr.message); return; }
         if (data.user) {
+          await clearUserSessionData();
+          queryClient.clear();
           const user = {
             name: name.trim(),
             email: email.trim().toLowerCase(),
@@ -62,6 +66,8 @@ export default function AuthScreen() {
         });
         if (sbErr) { setError(sbErr.message); return; }
         if (data.user) {
+          await clearUserSessionData();
+          queryClient.clear();
           const displayName = data.user.user_metadata?.full_name ?? data.user.email ?? "User";
           const user = {
             name: displayName,

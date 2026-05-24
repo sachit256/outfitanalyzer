@@ -1,4 +1,11 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "./client";
+import {
+  isWardrobeCacheForCurrentUser,
+  stampWardrobeCacheOwner,
+  WARDROBE_KEY,
+  WARDROBE_OWNER_KEY,
+} from "@/lib/userSession";
 import { refreshWardrobeSignedUrl } from "./wardrobeStorage";
 
 /** DB row — snake_case matches Postgres columns. */
@@ -124,25 +131,38 @@ export async function deleteWardrobeItemsFromCloud(ids: string[]): Promise<void>
 }
 
 /**
- * Merge local AsyncStorage wardrobe with Supabase.
- * - Pushes local-only items to the cloud (migration for devices that added items before this feature).
- * - Returns cloud items when any exist so new devices see the account wardrobe.
+ * Merge local AsyncStorage wardrobe with Supabase for the signed-in user only.
+ * - Never reuses another account's local cache (prevents cross-user leakage on shared devices).
+ * - Pushes local-only items to the cloud only when the cache owner matches auth.uid().
+ * - Returns cloud rows when present; otherwise returns an empty owned local cache.
  */
 export async function mergeWardrobeWithCloud(
   localItems: CloudWardrobeItem[],
 ): Promise<CloudWardrobeItem[]> {
   const { data: { session } } = await supabase.auth.getSession();
-  if (!session) return localItems;
+  if (!session) return [];
+
+  const userId = session.user.id;
+  const cacheOwned = await isWardrobeCacheForCurrentUser();
+  const safeLocal = cacheOwned ? localItems : [];
 
   let cloudItems = await listWardrobeItemsFromCloud();
   const cloudIds = new Set(cloudItems.map((i) => i.id));
-  const toPush = localItems.filter((i) => !cloudIds.has(i.id));
+  const toPush = safeLocal.filter((i) => !cloudIds.has(i.id));
 
   if (toPush.length > 0) {
     await upsertWardrobeItemsToCloud(toPush);
     cloudItems = await listWardrobeItemsFromCloud();
   }
 
+  await stampWardrobeCacheOwner(userId);
+
   if (cloudItems.length > 0) return cloudItems;
-  return localItems;
+  return safeLocal;
+}
+
+/** Drop wardrobe cache that belongs to a different user (e.g. after account switch). */
+export async function discardStaleWardrobeCache(): Promise<void> {
+  if (await isWardrobeCacheForCurrentUser()) return;
+  await AsyncStorage.multiRemove([WARDROBE_KEY, WARDROBE_OWNER_KEY]);
 }

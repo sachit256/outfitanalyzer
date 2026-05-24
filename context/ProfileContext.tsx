@@ -3,6 +3,8 @@ import React, {
 } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@/supabase";
+import { clearUserSessionData } from "@/lib/userSession";
+import { queryClient } from "@/lib/queryClient";
 import {
   loadUserPhoto,
   saveUserPhoto,
@@ -146,7 +148,19 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (userData) {
-        setUser(JSON.parse(userData) as ProfileUser);
+        const parsed = JSON.parse(userData) as ProfileUser;
+        if (parsed.id === userId) {
+          setUser(parsed);
+        } else {
+          const fallback: ProfileUser = {
+            name: session.user.user_metadata?.full_name ?? session.user.email?.split("@")[0] ?? "User",
+            email: session.user.email ?? "",
+            joinedAt: session.user.created_at ?? new Date().toISOString(),
+            id: userId,
+          };
+          setUser(fallback);
+          await AsyncStorage.setItem(AUTH_USER_KEY, JSON.stringify(fallback));
+        }
       } else {
         const sbUser = session.user;
         const fallback: ProfileUser = {
@@ -159,8 +173,8 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
         await AsyncStorage.setItem(AUTH_USER_KEY, JSON.stringify(fallback));
       }
 
-      if (avatar) setAvatarPhotoState(avatar);
-      if (reference) setReferencePhotoState(reference);
+      setAvatarPhotoState(avatar ?? null);
+      setReferencePhotoState(reference ?? null);
     } catch (e) {
       console.warn("[ProfileContext] refresh:", e);
     } finally {
@@ -175,6 +189,9 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
       if (event === "SIGNED_IN") void refreshProfile();
       if (event === "SIGNED_OUT") {
+        void clearUserSessionData();
+        queryClient.clear();
+        remoteVersionsRef.current = { avatar: null, reference: null };
         setUser(null);
         setAvatarPhotoState(null);
         setReferencePhotoState(null);

@@ -141,34 +141,42 @@ export default function HairTryOnScreen() {
               })}
             </ScrollView>
 
-            <View style={s.inputRow}>
-              <TextInput
-                style={s.input}
-                placeholder="Or describe a custom style…"
-                placeholderTextColor={colors.textMuted}
-                value={hairCustom}
-                onChangeText={(v) => {
-                  setHairCustom(v);
-                  setHairStyleId(null);
-                  setHairResult(null);
-                }}
-              />
-            </View>
+            {/* Collapse the custom input + Generate button once a result is
+                visible so the hero card + Save / Regenerate fit without scroll.
+                Tapping a different style chip clears the result and brings them
+                back automatically. */}
+            {!hairResult ? (
+              <>
+                <View style={s.inputRow}>
+                  <TextInput
+                    style={s.input}
+                    placeholder="Or describe a custom style…"
+                    placeholderTextColor={colors.textMuted}
+                    value={hairCustom}
+                    onChangeText={(v) => {
+                      setHairCustom(v);
+                      setHairStyleId(null);
+                      setHairResult(null);
+                    }}
+                  />
+                </View>
 
-            <TouchableOpacity
-              style={[s.genBtn, (!hairStyleId && !hairCustom.trim()) && s.genBtnOff]}
-              onPress={runGenerate}
-              disabled={(!hairStyleId && !hairCustom.trim()) || hairMutation.isPending}
-            >
-              {hairMutation.isPending ? (
-                <ActivityIndicator size="small" color={colors.bg} />
-              ) : (
-                <>
-                  <Wand2 size={16} color={colors.bg} strokeWidth={2.2} />
-                  <Text style={s.genBtnTxt}>Generate look</Text>
-                </>
-              )}
-            </TouchableOpacity>
+                <TouchableOpacity
+                  style={[s.genBtn, (!hairStyleId && !hairCustom.trim()) && s.genBtnOff]}
+                  onPress={runGenerate}
+                  disabled={(!hairStyleId && !hairCustom.trim()) || hairMutation.isPending}
+                >
+                  {hairMutation.isPending ? (
+                    <ActivityIndicator size="small" color={colors.bg} />
+                  ) : (
+                    <>
+                      <Wand2 size={16} color={colors.bg} strokeWidth={2.2} />
+                      <Text style={s.genBtnTxt}>Generate look</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              </>
+            ) : null}
 
             {hairResult && referencePhoto ? (
               <AiLookResultCard
@@ -195,7 +203,7 @@ export default function HairTryOnScreen() {
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
-  scroll: { padding: 16, paddingBottom: 40, gap: 14 },
+  scroll: { padding: 16, paddingBottom: 24, gap: 12 },
   emptyCard: {
     alignItems: "center",
     gap: 12,

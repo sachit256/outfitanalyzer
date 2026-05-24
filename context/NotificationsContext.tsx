@@ -3,6 +3,8 @@ import React, {
   } from "react";
   import AsyncStorage from "@react-native-async-storage/async-storage";
   import { supabase } from "@/supabase";
+  import { clearUserSessionData } from "@/lib/userSession";
+  import { queryClient } from "@/lib/queryClient";
   import type { RealtimeChannel } from "@supabase/supabase-js";
   
   // ── Types ─────────────────────────────────────────────────────────────────────
@@ -211,6 +213,8 @@ import React, {
           void refresh().then(() => { if (active) return subscribe(); });
         }
         if (event === "SIGNED_OUT") {
+          void clearUserSessionData();
+          queryClient.clear();
           setNotifications([]);
           setLastSeenAt(new Date(0));
           userIdRef.current = null;

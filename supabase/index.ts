@@ -23,6 +23,7 @@ export {
   updateWardrobeItemsStoragePath,
   deleteWardrobeItemsFromCloud,
   mergeWardrobeWithCloud,
+  discardStaleWardrobeCache,
   type CloudWardrobeItem,
 } from "./wardrobeItemsStorage";
 export {

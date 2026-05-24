@@ -26,7 +26,7 @@ const TOOLS: Tool[] = [
   { id: "celeb", title: "Celebrity Look", sub: "Red carpet dupes", Icon: Crown, route: "/celebrity" },
   { id: "facial", title: "Facial Report", sub: "Aesthetics breakdown", Icon: ScanFace, route: "/facial-report" },
   { id: "skin", title: "Skin Analysis", sub: "Texture & routine tips", Icon: Droplets, route: "/skin-analysis" },
-  { id: "color", title: "Hair Color", sub: "Coming soon", Icon: Sparkles, locked: true },
+  { id: "color", title: "Hair Color", sub: "Try new shades on you", Icon: Sparkles, route: "/studio/hair-color" },
 ];
 
 export default function StudioScreen() {
@@ -36,7 +36,7 @@ export default function StudioScreen() {
   const openTool = (tool: Tool) => {
     if (tool.locked) return;
     if (!tool.route) return;
-    if (!isPremium && tool.id !== "hair") {
+    if (!isPremium && tool.id !== "hair" && tool.id !== "color") {
       router.push("/premium" as never);
       return;
     }

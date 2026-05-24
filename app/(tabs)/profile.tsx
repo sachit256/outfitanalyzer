@@ -38,9 +38,8 @@ import PremiumPaywallModal from "@/components/PremiumPaywallModal";
 import { usePremium } from "@/context/PremiumContext";
 import { useProfile, AUTH_USER_KEY, type ProfileUser } from "@/context/ProfileContext";
 import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/mediaPermissions";
-
-const WARDROBE_KEY = "wardrobe_items";
-const DNA_KEY = "style_dna_history";
+import { clearUserSessionData, DNA_KEY, WARDROBE_KEY } from "@/lib/userSession";
+import { queryClient } from "@/lib/queryClient";
 
 export default function ProfileScreen() {
   const {
@@ -303,8 +302,9 @@ export default function ProfileScreen() {
   };
 
   const logout = async () => {
+    await clearUserSessionData();
+    queryClient.clear();
     await supabase.auth.signOut();
-    await AsyncStorage.removeItem(AUTH_USER_KEY);
     router.replace("/auth");
   };
 

@@ -163,7 +163,7 @@ export default function ProfilePhotosSection({
           <TouchableOpacity
             accessibilityLabel={swapHint}
             accessibilityRole="button"
-            style={[st.swapBtn, { top: thumbCenterY - 22 }]}
+            style={[st.swapBtn, { top: thumbCenterY - 22  }]}
             onPress={handleSwapPress}
             activeOpacity={0.85}
             disabled={swapping}
@@ -241,6 +241,7 @@ const st = StyleSheet.create({
   swapBtn: {
     position: "absolute",
     alignSelf: "center",
+    left: 160,
     width: 44,
     height: 44,
     borderRadius: 22,
