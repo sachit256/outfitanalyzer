@@ -42,3 +42,6 @@ yarn-error.*
 
 .env
 rork-eslint.config.js
+
+# Supabase CLI temp files
+supabase/.temp/
