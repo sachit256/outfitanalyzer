@@ -41,8 +41,35 @@ export const HAIR_COLORS: HairColor[] = [
   { id: "emerald",        label: "Emerald Green",   swatch: "#1E5B4C", family: "fashion", desc: "deep emerald green with glossy jewel-tone richness" },
 ];
 
+export const HAIR_COLOR_FAMILY_KEY = "hair_color_family";
+
+/** Copy shown on the studio hero loader while a shade is generating. */
+export const HAIR_COLOR_LOADER = {
+  label: "COLORING HAIR",
+  steps: [
+    "Reading undertones",
+    "Blending the shade",
+    "Adding dimension",
+    "Almost ready",
+  ],
+} as const;
+
 export function colorsForFamily(family: HairColorFamily): HairColor[] {
   return HAIR_COLORS.filter((c) => c.family === family);
+}
+
+export function hairColorCacheKey(family: HairColorFamily, colorId: string): string {
+  return `${family}:${colorId}`;
+}
+
+export type HairColorResultCache = Record<string, string>;
+
+export function getCachedHairColor(
+  cache: HairColorResultCache,
+  family: HairColorFamily,
+  colorId: string,
+): string | undefined {
+  return cache[hairColorCacheKey(family, colorId)];
 }
 
 /**
