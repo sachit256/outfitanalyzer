@@ -5,7 +5,7 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
-import { Camera, Image as ImageIcon, Sparkles, Zap, Star, TrendingUp } from "lucide-react-native";
+import { Camera, Image as ImageIcon, Shirt, Clock, Star, TrendingUp } from "lucide-react-native";
 import { useMutation } from "@tanstack/react-query";
 import { generateObject } from "@rork-ai/toolkit-sdk";
 import { z } from "zod";
@@ -38,7 +38,7 @@ const analysisSchema = z.object({
 
 const STATS = [
   { icon: Star,       value: "10/10",   label: "Style Score"  },
-  { icon: Zap,        value: "Instant", label: "Analysis"     },
+  { icon: Clock,      value: "Instant", label: "Analysis"     },
   { icon: TrendingUp, value: "2025",    label: "Trend-Ready"  },
 ];
 
@@ -214,7 +214,7 @@ export default function LandingScreen() {
             <Animated.View style={[styles.pulseRing, { transform: [{ scale: pulseScale }], opacity: pulseOp }]} />
             <Animated.View style={[styles.iconRing,  { opacity: ringOpacity }]}>
               <View style={styles.iconInner}>
-                <Sparkles size={40} color={colors.primary} strokeWidth={1.4} />
+                <Shirt size={40} color={colors.primary} strokeWidth={1.4} />
               </View>
             </Animated.View>
           </Animated.View>

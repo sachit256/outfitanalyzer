@@ -7,7 +7,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useMutation } from "@tanstack/react-query";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Scissors, Wand2 } from "lucide-react-native";
+import { Scissors } from "lucide-react-native";
 import colors from "@/constants/colors";
 import { useProfile } from "@/context/ProfileContext";
 import MagicalLoader from "@/components/MagicalLoader";
@@ -170,7 +170,7 @@ export default function HairTryOnScreen() {
                     <ActivityIndicator size="small" color={colors.bg} />
                   ) : (
                     <>
-                      <Wand2 size={16} color={colors.bg} strokeWidth={2.2} />
+                      <Scissors size={16} color={colors.bg} strokeWidth={2.2} />
                       <Text style={s.genBtnTxt}>Generate look</Text>
                     </>
                   )}

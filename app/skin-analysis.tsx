@@ -7,7 +7,7 @@ import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import {
   Camera, ImagePlus, Crown, Droplets, Flame, Layers,
-  AlignJustify, Aperture, Sparkles, Shield, Sun, Moon, Star,
+  AlignJustify, Aperture, Shield, Sun, Moon, Star,
   AlertTriangle, CheckCircle2, ChevronRight, Palette,
 } from "lucide-react-native";
 import { generateObject } from "@rork-ai/toolkit-sdk";
@@ -73,7 +73,7 @@ function ConcernIcon({ name, color }: { name: string; color: string }) {
   if (lo.includes("pore"))       return <Aperture size={18} color={color} strokeWidth={1.8} />;
   if (lo.includes("tone") || lo.includes("uneven")) return <Palette size={18} color={color} strokeWidth={1.8} />;
   if (lo.includes("sensitiv"))   return <AlertTriangle size={18} color={color} strokeWidth={1.8} />;
-  return <Sparkles size={18} color={color} strokeWidth={1.8} />;
+  return <Shield size={18} color={color} strokeWidth={1.8} />;
 }
 
 // ── Schema ────────────────────────────────────────────────────────────────────
@@ -407,7 +407,7 @@ export default function SkinAnalysisScreen() {
         disabled={!photo || mutation.isPending}
         activeOpacity={0.85}
       >
-        <Sparkles size={18} color={photo ? colors.bg : colors.textMuted} strokeWidth={2} />
+        <Droplets size={18} color={photo ? colors.bg : colors.textMuted} strokeWidth={2} />
         <Text style={[s.analyseBtnTxt, !photo && s.analyseBtnTxtOff]}>
           Analyse My Skin
         </Text>
@@ -596,7 +596,7 @@ export default function SkinAnalysisScreen() {
 
         {/* ── Personalised Routine ── */}
         <View style={s.section}>
-          <SectionHeader label="PERSONALISED ROUTINE" icon={<Sparkles size={11} color={colors.primary} strokeWidth={2} />} />
+          <SectionHeader label="PERSONALISED ROUTINE" icon={<Droplets size={11} color={colors.primary} strokeWidth={2} />} />
 
           {/* AM */}
           <View style={s.routineBlock}>

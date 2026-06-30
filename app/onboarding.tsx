@@ -8,7 +8,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
-  Camera, Wand2, Crown, Shirt, Fingerprint,
+  Camera, MessageCircle, Crown, Shirt, Fingerprint,
   ArrowRight, ChevronLeft, ChevronRight, Star, ShoppingBag, Palette, Ruler, Tag,
   TrendingUp,
 } from "lucide-react-native";
@@ -319,7 +319,7 @@ function Slide3Visual({ active }: VisualProps) {
               >
                 {!isUser && (
                   <View style={vis.bubbleAvatar}>
-                    <Wand2 size={10} color={colors.bg} strokeWidth={2.5} />
+                    <MessageCircle size={10} color={colors.bg} strokeWidth={2.5} />
                   </View>
                 )}
                 <View style={[vis.chatBubble, isUser ? vis.chatBubbleUser : vis.chatBubbleMuse]}>
@@ -331,7 +331,7 @@ function Slide3Visual({ active }: VisualProps) {
           {visibleCount < MUSE_MESSAGES.length && (
             <View style={[vis.bubbleRow, vis.bubbleRowMuse]}>
               <View style={vis.bubbleAvatar}>
-                <Wand2 size={10} color={colors.bg} strokeWidth={2.5} />
+                <MessageCircle size={10} color={colors.bg} strokeWidth={2.5} />
               </View>
               <View style={[vis.chatBubble, vis.chatBubbleMuse, vis.typingBubble]}>
                 <View style={vis.typingDots}>
@@ -345,7 +345,7 @@ function Slide3Visual({ active }: VisualProps) {
 
       <TouchableOpacity onPress={tapMuse} activeOpacity={0.9} style={vis.museTapWrap}>
         <Animated.View style={[vis.museFab, { transform: [{ scale: museScale }] }]}>
-          <Wand2 size={22} color={colors.bg} strokeWidth={2} />
+          <MessageCircle size={22} color={colors.bg} strokeWidth={2} />
         </Animated.View>
         <Text style={vis.museTapHint}>Tap to replay conversation</Text>
       </TouchableOpacity>

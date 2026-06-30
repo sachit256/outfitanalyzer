@@ -16,15 +16,17 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import {
   ArrowLeft,
-  Sparkles,
-  Wand2,
+  ListChecks,
+  Paintbrush,
+  Layers,
   ShoppingBag,
   ExternalLink,
   Tag,
   Share2,
   Download,
   CheckCircle2,
-  Zap,
+  ArrowRight,
+  Loader2,
   X,
   Star,
 } from "lucide-react-native";
@@ -36,15 +38,9 @@ import MagicalLoader from "@/components/MagicalLoader";
 import colors from "@/constants/colors";
 import { peekEnhancementsPayload } from "@/lib/enhancementsHandoff";
 import { ensureSaveToGalleryPermission } from "@/lib/mediaPermissions";
+import { RETAILERS, googleShoppingUrl } from "@/lib/retailers";
 
 const { width } = Dimensions.get("window");
-
-const RETAILERS = [
-  { name: "ASOS", url: (q: string) => `https://www.asos.com/search/?q=${encodeURIComponent(q)}` },
-  { name: "Zara", url: (q: string) => `https://www.zara.com/us/en/search?searchTerm=${encodeURIComponent(q)}` },
-  { name: "H&M", url: (q: string) => `https://www2.hm.com/en_us/search-results.html?q=${encodeURIComponent(q)}` },
-  { name: "Amazon", url: (q: string) => `https://www.amazon.com/s?k=${encodeURIComponent(q)}+fashion` },
-];
 
 const ENH_COLORS = [colors.primary, colors.primary, colors.primary, colors.primary, colors.primary];
 
@@ -220,7 +216,7 @@ Combine all accessories and styling changes harmoniously into one complete look.
         </TouchableOpacity>
         <Text style={styles.headerTitle}>AI Enhancements</Text>
         <View style={styles.headerBadge}>
-          <Sparkles size={12} color={colors.primary} strokeWidth={2} />
+          <ListChecks size={12} color={colors.primary} strokeWidth={2} />
           <Text style={styles.headerBadgeText}>{enhancements.length}</Text>
         </View>
       </View>
@@ -236,14 +232,14 @@ Combine all accessories and styling changes harmoniously into one complete look.
         >
           <View style={styles.mergeBannerLeft}>
             <View style={styles.mergeIcon}>
-              <Sparkles size={20} color={colors.primary} strokeWidth={1.5} />
+              <Layers size={20} color={colors.primary} strokeWidth={1.5} />
             </View>
             <View>
               <Text style={styles.mergeBannerTitle}>Merge All Styles</Text>
               <Text style={styles.mergeBannerSub}>Apply every enhancement at once</Text>
             </View>
           </View>
-          <Wand2 size={18} color={colors.primary} strokeWidth={1.5} />
+          <Paintbrush size={18} color={colors.primary} strokeWidth={1.5} />
         </TouchableOpacity>
 
         {/* Merge Result Preview */}
@@ -252,7 +248,7 @@ Combine all accessories and styling changes harmoniously into one complete look.
             <Image source={{ uri: mergeResult.uri }} style={styles.mergeResultImage} resizeMode="cover" />
             <View style={styles.mergeResultOverlay}>
               <View style={styles.mergeResultBadge}>
-                <Sparkles size={11} color={colors.bg} strokeWidth={2} />
+                <CheckCircle2 size={11} color={colors.bg} strokeWidth={2} />
                 <Text style={styles.mergeResultBadgeText}>Complete Look</Text>
               </View>
               <View style={styles.mergeResultActions}>
@@ -344,7 +340,7 @@ Combine all accessories and styling changes harmoniously into one complete look.
                             ))}
                             <TouchableOpacity
                               style={[styles.shopLink, { borderColor: colors.primary + "55", backgroundColor: colors.primary + "12" }]}
-                              onPress={() => Linking.openURL(`https://www.google.com/search?tbm=shop&q=${encodeURIComponent(item.search_query)}`)}
+                              onPress={() => Linking.openURL(googleShoppingUrl(item.search_query))}
                             >
                               <Text style={[styles.shopLinkText, { color: colors.primary }]}>All</Text>
                               <ExternalLink size={8} color={colors.primary} strokeWidth={2} />
@@ -363,9 +359,9 @@ Combine all accessories and styling changes harmoniously into one complete look.
                     activeOpacity={0.8}
                   >
                     {isThisPending ? (
-                      <Sparkles size={16} color={accentColor} strokeWidth={1.5} />
+                      <Loader2 size={16} color={accentColor} strokeWidth={1.5} />
                     ) : (
-                      <Wand2 size={16} color={accentColor} strokeWidth={2} />
+                      <Paintbrush size={16} color={accentColor} strokeWidth={2} />
                     )}
                     <Text style={[styles.generateBtnText, { color: accentColor }]}>
                       {isThisPending ? "Generating..." : generated ? "Regenerate Look" : "Generate This Look"}
@@ -399,7 +395,7 @@ Combine all accessories and styling changes harmoniously into one complete look.
                   <View style={styles.baLabel}><Text style={styles.baLabelText}>Before</Text></View>
                 </View>
                 <View style={styles.baArrow}>
-                  <Wand2 size={16} color={colors.primary} strokeWidth={1.5} />
+                  <ArrowRight size={16} color={colors.primary} strokeWidth={1.5} />
                 </View>
                 <View style={styles.beforeAfterCol}>
                   {selectedLook && <Image source={{ uri: selectedLook.uri }} style={styles.beforeAfterImg} resizeMode="cover" />}
@@ -413,7 +409,7 @@ Combine all accessories and styling changes harmoniously into one complete look.
               {selectedLook?.addedItems && selectedLook.addedItems.length > 0 && (
                 <View style={styles.pinsSection}>
                   <View style={styles.pinsSectionHeader}>
-                    <Zap size={13} color={colors.primary} strokeWidth={2} />
+                    <ListChecks size={13} color={colors.primary} strokeWidth={2} />
                     <Text style={styles.pinsSectionTitle}>What Was Added</Text>
                   </View>
                   <View style={styles.pinsGrid}>
@@ -452,7 +448,7 @@ Combine all accessories and styling changes harmoniously into one complete look.
                         ))}
                         <TouchableOpacity
                           style={[styles.shopLink, { borderColor: colors.primary + "55", backgroundColor: colors.primary + "12" }]}
-                          onPress={() => Linking.openURL(`https://www.google.com/search?tbm=shop&q=${encodeURIComponent(item.search_query)}`)}
+                          onPress={() => Linking.openURL(googleShoppingUrl(item.search_query))}
                         >
                           <Text style={[styles.shopLinkText, { color: colors.primary }]}>All Stores</Text>
                           <ExternalLink size={8} color={colors.primary} strokeWidth={2} />

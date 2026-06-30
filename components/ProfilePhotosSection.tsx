@@ -10,7 +10,7 @@ import {
   Platform,
   ActivityIndicator,
 } from "react-native";
-import { Camera, User, Sparkles, ArrowLeftRight } from "lucide-react-native";
+import { Camera, User, ImagePlus, ArrowLeftRight } from "lucide-react-native";
 import colors from "@/constants/colors";
 
 type Props = {
@@ -132,7 +132,7 @@ export default function ProfilePhotosSection({
         ) : null}
       </View>
       <Text style={st.hint}>
-        Avatar is your identity. Reference photo powers AI try-ons — keep them separate for best results.
+        Avatar is your identity. Reference photo powers AI try-ons keep them separate for best results.
       </Text>
       <View
         style={st.row}
@@ -155,7 +155,7 @@ export default function ProfilePhotosSection({
           label="AI Reference"
           sub="Hair, outfit & face tools"
           uri={referenceUri}
-          icon={Sparkles}
+          icon={ImagePlus}
           onPress={onPickReference}
         />
 
@@ -241,7 +241,7 @@ const st = StyleSheet.create({
   swapBtn: {
     position: "absolute",
     alignSelf: "center",
-    left: 160,
+    left: 140,
     width: 44,
     height: 44,
     borderRadius: 22,

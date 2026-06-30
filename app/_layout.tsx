@@ -8,6 +8,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@/supabase";
 import type { Session } from "@supabase/supabase-js";
 import { NotificationsProvider } from "@/context/NotificationsContext";
+import { MuseProvider } from "@/context/MuseContext";
+import NotificationTapHandler from "@/components/NotificationTapHandler";
 import { PremiumProvider } from "@/context/PremiumContext";
 import { ProfileProvider } from "@/context/ProfileContext";
 import { hideSplashScreen, keepSplashVisible } from "@/lib/splashScreen";
@@ -52,6 +54,7 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
         "enhancements",
         "analyze",
         "notifications",
+        "notification-settings",
         "facial-report",
         "premium",
         "skin-analysis",
@@ -89,6 +92,7 @@ function RootLayoutNav() {
         <Stack.Screen name="results"     />
         <Stack.Screen name="enhancements"/>
         <Stack.Screen name="notifications" options={{ animation: "slide_from_right" }} />
+        <Stack.Screen name="notification-settings" options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="facial-report"  options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="premium"        options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="skin-analysis"  options={{ animation: "slide_from_right" }} />
@@ -130,11 +134,14 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <GestureHandlerRootView style={{ flex: 1 }}>
           <NotificationsProvider>
+            <MuseProvider>
+            <NotificationTapHandler />
             <ProfileProvider>
               <PremiumProvider>
                 <RootLayoutNav />
               </PremiumProvider>
             </ProfileProvider>
+            </MuseProvider>
           </NotificationsProvider>
         </GestureHandlerRootView>
       </SafeAreaProvider>

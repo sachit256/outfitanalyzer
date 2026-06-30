@@ -8,8 +8,8 @@ import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import {
   Camera, Crown, Check, ChevronRight,
-  Sparkles, ImagePlus, RotateCcw, TrendingUp, AlertCircle,
-  Scissors, Droplets, Eye, User, Aperture,
+  ImagePlus, RotateCcw, TrendingUp, AlertCircle,
+  Scissors, Droplets, Eye, User, Aperture, Smile, CircleUser, ClipboardList, ScanFace,
 } from "lucide-react-native";
 import ScreenHeader from "@/components/ScreenHeader";
 import { generateObject } from "@rork-ai/toolkit-sdk";
@@ -115,12 +115,12 @@ const CATEGORY_ICONS: Record<string, any> = {
   "Facial Thirds & Proportions":User,
   "Eye Area":                   Eye,
   "Nose Harmony":               AlertCircle,
-  "Lips":                       Sparkles,
+  "Lips":                       Smile,
   "Jawline & Chin":             TrendingUp,
   "Cheekbone Structure":        Crown,
   "Skin Quality":               Droplets,
   "Hair & Grooming":            Scissors,
-  "Overall Facial Harmony":     Sparkles,
+  "Overall Facial Harmony":     CircleUser,
   "Photogenic Potential":       Camera,
 };
 
@@ -137,7 +137,7 @@ const REC_ICONS: Record<string, any> = {
 
 function CategoryCard({ name, score, description }: { name: string; score: number; description: string }) {
   const color = scoreColor(score);
-  const Icon  = CATEGORY_ICONS[name] ?? Sparkles;
+  const Icon  = CATEGORY_ICONS[name] ?? ClipboardList;
   const barW  = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -178,7 +178,7 @@ const cc = StyleSheet.create({
 // ── Recommendation Card ───────────────────────────────────────────────────────
 
 function RecommendationCard({ category, tips }: { category: string; tips: string[] }) {
-  const Icon = REC_ICONS[category] ?? Sparkles;
+  const Icon = REC_ICONS[category] ?? ClipboardList;
   return (
     <View style={rc.card}>
       <View style={rc.header}>
@@ -454,7 +454,7 @@ Be specific to what you actually see. Do not be generic. Be objective, professio
 
           {/* Category Scores */}
           <View style={s.section}>
-            <SectionHead label="CATEGORY SCORES" icon={Sparkles} />
+            <SectionHead label="CATEGORY SCORES" icon={ClipboardList} />
             <View style={s.categoryGrid}>
               {report.categories.map((cat, i) => (
                 <View key={i} style={s.categoryCell}>
@@ -510,7 +510,7 @@ Be specific to what you actually see. Do not be generic. Be objective, professio
 
           {/* Assessment Summary */}
           <View style={s.section}>
-            <SectionHead label="ASSESSMENT SUMMARY" icon={Sparkles} />
+            <SectionHead label="ASSESSMENT SUMMARY" icon={ClipboardList} />
             <View style={s.summaryCard}>
               <View style={s.summaryGlow} />
               <Text style={s.summaryTxt}>{report.assessmentSummary}</Text>
@@ -592,7 +592,7 @@ Be specific to what you actually see. Do not be generic. Be objective, professio
             <Text style={s.tipsLabel}>PHOTO TIPS FOR BEST RESULTS</Text>
             {[
               "Face the camera directly, chin parallel to floor",
-              "Soft, even lighting — avoid harsh shadows",
+              "Soft, even lighting avoid harsh shadows",
               "Neutral expression, mouth relaxed and closed",
               "Hair away from face if possible",
               "No filters, sunglasses, or heavy make-up artifacts",
@@ -619,7 +619,7 @@ Be specific to what you actually see. Do not be generic. Be objective, professio
             disabled={!photo || generating}
             activeOpacity={0.85}
           >
-            <Sparkles size={18} color={photo ? colors.bg : colors.textMuted} strokeWidth={2} />
+            <ScanFace size={18} color={photo ? colors.bg : colors.textMuted} strokeWidth={2} />
             <Text style={[s.generateBtnTxt, !photo && s.generateBtnTxtDisabled]}>
               {generating ? "Analysing…" : "Generate Facial Report"}
             </Text>

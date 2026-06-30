@@ -16,10 +16,11 @@ import {
 } from "react-native-gesture-handler";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { generateText } from "@rork-ai/toolkit-sdk";
-import { Wand2, X, Send, Sparkles } from "lucide-react-native";
+import { MessageCircle, X, Send } from "lucide-react-native";
 import colors from "@/constants/colors";
+import { useMuse } from "@/context/MuseContext";
 
-export type StyleMuseRef = { open: () => void };
+export type StyleMuseRef = { open: (initialMessage?: string) => void };
 
 const ND   = Platform.OS !== "web";
 const { width: SW, height: SH } = Dimensions.get("window");
@@ -145,7 +146,7 @@ function MsgBubble({ msg, animate }: { msg: Message; animate: boolean }) {
     <View style={[cs.row, isUser ? cs.rowUser : cs.rowMuse]}>
       {!isUser && (
         <View style={cs.museAvatarSm}>
-          <Wand2 size={11} color={colors.bg} strokeWidth={2.5} />
+          <MessageCircle size={11} color={colors.bg} strokeWidth={2.5} />
         </View>
       )}
       <View style={[cs.bubble, isUser ? cs.bubbleUser : cs.bubbleMuse]}>
@@ -178,7 +179,7 @@ function TypingDots() {
   return (
     <View style={[cs.row, cs.rowMuse]}>
       <View style={cs.museAvatarSm}>
-        <Wand2 size={11} color={colors.bg} strokeWidth={2.5} />
+        <MessageCircle size={11} color={colors.bg} strokeWidth={2.5} />
       </View>
       <View style={cs.typingBubble}>
         <View style={cs.typingDotsRow}>
@@ -194,6 +195,7 @@ function TypingDots() {
 // ── Main component ───────────────────────────────────────────────────────────
 
 const StyleMuse = forwardRef<StyleMuseRef, {}>((_, ref) => {
+  const { registerOpener, clearInitialMessage } = useMuse();
   const [open,      setOpen]      = useState(false);
   const [expanded,  setExpanded]  = useState(false);
   const [messages,  setMessages]  = useState<Message[]>([]);
@@ -264,16 +266,26 @@ const StyleMuse = forwardRef<StyleMuseRef, {}>((_, ref) => {
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 80);
   }, []);
 
-  const openChat = () => {
+  const openChat = (initialMessage?: string) => {
     setExpanded(false);
     sheetHeight.setValue(SNAP_COLLAPSED);
     setOpen(true);
     if (!messages.length) {
       const id = Date.now().toString();
-      setMessages([{ role: "assistant", text: "Hey! I'm Muse ✨ — your personal stylist. I know your wardrobe and style history inside out. What can I help you with today?", id }]);
+      setMessages([{ role: "assistant", text: "Hey! I'm Muse, your personal stylist. I know your wardrobe and style history inside out. What can I help you with today?", id }]);
       setLastMsgId(id);
     }
+    if (initialMessage?.trim()) {
+      setTimeout(() => {
+        setInput(initialMessage);
+        clearInitialMessage();
+      }, 300);
+    }
   };
+
+  useEffect(() => {
+    registerOpener(openChat);
+  }, [registerOpener]);
 
   const closeChat = () => {
     setLastMsgId(null);
@@ -358,7 +370,7 @@ const StyleMuse = forwardRef<StyleMuseRef, {}>((_, ref) => {
                   <View style={cs.header}>
                     <View style={cs.headerLeft}>
                       <View style={cs.museAvatar}>
-                        <Sparkles size={18} color={colors.bg} strokeWidth={1.8} />
+                        <MessageCircle size={18} color={colors.bg} strokeWidth={1.8} />
                       </View>
                       <View>
                         <Text style={cs.museName}>Muse</Text>
@@ -377,11 +389,14 @@ const StyleMuse = forwardRef<StyleMuseRef, {}>((_, ref) => {
 
               <View style={cs.divider} />
 
-              {/* Messages */}
+              {/* Messages + starter pills (pills pinned to bottom above input) */}
               <ScrollView
                 ref={scrollRef}
                 style={cs.messageList}
-                contentContainerStyle={cs.messageContent}
+                contentContainerStyle={[
+                  cs.messageContent,
+                  messages.length <= 1 && !loading && cs.messageContentWithStarters,
+                ]}
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
               >
@@ -389,22 +404,25 @@ const StyleMuse = forwardRef<StyleMuseRef, {}>((_, ref) => {
                   <MsgBubble key={msg.id} msg={msg} animate={msg.id === lastMsgId} />
                 ))}
                 {loading && <TypingDots />}
-              </ScrollView>
 
-              {/* Starter chips */}
-              {messages.length <= 1 && !loading && (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={cs.chipsRow}
-                >
-                  {STARTERS.map((s, i) => (
-                    <TouchableOpacity key={i} style={cs.chip} onPress={() => send(s)} activeOpacity={0.7}>
-                      <Text style={cs.chipTxt}>{s}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-              )}
+                {messages.length <= 1 && !loading && (
+                  <>
+                    <View style={cs.chipsSpacer} />
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={cs.chipsRow}
+                      keyboardShouldPersistTaps="handled"
+                    >
+                      {STARTERS.map((starter, i) => (
+                        <TouchableOpacity key={i} style={cs.chip} onPress={() => send(starter)} activeOpacity={0.7}>
+                          <Text style={cs.chipTxt}>{starter}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                  </>
+                )}
+              </ScrollView>
 
               {/* Input bar */}
               <View style={cs.inputBar}>
@@ -486,6 +504,10 @@ const cs = StyleSheet.create({
 
   messageList:    { flex: 1 },
   messageContent: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8, gap: 10 },
+  messageContentWithStarters: { flexGrow: 1 },
+
+  chipsSpacer: { flexGrow: 1, minHeight: 16 },
+  chipsRow: { paddingHorizontal: 14, paddingBottom: 6, gap: 8, alignItems: "center" },
 
   row:      { flexDirection: "row", alignItems: "flex-start", maxWidth: "100%" },
   rowUser:  { justifyContent: "flex-end", alignSelf: "flex-end" },
@@ -517,7 +539,6 @@ const cs = StyleSheet.create({
   bubbleTxtUser:{ color: colors.bg, fontWeight: "500" },
   bubbleTxtMuse:{ color: colors.textPrimary },
 
-  chipsRow: { paddingHorizontal: 14, paddingVertical: 10, gap: 8, alignItems: "center" },
   chip: {
     backgroundColor: colors.primary + "16",
     borderWidth: 1, borderColor: colors.primary + "45",

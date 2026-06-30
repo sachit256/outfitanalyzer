@@ -61,6 +61,21 @@ export async function loadStylePreferences(): Promise<StylePreferences> {
 
 export async function saveStylePreferences(prefs: StylePreferences): Promise<void> {
   await AsyncStorage.setItem(STYLE_PREFS_KEY, JSON.stringify(prefs));
+  await syncStylePreferencesToSupabase(prefs);
+}
+
+export async function syncStylePreferencesToSupabase(prefs: StylePreferences): Promise<void> {
+  try {
+    const { supabase } = await import("@/supabase");
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
+    await supabase
+      .from("profiles")
+      .update({ style_preferences: prefs })
+      .eq("id", user.id);
+  } catch {
+    // non-blocking
+  }
 }
 
 export function hasPreferences(prefs: StylePreferences): boolean {

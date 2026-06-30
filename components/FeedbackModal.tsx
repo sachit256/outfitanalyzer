@@ -4,7 +4,7 @@ import {
   TextInput, ScrollView, KeyboardAvoidingView, Platform,
   ActivityIndicator,
 } from "react-native";
-import { X, Lightbulb, Sparkles, Bug, MessageSquare, CheckCircle2, Send } from "lucide-react-native";
+import { X, Lightbulb, PlusCircle, Bug, MessageSquare, CheckCircle2, Send } from "lucide-react-native";
 import { supabase } from "@/supabase";
 import colors from "@/constants/colors";
 
@@ -12,7 +12,7 @@ type FeedbackType = "suggestion" | "feature_request" | "bug_report" | "other";
 
 const TYPES: { key: FeedbackType; label: string; hint: string; Icon: any }[] = [
   { key: "suggestion",      label: "Suggestion",       hint: "General idea to improve the app",   Icon: Lightbulb },
-  { key: "feature_request", label: "Feature Request",  hint: "Something new you'd love to see",   Icon: Sparkles },
+  { key: "feature_request", label: "Feature Request",  hint: "Something new you'd love to see",   Icon: PlusCircle },
   { key: "bug_report",      label: "Bug Report",       hint: "Something isn't working right",     Icon: Bug },
   { key: "other",           label: "Other",            hint: "Anything else on your mind",        Icon: MessageSquare },
 ];
@@ -129,7 +129,7 @@ export default function FeedbackModal({ visible, onClose }: Props) {
                     style={s.textArea}
                     multiline
                     numberOfLines={6}
-                    placeholder="Tell us what's on your mind — the more detail, the better…"
+                    placeholder="Tell us what's on your mind the more detail, the better…"
                     placeholderTextColor={colors.textMuted}
                     value={message}
                     onChangeText={(v) => v.length <= MAX && setMessage(v)}

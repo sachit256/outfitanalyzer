@@ -6,7 +6,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Sparkles, Mail, Lock, User, Eye, EyeOff } from "lucide-react-native";
+import { Shirt, Mail, Lock, User, Eye, EyeOff } from "lucide-react-native";
 import colors from "@/constants/colors";
 import { supabase } from "@/supabase";
 import { clearUserSessionData, AUTH_USER_KEY } from "@/lib/userSession";
@@ -98,7 +98,7 @@ export default function AuthScreen() {
           <View style={s.brand}>
             <View style={s.logoWrap}>
               <View style={s.logoGlow} />
-              <Sparkles size={28} color={colors.bg} strokeWidth={1.8} />
+              <Shirt size={28} color={colors.bg} strokeWidth={1.8} />
             </View>
             <Text style={s.brandName}>StyleSense AI</Text>
             <Text style={s.brandTag}>Your AI-powered personal stylist</Text>
@@ -210,10 +210,10 @@ const s = StyleSheet.create({
   scroll:    { flexGrow: 1, paddingHorizontal: 28, paddingTop: 24, paddingBottom: 40, justifyContent: "center" },
 
   brand:     { alignItems: "center", gap: 12, marginBottom: 44 },
-  logoWrap:  { width: 72, height: 72, borderRadius: 22, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
-  logoGlow:  { position: "absolute", width: 72, height: 72, borderRadius: 36, backgroundColor: colors.primary, opacity: 0.22, transform: [{ scale: 1.6 }] },
-  brandName: { fontSize: 28, fontWeight: "800" as const, color: colors.textPrimary, letterSpacing: -0.5 },
-  brandTag:  { fontSize: 14, color: colors.textSecondary },
+  logoWrap:  { width: 72, height: 72, borderRadius: 22, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center"},
+  logoGlow:  { position: "absolute", width: 72, height: 72, borderRadius: 36, backgroundColor: colors.primary, opacity: 0.22, transform: [{ scale: 1.6 }]},
+  brandName: { fontSize: 28, fontWeight: "800" as const, color: colors.textPrimary, letterSpacing: -0.5, marginTop: 20 },
+  brandTag:  { fontSize: 14, color: colors.textSecondary, marginTop: -5 },
 
   toggle:      { flexDirection: "row", backgroundColor: colors.surface, borderRadius: 14, padding: 4, marginBottom: 28, borderWidth: 1, borderColor: colors.cardBorder },
   toggleBtn:   { flex: 1, paddingVertical: 13, borderRadius: 11, alignItems: "center" },

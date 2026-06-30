@@ -4,7 +4,7 @@ import {
   Modal, StatusBar,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { X, Check, Sparkles } from "lucide-react-native";
+import { X, Check, SlidersHorizontal } from "lucide-react-native";
 import colors from "@/constants/colors";
 import {
   StylePreferences, DEFAULT_PREFS,
@@ -80,7 +80,7 @@ export default function StylePreferencesModal({ visible, onClose }: Props) {
 
           {/* ── AI Personalization Banner ── */}
           <View style={st.banner}>
-            <Sparkles size={14} color={colors.primary} strokeWidth={2} />
+            <SlidersHorizontal size={14} color={colors.primary} strokeWidth={2} />
             <Text style={st.bannerTxt}>
               These preferences are sent to the AI during Outfit Analysis, Celebrity Try-On, and Style DNA — making every result specific to you.
             </Text>

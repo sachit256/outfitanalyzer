@@ -12,7 +12,7 @@ import {
   Pressable,
   Dimensions,
 } from "react-native";
-import { Download, RotateCcw, Sparkles, Camera } from "lucide-react-native";
+import { Download, RotateCcw, Layers, Camera } from "lucide-react-native";
 import * as FileSystem from "expo-file-system/legacy";
 import * as MediaLibrary from "expo-media-library";
 import colors from "@/constants/colors";
@@ -154,7 +154,7 @@ export default function AiLookResultCard({
           accessibilityLabel="Show generated AI look"
           accessibilityRole="button"
         >
-          <Sparkles
+          <Layers
             size={12}
             color={showAfter ? colors.bg : colors.primary}
             strokeWidth={2.2}
@@ -184,7 +184,7 @@ export default function AiLookResultCard({
 
         <View style={st.heroBadge} pointerEvents="none">
           {showAfter ? (
-            <Sparkles size={10} color={colors.primary} strokeWidth={2.4} />
+            <Layers size={10} color={colors.primary} strokeWidth={2.4} />
           ) : (
             <Camera size={10} color={colors.textSecondary} strokeWidth={2.4} />
           )}
@@ -195,7 +195,7 @@ export default function AiLookResultCard({
 
         {heroTappable ? (
           <View style={st.heroHint} pointerEvents="none">
-            <Sparkles size={11} color={colors.primary} strokeWidth={2} />
+            <Layers size={11} color={colors.primary} strokeWidth={2} />
             <Text style={st.heroHintTxt}>{hint3d}</Text>
           </View>
         ) : null}

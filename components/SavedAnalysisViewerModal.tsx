@@ -12,7 +12,7 @@ import {
   Dimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { X, Download, Trash2, Sparkles } from "lucide-react-native";
+import { X, Download, Trash2, Shirt } from "lucide-react-native";
 import * as MediaLibrary from "expo-media-library";
 import * as FileSystem from "expo-file-system";
 import colors from "@/constants/colors";
@@ -120,7 +120,7 @@ export default function SavedAnalysisViewerModal({
             onPress={() => onViewResults(item)}
             activeOpacity={0.88}
           >
-            <Sparkles size={18} color={colors.bg} strokeWidth={2} />
+            <Shirt size={18} color={colors.bg} strokeWidth={2} />
             <Text style={st.primaryBtnTxt}>View full report</Text>
           </TouchableOpacity>
 

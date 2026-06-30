@@ -1,3 +1,5 @@
+import { stripRorkWatermark } from "@/lib/rorkWatermark";
+
 const IMAGE_EDIT_URL = "https://toolkit.rork.com/images/edit/";
 
 type EditImageInput = { type: "image"; image: string };
@@ -18,5 +20,6 @@ export async function requestImageEdit(
   }
   const data = await res.json();
   if (!data?.image?.base64Data) throw new Error("Invalid image edit response");
-  return `data:${data.image.mimeType ?? "image/jpeg"};base64,${data.image.base64Data}`;
+  const rawUri = `data:${data.image.mimeType ?? "image/jpeg"};base64,${data.image.base64Data}`;
+  return stripRorkWatermark(rawUri);
 }

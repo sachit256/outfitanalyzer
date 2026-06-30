@@ -4,14 +4,14 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter, usePathname } from "expo-router";
-import { Sparkles, Fingerprint, Shirt, Crown, Wand2 } from "lucide-react-native";
+import { ScanLine, Fingerprint, Shirt, Crown, MessageCircle } from "lucide-react-native";
 import colors from "@/constants/colors";
 import StyleMuse, { StyleMuseRef } from "@/components/StyleMuse";
 
 const ND = Platform.OS !== "web";
 
 const LEFT_TABS = [
-  { route: "/(tabs)/",          label: "Analyze",   Icon: Sparkles,    key: "analyze"   },
+  { route: "/(tabs)/",          label: "Analyze",   Icon: ScanLine,    key: "analyze"   },
   { route: "/(tabs)/dna",       label: "DNA",        Icon: Fingerprint, key: "dna"       },
 ];
 const RIGHT_TABS = [
@@ -80,7 +80,7 @@ export default function BottomNav({ activeTab }: { activeTab?: TabKey }) {
       {/* Muse floating button — same position as in _layout.tsx */}
       <View style={[styles.museWrap, { bottom: museBottom }]} pointerEvents="box-none">
         <TouchableOpacity style={styles.museBtn} onPress={() => museRef.current?.open()} activeOpacity={0.85}>
-          <Wand2 size={22} color={colors.bg} strokeWidth={2.2} />
+          <MessageCircle size={22} color={colors.bg} strokeWidth={2.2} />
         </TouchableOpacity>
         <Text style={styles.museLabel}>MUSE</Text>
       </View>

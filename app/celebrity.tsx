@@ -9,12 +9,15 @@ import * as FileSystem from "expo-file-system";
 import { useFocusEffect } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
-  Crown, Image as ImageIcon, Camera, ExternalLink, Sparkles,
+  Crown, Image as ImageIcon, Camera, ExternalLink,
   Tag, RotateCcw, ShoppingBag, Star, User, CheckCircle2,
   AlertCircle, ChevronDown, ChevronUp, Palette, Ruler, Download,
+  ClipboardList, Layers, Shirt, ScanFace, Loader2, Lightbulb, TrendingUp,
 } from "lucide-react-native";
 import { useMutation } from "@tanstack/react-query";
 import { generateObject } from "@rork-ai/toolkit-sdk";
+import { requestImageEdit } from "@/lib/imageEdit";
+import { stripRorkWatermark } from "@/lib/rorkWatermark";
 import { z } from "zod";
 import ScreenHeader from "@/components/ScreenHeader";
 import MagicalLoader from "@/components/MagicalLoader";
@@ -26,6 +29,7 @@ import {
   ensureSaveToGalleryPermission,
 } from "@/lib/mediaPermissions";
 import { useProfile } from "@/context/ProfileContext";
+import { RETAILERS, googleShoppingUrl } from "@/lib/retailers";
 
 const { width } = Dimensions.get("window");
 const ND = Platform.OS !== "web";
@@ -74,17 +78,10 @@ type TryOnResult = z.infer<typeof tryOnSchema>;
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-const RETAILERS = [
-  { name: "ASOS", url: (q: string) => `https://www.asos.com/search/?q=${encodeURIComponent(q)}` },
-  { name: "Zara", url: (q: string) => `https://www.zara.com/us/en/search?searchTerm=${encodeURIComponent(q)}` },
-  { name: "H&M", url: (q: string) => `https://www2.hm.com/en_us/search-results.html?q=${encodeURIComponent(q)}` },
-  { name: "Amazon", url: (q: string) => `https://www.amazon.com/s?k=${encodeURIComponent(q)}+fashion` },
-];
-
 function getPriceColor(range: string) {
   const lo = range.toLowerCase();
   if (lo.includes("budget")) return colors.success;
-  if (lo.includes("luxury") || lo.includes("designer")) return colors.primary;
+  if (lo.includes("luxury") || lo.includes("designer") || lo.includes("premium")) return colors.primary;
   return colors.warning;
 }
 
@@ -255,7 +252,7 @@ function AnalyticsAccordion({ result, scoreAnim }: { result: TryOnResult; scoreA
     <View style={acc.wrapper}>
       <TouchableOpacity style={acc.header} onPress={toggle} activeOpacity={0.8}>
         <View style={acc.headerLeft}>
-          <Sparkles size={14} color={colors.primary} strokeWidth={2} />
+          <ClipboardList size={14} color={colors.primary} strokeWidth={2} />
           <Text style={acc.headerTitle}>AI STYLE ANALYSIS</Text>
           <View style={[acc.scorePill, { backgroundColor: scoreColor + "22", borderColor: scoreColor + "55" }]}>
             <Text style={[acc.scorePillTxt, { color: scoreColor }]}>{score}/10</Text>
@@ -335,7 +332,7 @@ function AnalyticsAccordion({ result, scoreAnim }: { result: TryOnResult; scoreA
 
           {/* Boost */}
           <View style={acc.boostBox}>
-            <Sparkles size={12} color={colors.primary} strokeWidth={2} />
+            <TrendingUp size={12} color={colors.primary} strokeWidth={2} />
             <Text style={acc.boostTxt}>{result.confidence_boost}</Text>
           </View>
         </View>
@@ -441,7 +438,28 @@ export default function CelebrityScreen() {
         messages: [{
           role: "user", content: [
             { type: "image", image: base64 },
-            { type: "text", text: "This is a celebrity or influencer outfit photo. Analyze it and provide: 1) A creative look name, 2) The vibe in 2-3 words (e.g. 'Street Luxe', 'Red Carpet Glam'), 3) Style era (e.g. '2020s Minimalism'), 4) Overall aesthetic description (2-3 sentences), 5) Identify 4-6 key clothing/accessory items — for each: exact name, detailed description (fabric, cut, detail), dominant color, realistic price range to recreate affordably (e.g. 'Budget: $30-60'), a web search query to find it online, and a specific dupe tip (where to find the best affordable version). 6) Final styling notes on how to pull the whole look together." },
+            { type: "text", text:
+              "This is a celebrity or influencer outfit photo. Analyse the OUTFIT IN THIS PHOTO (do NOT generalise — describe what you actually see).\n\n" +
+              "Return JSON with:\n" +
+              "1) look_name — creative 2-4 word name.\n" +
+              "2) vibe — 2-3 words (e.g. 'Street Luxe', 'Red Carpet Glam').\n" +
+              "3) style_era — e.g. '2020s Minimalism'.\n" +
+              "4) overall_aesthetic — 2-3 sentences.\n" +
+              "5) items — 4-6 entries, one per visible clothing piece or accessory. For EACH item:\n" +
+              "   • name — concise, e.g. 'Cropped Faux-Leather Jacket'.\n" +
+              "   • description — fabric, cut, detail, fit, length.\n" +
+              "   • color — single dominant colour from the photo (e.g. 'black', 'ivory', 'olive').\n" +
+              "   • price_range — Indian Rupees (₹) with a category label. Use ONLY these tiers and INR ranges that reflect Indian retail (Myntra/Ajio/Amazon.in/Flipkart):\n" +
+              "       - 'Budget: ₹500–₹1,500'\n" +
+              "       - 'Mid: ₹1,500–₹4,000'\n" +
+              "       - 'Premium: ₹4,000–₹10,000'\n" +
+              "       - 'Designer: ₹10,000+'\n" +
+              "     Pick the tier that matches a realistic AFFORDABLE dupe a person could buy in India today.\n" +
+              "   • search_query — 4-7 lowercase words, NO punctuation, NO brand names, NO words like 'buy/shop/cheap/india/online'. Order: [color] [key detail] [fabric/style] [garment type] [optional fit/length]. Example: 'black cropped faux leather biker jacket'. The query MUST be specific enough that Myntra/Amazon India returns visually similar pieces in the first row.\n" +
+              "   • dupe_tip — one short sentence naming a category or store hint (e.g. 'Look under Myntra's Roadster or H&M for the same silhouette under ₹2,000').\n" +
+              "6) styling_notes — how to pull the whole look together.\n\n" +
+              "Rules: prices in ₹ INR ONLY. Search queries describe THIS outfit's pieces (match the photo, not generic items)."
+            },
           ]
         }],
         schema: celebSchema,
@@ -465,15 +483,7 @@ Apply ONLY the described clothing and accessories. Do not alter the person's fac
 RULES: Zero face modifications. Only change outfit and accessories as described.`;
 
       const [imageUri, analysis] = await Promise.all([
-        fetch("https://toolkit.rork.com/images/edit/", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ prompt: editPrompt, images: [{ type: "image", image: myBase64 }], aspectRatio: "3:4" }),
-        }).then(async r => {
-          if (!r.ok) throw new Error("Image generation failed");
-          const d = await r.json();
-          return `data:${d.image.mimeType};base64,${d.image.base64Data}` as string;
-        }),
+        requestImageEdit(editPrompt, [{ type: "image", image: myBase64 }]),
         generateObject({
           messages: [{
             role: "user", content: [
@@ -544,9 +554,10 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
   const handleDownloadResult = async () => {
     if (!tryOnImage) return;
     try {
+      const cleanUri = await stripRorkWatermark(tryOnImage);
       if (Platform.OS === "web") {
         const link = document.createElement("a");
-        link.href = tryOnImage;
+        link.href = cleanUri;
         link.download = `celebrity_look_${Date.now()}.jpg`;
         document.body.appendChild(link);
         link.click();
@@ -554,7 +565,7 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
       } else {
         if (!(await ensureSaveToGalleryPermission())) return;
         const fileUri = `${FileSystem.cacheDirectory}celebrity_look_${Date.now()}.jpg`;
-        const base64Data = tryOnImage.startsWith("data:") ? tryOnImage.split(",")[1] : tryOnImage;
+        const base64Data = cleanUri.startsWith("data:") ? cleanUri.split(",")[1] : cleanUri;
         await FileSystem.writeAsStringAsync(fileUri, base64Data, { encoding: FileSystem.EncodingType.Base64 });
         await MediaLibrary.saveToLibraryAsync(fileUri);
         Alert.alert("Saved!", "AI look saved to your photo library.");
@@ -600,7 +611,7 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
             </Animated.View>
           </View>
           <Text style={s.emptyTitle}>Celebrity Style Match</Text>
-          <Text style={s.emptySub}>Upload any celebrity or influencer outfit — get affordable dupes for every item AND see how the look works on YOU.</Text>
+          <Text style={s.emptySub}>Upload any celebrity or influencer outfit get affordable dupes for every item AND see how the look works on YOU.</Text>
           <View style={s.pillsRow}>
             {["AI-Powered", "Budget Dupes", "Try On You"].map((p) => (
               <View key={p} style={s.pill}><Text style={s.pillText}>{p}</Text></View>
@@ -632,8 +643,8 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
             {[
               { n: "1", t: "Upload celeb photo", d: "Any outfit from Instagram, TikTok or red carpet" },
               { n: "2", t: "AI identifies items", d: "Every clothing piece and accessory broken down" },
-              { n: "3", t: "Shop affordable dupes", d: "Direct links to ASOS, Zara, H&M, Amazon & more" },
-              { n: "4", t: "Try it on yourself", d: "Upload your photo — see how YOU look in the outfit" },
+              { n: "3", t: "Shop affordable dupes", d: "Direct links to Myntra, Ajio, Amazon.in, Flipkart & more" },
+              { n: "4", t: "Try it on yourself", d: "Upload your photo see how YOU look in the outfit" },
             ].map((step) => (
               <View key={step.n} style={s.howRow}>
                 <View style={s.howNum}><Text style={s.howNumTxt}>{step.n}</Text></View>
@@ -703,7 +714,7 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
                   <View style={[s.compDividerLine, tryOnMutation.isPending && { backgroundColor: colors.primary + "70" }]} />
                   <View style={[s.compArrowCircle, tryOnMutation.isPending && { backgroundColor: colors.primary + "44", borderColor: colors.primary }]}>
                     {tryOnMutation.isPending
-                      ? <Sparkles size={13} color={colors.primary} strokeWidth={2} />
+                      ? <Loader2 size={13} color={colors.primary} strokeWidth={2} />
                       : <Text style={s.compArrowTxt}>→</Text>
                     }
                   </View>
@@ -718,13 +729,13 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
                       <Image
                         source={{ uri: showAfter ? tryOnImage : myPhoto! }}
                         style={s.compImg}
-                        resizeMode="cover"
+                        resizeMode={showAfter ? "contain" : "cover"}
                       />
                       {/* Before / After label */}
                       <View style={[s.compLabel, showAfter ? s.compLabelAfter : s.compLabelBefore]}>
                         {showAfter ? (
                           <>
-                            <Sparkles size={10} color={colors.bg} strokeWidth={2} />
+                            <Layers size={10} color={colors.bg} strokeWidth={2} />
                             <Text style={[s.compLabelTxt, { color: colors.bg }]}>AI Look</Text>
                           </>
                         ) : (
@@ -806,7 +817,7 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
                     </>
                   ) : (
                     <TouchableOpacity style={s.analyzeBtn} onPress={() => { setShowAfter(true); runTryOn(myPhoto!, photo!); }}>
-                      <Sparkles size={16} color={colors.bg} strokeWidth={2} />
+                      <Shirt size={16} color={colors.bg} strokeWidth={2} />
                       <Text style={s.analyzeBtnTxt}>Try This Look On Me</Text>
                     </TouchableOpacity>
                   )}
@@ -817,7 +828,7 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
               {/* ── Loading label during generation ── */}
               {tryOnMutation.isPending && (
                 <View style={s.loadingRow}>
-                  <Sparkles size={14} color={colors.primary} strokeWidth={2} />
+                  <Loader2 size={14} color={colors.primary} strokeWidth={2} />
                   <Text style={s.loadingTxt}>Weaving the magic on you...</Text>
                 </View>
               )}
@@ -830,7 +841,7 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
                     <Text style={s.regenTxt}>Regenerate</Text>
                   </TouchableOpacity>
                   <View style={s.faceBadge}>
-                    <Sparkles size={10} color={colors.primary} strokeWidth={2} />
+                    <ScanFace size={10} color={colors.primary} strokeWidth={2} />
                     <Text style={s.faceBadgeTxt}>Face Preserved</Text>
                   </View>
                 </View>
@@ -845,7 +856,7 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
 
           {/* ── SHOP THE LOOK ───────────────────────────── */}
           <View style={s.section}>
-            <View style={[s.rowLabel, { paddingHorizontal: 16 }]}>
+            <View style={[s.rowLabel, { paddingHorizontal: 16, marginBottom: 10 }]}>
               <ShoppingBag size={13} color={colors.primary} strokeWidth={2} />
               <Text style={s.labelTxt}>SHOP THE LOOK · {result.items.length} ITEMS</Text>
             </View>
@@ -867,7 +878,7 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
                 </View>
                 <Text style={s.itemDesc}>{item.description}</Text>
                 <View style={s.dupeTip}>
-                  <Sparkles size={11} color={colors.primary} strokeWidth={2} />
+                  <Lightbulb size={11} color={colors.primary} strokeWidth={2} />
                   <Text style={s.dupeTipTxt}>{item.dupe_tip}</Text>
                 </View>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 4 }}>
@@ -879,7 +890,7 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
                   ))}
                   <TouchableOpacity
                     style={[s.pill2, { borderColor: colors.primary + "55", backgroundColor: colors.primary + "15" }]}
-                    onPress={() => Linking.openURL(`https://www.google.com/search?tbm=shop&q=${encodeURIComponent(item.search_query)}`)}
+                    onPress={() => Linking.openURL(googleShoppingUrl(item.search_query))}
                   >
                     <Text style={[s.pill2Txt, { color: colors.primary }]}>All Stores</Text>
                     <ExternalLink size={9} color={colors.primary} strokeWidth={2} />
@@ -1045,7 +1056,7 @@ const s = StyleSheet.create({
 
   // Comparison row
   compRow: { flexDirection: "row", height: COMP_H, position: "relative" },
-  compSlot: { flex: 1, overflow: "hidden", backgroundColor: "#111" },
+  compSlot: { flex: 1, overflow: "hidden", backgroundColor: "#111", alignItems: "center", justifyContent: "center" },
   compImg: { width: "100%", height: "100%" },
   compLabel: { position: "absolute", bottom: 0, left: 0, right: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, backgroundColor: "rgba(0,0,0,0.72)", paddingVertical: 7 },
   compLabelAfter: { backgroundColor: colors.primary + "CC" },

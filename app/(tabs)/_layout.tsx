@@ -4,19 +4,19 @@ import {
   View, Text, TouchableOpacity, StyleSheet, Platform,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Sparkles, Fingerprint, Shirt, Wand2 } from "lucide-react-native";
+import { ScanLine, Fingerprint, Shirt, Palette, MessageCircle } from "lucide-react-native";
 import colors from "@/constants/colors";
 import StyleMuse, { StyleMuseRef } from "@/components/StyleMuse";
 
 const ND = Platform.OS !== "web";
 
 const LEFT_TABS  = [
-  { name: "index",     label: "Analyze",  Icon: Sparkles,    idx: 0 },
+  { name: "index",     label: "Analyze",  Icon: ScanLine,    idx: 0 },
   { name: "dna",       label: "DNA",      Icon: Fingerprint, idx: 1 },
 ];
 const RIGHT_TABS = [
   { name: "wardrobe",  label: "Wardrobe", Icon: Shirt, idx: 2 },
-  { name: "studio",    label: "Studio",   Icon: Wand2,  idx: 3 },
+  { name: "studio",    label: "Studio",   Icon: Palette,  idx: 3 },
 ];
 const TAB_ORDER = ["index", "dna", "wardrobe", "studio"];
 
@@ -76,7 +76,7 @@ export default function TabLayout() {
       {/* Muse button — rendered at root level so it's never clipped */}
       <View style={[ms.wrap, { bottom: museBottom }]}>
         <TouchableOpacity style={ms.btn} onPress={openMuse} activeOpacity={0.85}>
-          <Wand2 size={22} color={colors.bg} strokeWidth={2.2} />
+          <MessageCircle size={22} color={colors.bg} strokeWidth={2.2} />
         </TouchableOpacity>
         <Text style={ms.label}>MUSE</Text>
       </View>

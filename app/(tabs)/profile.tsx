@@ -10,9 +10,9 @@ import { router } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import {
-  LogOut, Edit3, Sparkles, Shirt, Crown, Camera,
+  LogOut, Edit3, BarChart2, Shirt, Crown, Camera,
   ChevronRight, Bell, Shield, HelpCircle, Star, Check,
-  PlayCircle, Wand2, ImagePlus, X,
+  PlayCircle, ImagePlus, ImageOff, X,
   MessageSquare,
   History,
   FileText,
@@ -35,7 +35,9 @@ import StylePreferencesModal from "@/components/StylePreferencesModal";
 import FeedbackModal from "@/components/FeedbackModal";
 import SavedAnalysisViewerModal from "@/components/SavedAnalysisViewerModal";
 import PremiumPaywallModal from "@/components/PremiumPaywallModal";
+import NotificationBadge, { NotificationIconBadge } from "@/components/notifications/NotificationBadge";
 import { usePremium } from "@/context/PremiumContext";
+import { useNotifications } from "@/context/NotificationsContext";
 import { useProfile, AUTH_USER_KEY, type ProfileUser } from "@/context/ProfileContext";
 import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/mediaPermissions";
 import { clearUserSessionData, DNA_KEY, WARDROBE_KEY } from "@/lib/userSession";
@@ -70,6 +72,7 @@ export default function ProfileScreen() {
   const [showPremiumPaywall,  setShowPremiumPaywall]  = useState(false);
   const [swappingPhotos,      setSwappingPhotos]      = useState(false);
   const { isPremium, refresh: refreshPremium } = usePremium();
+  const { unreadCount, refresh: refreshNotifications } = useNotifications();
   const [savedAnalyses,     setSavedAnalyses]     = useState<SavedAnalysisRecord[]>([]);
   const [savedLoading,      setSavedLoading]      = useState(false);
   const [selectedSaved,     setSelectedSaved]     = useState<SavedAnalysisRecord | null>(null);
@@ -83,6 +86,7 @@ export default function ProfileScreen() {
 
   useFocusEffect(useCallback(() => {
     void refreshPremium();
+    void refreshNotifications();
     (async () => {
       setSavedLoading(true);
       const [wardrobeData, dnaRaw, cloudSaved] = await Promise.all([
@@ -104,7 +108,7 @@ export default function ProfileScreen() {
         : [];
       setAnalysisCount(cloudSaved.length > 0 ? cloudSaved.length : history.length);
     })();
-  }, [refreshPremium]));
+  }, [refreshPremium, refreshNotifications]));
 
   const saveEditName = async () => {
     if (!user || !editName.trim()) return;
@@ -324,8 +328,16 @@ export default function ProfileScreen() {
     } as any);
   };
 
-  const PREFS: { Icon: any; label: string; hint: string; onPress?: () => void }[] = [
-    { Icon: Bell,   label: "Notifications",     hint: "Manage your alerts",    onPress: () => router.push("/notifications") },
+  const PREFS: { Icon: any; label: string; hint: string; onPress?: () => void; badge?: number }[] = [
+    {
+      Icon: Bell,
+      label: "Notifications",
+      hint: unreadCount > 0
+        ? `${unreadCount} new alert${unreadCount === 1 ? "" : "s"} · open inbox`
+        : "Alerts & preferences",
+      badge: unreadCount,
+      onPress: () => router.push("/notification-settings" as any),
+    },
     { Icon: Star,   label: "Style Preferences", hint: "Personalise AI results", onPress: () => setShowPrefsModal(true) },
     { Icon: Shield, label: "Privacy Policy",    hint: "How we handle your data", onPress: () => router.push("/privacy-policy") },
     { Icon: FileText, label: "Terms of Use",      hint: "Licence & acceptable use",   onPress: () => router.push("/terms-of-use") },
@@ -345,6 +357,17 @@ export default function ProfileScreen() {
         subtitle="Your style identity"
         rightContent={
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <TouchableOpacity
+              onPress={() => router.push("/notifications" as any)}
+              hitSlop={10}
+              activeOpacity={0.75}
+            >
+              <NotificationIconBadge count={unreadCount} size="sm">
+                <View style={s.notifBellBtn}>
+                  <Bell size={16} color={colors.primary} strokeWidth={2} />
+                </View>
+              </NotificationIconBadge>
+            </TouchableOpacity>
             {saved && (
               <View style={s.savedBadge}>
                 <Check size={12} color={colors.success} strokeWidth={2.5} />
@@ -406,7 +429,7 @@ export default function ProfileScreen() {
         {/* Stats */}
         <View style={s.statsCard}>
           <View style={s.statItem}>
-            <Sparkles size={18} color={colors.primary} strokeWidth={1.8} />
+            <BarChart2 size={18} color={colors.primary} strokeWidth={1.8} />
             <Text style={s.statNum}>{analysisCount || "—"}</Text>
             <Text style={s.statLabel}>Analyses</Text>
           </View>
@@ -445,7 +468,7 @@ export default function ProfileScreen() {
           activeOpacity={0.85}
         >
           <View style={s.studioIcon}>
-            <Wand2 size={20} color={colors.primary} strokeWidth={1.7} />
+            <Palette size={20} color={colors.primary} strokeWidth={1.7} />
           </View>
           <View style={s.studioBody}>
             <Text style={s.studioKicker}>STUDIO</Text>
@@ -476,7 +499,7 @@ export default function ProfileScreen() {
             </View>
           ) : savedAnalyses.length === 0 ? (
             <View style={s.savedEmpty}>
-              <Sparkles size={22} color={colors.primary} strokeWidth={1.5} />
+              <ImageOff size={22} color={colors.primary} strokeWidth={1.5} />
               <Text style={s.savedEmptyTitle}>No saved analyses yet</Text>
               <Text style={s.savedEmptySub}>
                 Analyze an outfit on the home tab it will appear here automatically.
@@ -548,12 +571,19 @@ export default function ProfileScreen() {
         <View style={s.section}>
           <Text style={s.sectionLabel}>PREFERENCES</Text>
           <View style={s.menuCard}>
-            {PREFS.map(({ Icon, label, hint, onPress }, i) => (
+            {PREFS.map(({ Icon, label, hint, onPress, badge }, i) => (
               <TouchableOpacity key={label} style={[s.menuRow, i > 0 && s.menuBorder]} activeOpacity={0.7} onPress={onPress ?? undefined}>
-                <View style={s.menuIconWrap}><Icon size={16} color={colors.primary} strokeWidth={1.8} /></View>
+                <View style={s.menuIconWrap}>
+                  <NotificationIconBadge count={badge ?? 0} size="sm">
+                    <Icon size={16} color={colors.primary} strokeWidth={1.8} />
+                  </NotificationIconBadge>
+                </View>
                 <View style={s.menuText}>
-                  <Text style={s.menuLabel}>{label}</Text>
-                  <Text style={s.menuHint}>{hint}</Text>
+                  <View style={s.menuLabelRow}>
+                    <Text style={s.menuLabel}>{label}</Text>
+                    <NotificationBadge count={badge ?? 0} size="sm" />
+                  </View>
+                  <Text style={[s.menuHint, (badge ?? 0) > 0 && s.menuHintNew]}>{hint}</Text>
                 </View>
                 <ChevronRight size={15} color={colors.textMuted} strokeWidth={1.8} />
               </TouchableOpacity>
@@ -809,8 +839,16 @@ const s = StyleSheet.create({
   menuBorder:   { borderTopWidth: 1, borderTopColor: colors.separator },
   menuIconWrap: { width: 34, height: 34, borderRadius: 10, backgroundColor: colors.primary + "14", alignItems: "center", justifyContent: "center" },
   menuText:     { flex: 1 },
+  menuLabelRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   menuLabel:    { fontSize: 14, fontWeight: "700" as const, color: colors.textPrimary },
   menuHint:     { fontSize: 12, color: colors.textMuted, marginTop: 1 },
+  menuHintNew:  { color: colors.primary, fontWeight: "600" as const },
+  notifBellBtn: {
+    width: 34, height: 34, borderRadius: 10,
+    backgroundColor: colors.primary + "18",
+    alignItems: "center", justifyContent: "center",
+    borderWidth: 1, borderColor: colors.primary + "33",
+  },
 
   premiumActiveBadge: {
     flexDirection: "row", alignItems: "center", gap: 4,

@@ -4,7 +4,7 @@ import {
 } from "react-native";
 import { router } from "expo-router";
 import {
-  Scissors, Crown, Shirt, ScanFace, Droplets, Sparkles, ChevronRight, Lock,
+  Scissors, Crown, Shirt, ScanFace, Droplets, Palette, ImagePlus, ChevronRight,
 } from "lucide-react-native";
 import ActionBar from "@/components/ActionBar";
 import colors from "@/constants/colors";
@@ -17,16 +17,17 @@ type Tool = {
   sub: string;
   Icon: typeof Scissors;
   route?: string;
+  wardrobeLookOnYou?: boolean;
   locked?: boolean;
 };
 
 const TOOLS: Tool[] = [
   { id: "hair", title: "Hair Try-On", sub: "New cuts & styles on you", Icon: Scissors, route: "/studio/hair" },
-  { id: "outfit", title: "Outfit on You", sub: "Wardrobe look preview", Icon: Shirt, locked: true },
+  { id: "outfit", title: "Outfit on You", sub: "See wardrobe pieces on you", Icon: Shirt, wardrobeLookOnYou: true },
   { id: "celeb", title: "Celebrity Look", sub: "Red carpet dupes", Icon: Crown, route: "/celebrity" },
   { id: "facial", title: "Facial Report", sub: "Aesthetics breakdown", Icon: ScanFace, route: "/facial-report" },
   { id: "skin", title: "Skin Analysis", sub: "Texture & routine tips", Icon: Droplets, route: "/skin-analysis" },
-  { id: "color", title: "Hair Color", sub: "Try new shades on you", Icon: Sparkles, route: "/studio/hair-color" },
+  { id: "color", title: "Hair Color", sub: "Try new shades on you", Icon: Palette, route: "/studio/hair-color" },
 ];
 
 export default function StudioScreen() {
@@ -35,6 +36,10 @@ export default function StudioScreen() {
 
   const openTool = (tool: Tool) => {
     if (tool.locked) return;
+    if (tool.wardrobeLookOnYou) {
+      router.push({ pathname: "/(tabs)/wardrobe", params: { lookOnYou: "1" } } as never);
+      return;
+    }
     if (!tool.route) return;
     if (!isPremium && tool.id !== "hair" && tool.id !== "color") {
       router.push("/premium" as never);
@@ -56,13 +61,13 @@ export default function StudioScreen() {
             {referencePhoto ? (
               <Image source={{ uri: referencePhoto }} style={s.refImg} resizeMode="cover" />
             ) : (
-              <Sparkles size={20} color={colors.primary} strokeWidth={1.6} />
+              <ImagePlus size={20} color={colors.primary} strokeWidth={1.6} />
             )}
           </View>
           <View style={s.refBody}>
             <Text style={s.refKicker}>AI REFERENCE PHOTO</Text>
             <Text style={s.refTitle}>{referencePhoto ? "Photo ready" : "Add in Profile"}</Text>
-            <Text style={s.refSub}>Used for all Studio tools — separate from your avatar</Text>
+            <Text style={s.refSub}>Used for all Studio tools separate from your avatar</Text>
           </View>
           <ChevronRight size={16} color={colors.textMuted} />
         </TouchableOpacity>
@@ -85,7 +90,6 @@ export default function StudioScreen() {
                 <Text style={s.tileSub} numberOfLines={2}>{tool.sub}</Text>
                 {tool.locked ? (
                   <View style={s.lockPill}>
-                    <Lock size={9} color={colors.textMuted} />
                     <Text style={s.lockTxt}>Soon</Text>
                   </View>
                 ) : (

@@ -6,7 +6,7 @@ import {
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useFocusEffect } from "@react-navigation/native";
 import * as ImagePicker from "expo-image-picker";
-import { Camera, Image as ImageIcon, Sparkles, Zap, Star, TrendingUp, User } from "lucide-react-native";
+import { Camera, Image as ImageIcon, Shirt, Clock, Star, TrendingUp, User } from "lucide-react-native";
 import { useMutation } from "@tanstack/react-query";
 import { generateObject } from "@rork-ai/toolkit-sdk";
 import { z } from "zod";
@@ -42,7 +42,7 @@ const analysisSchema = z.object({
 
 const STATS = [
   { icon: Star,       value: "10/10",   label: "Style Score"  },
-  { icon: Zap,        value: "Instant", label: "Analysis"     },
+  { icon: Clock,      value: "Instant", label: "Analysis"     },
   { icon: TrendingUp, value: "2025",    label: "Trend-Ready"  },
 ];
 
@@ -178,7 +178,14 @@ export default function AnalyzeTab() {
       const analysis = await generateObject({
         messages: [{ role: "user", content: [
           { type: "image", image: base64 },
-          { type: "text", text: `Analyze this outfit in detail: 1) Rate 1-10, 2) Style category, 3) 3-4 strengths, 4) 3-4 improvements, 5) Color analysis, 6) Fit analysis, 7) Hairstyle assessment + 3-4 suggestions, 8) 3 alternative looks, 9) 3 style enhancements with title, description, items to add, and 2-3 shopping_items (name, type, search_query for finding online). Be specific and constructive with fashion-forward market trend insights.${prefsSnippet}` },
+          { type: "text", text:
+            `Analyse the OUTFIT IN THIS PHOTO (do not generalise — base every item on what you can actually see).\n\n` +
+            `Return JSON with: 1) overall_rating 1-10, 2) style_category, 3) 3-4 strengths, 4) 3-4 improvements, 5) color_analysis, 6) fit_analysis, 7) hairstyle assessment + 3-4 suggestions, 8) 3 alternative_looks, 9) 3 style_enhancements. Each enhancement needs: title, description, items (string[]), and 2-3 shopping_items.\n\n` +
+            `Each shopping_item must have:\n` +
+            ` - name: concise piece name (e.g. 'Black Cropped Faux-Leather Jacket').\n` +
+            ` - type: garment category (e.g. 'Outerwear', 'Footwear', 'Bag').\n` +
+            ` - search_query: 4-7 lowercase words, NO punctuation, NO brand names, NO words like 'buy/shop/cheap/india/online/for women'. Order: [color] [key detail] [fabric/style] [garment type] [optional fit/length]. Example: 'black faux leather biker jacket cropped'. The query must be specific enough that Indian retailers (Myntra, Ajio, Amazon.in, Flipkart) return visually similar pieces in the first row.\n\n` +
+            `Use Indian fashion trends as context. Be specific and constructive.${prefsSnippet}` },
         ]}],
         schema: analysisSchema,
       });
@@ -265,7 +272,7 @@ export default function AnalyzeTab() {
             <Animated.View style={[styles.pulseRing, { transform: [{ scale: pulseScale }], opacity: pulseOp }]} />
             <Animated.View style={[styles.iconRing,  { opacity: ringOpacity }]}>
               <View style={styles.iconInner}>
-                <Sparkles size={40} color={colors.primary} strokeWidth={1.4} />
+                <Shirt size={40} color={colors.primary} strokeWidth={1.4} />
               </View>
             </Animated.View>
           </Animated.View>
@@ -363,7 +370,7 @@ const styles = StyleSheet.create({
   titleBlock:      { alignItems: "center", marginTop: 22 },
   title:           { fontSize: 46, fontWeight: "800" as const, color: colors.textPrimary, letterSpacing: -2, lineHeight: 50 },
   titleAccent:     { fontSize: 46, fontWeight: "800" as const, color: colors.primary, letterSpacing: -2, lineHeight: 46, marginTop: -4 },
-  subtitle:        { fontSize: Platform.OS === "ios" ? 15 : 13, color: colors.textSecondary, textAlign: "center", lineHeight: 23 },
+  subtitle:        { fontSize: Platform.OS === "ios" ? 13 : 12, color: colors.textSecondary, textAlign: "center", lineHeight: 18 },
   statsRow:        { flexDirection: "row", alignItems: "center", backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.cardBorder, paddingVertical: Platform.OS === "ios" ? 14 : 8, paddingHorizontal: 8 },
   statItem:        { flex: 1, alignItems: "center", gap: 2 },
   statValue:       { fontSize: 15, fontWeight: "800" as const, color: colors.textPrimary },

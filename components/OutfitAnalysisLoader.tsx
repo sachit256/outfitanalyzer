@@ -11,13 +11,13 @@ import {
   Easing,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { Sparkles, ScanLine } from "lucide-react-native";
+import { ScanLine } from "lucide-react-native";
 import colors from "@/constants/colors";
 
 const ND = Platform.OS !== "web";
 const { width: SW, height: SH } = Dimensions.get("window");
-const FRAME_W = Math.min(SW * 0.82, 340);
-const FRAME_H = FRAME_W * 1.22;
+const FRAME_W = Math.min(SW * 0.84, 340);
+const FRAME_H = FRAME_W * 1.28;
 
 const SCAN_STEPS = [
   "Mapping silhouette & proportions",
@@ -32,22 +32,17 @@ type Props = {
   imageUri: string | null;
 };
 
-/** Full-screen “AI scan” overlay — zoomed outfit photo with 3D-style scan FX. */
+/** Full-screen outfit analysis overlay — on-brand gold scan over the full photo. */
 export default function OutfitAnalysisLoader({ visible, imageUri }: Props) {
   const [stepIdx, setStepIdx] = useState(0);
 
-  const zoom      = useRef(new Animated.Value(1)).current;
-  const tilt      = useRef(new Animated.Value(0)).current;
-  const scanY     = useRef(new Animated.Value(0)).current;
-  const gridOp    = useRef(new Animated.Value(0.35)).current;
-  const ringRot   = useRef(new Animated.Value(0)).current;
-  const ringPulse = useRef(new Animated.Value(1)).current;
-  const glowOp    = useRef(new Animated.Value(0.4)).current;
-  const bracket   = useRef(new Animated.Value(0)).current;
-  const progress  = useRef(new Animated.Value(0)).current;
-  const float1    = useRef(new Animated.Value(0)).current;
-  const float2    = useRef(new Animated.Value(0)).current;
-  const entryOp   = useRef(new Animated.Value(0)).current;
+  const scanY      = useRef(new Animated.Value(0)).current;
+  const scanGlow   = useRef(new Animated.Value(0.5)).current;
+  const bracket    = useRef(new Animated.Value(0)).current;
+  const progress   = useRef(new Animated.Value(0)).current;
+  const entryOp    = useRef(new Animated.Value(0)).current;
+  const framePulse = useRef(new Animated.Value(1)).current;
+  const orbDrift   = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     if (!visible) return;
@@ -59,57 +54,39 @@ export default function OutfitAnalysisLoader({ visible, imageUri }: Props) {
 
     const entry = Animated.timing(entryOp, {
       toValue: 1,
-      duration: 420,
+      duration: 380,
       useNativeDriver: ND,
     });
 
-    const zoomLoop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(zoom, { toValue: 1.12, duration: 2800, easing: Easing.inOut(Easing.quad), useNativeDriver: ND }),
-        Animated.timing(zoom, { toValue: 1, duration: 2800, easing: Easing.inOut(Easing.quad), useNativeDriver: ND }),
-      ]),
-    );
-
-    const tiltLoop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(tilt, { toValue: 1, duration: 2200, easing: Easing.inOut(Easing.sin), useNativeDriver: ND }),
-        Animated.timing(tilt, { toValue: 0, duration: 2200, easing: Easing.inOut(Easing.sin), useNativeDriver: ND }),
-      ]),
-    );
-
     const scanLoop = Animated.loop(
-      Animated.timing(scanY, { toValue: 1, duration: 2200, easing: Easing.linear, useNativeDriver: ND }),
-    );
-
-    const gridLoop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(gridOp, { toValue: 0.75, duration: 900, useNativeDriver: ND }),
-        Animated.timing(gridOp, { toValue: 0.25, duration: 900, useNativeDriver: ND }),
-      ]),
-    );
-
-    const rotLoop = Animated.loop(
-      Animated.timing(ringRot, { toValue: 1, duration: 8000, easing: Easing.linear, useNativeDriver: ND }),
-    );
-
-    const pulseLoop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(ringPulse, { toValue: 1.06, duration: 1100, useNativeDriver: ND }),
-        Animated.timing(ringPulse, { toValue: 1, duration: 1100, useNativeDriver: ND }),
-      ]),
+      Animated.timing(scanY, { toValue: 1, duration: 2600, easing: Easing.inOut(Easing.quad), useNativeDriver: ND }),
     );
 
     const glowLoop = Animated.loop(
       Animated.sequence([
-        Animated.timing(glowOp, { toValue: 0.85, duration: 1400, useNativeDriver: ND }),
-        Animated.timing(glowOp, { toValue: 0.35, duration: 1400, useNativeDriver: ND }),
+        Animated.timing(scanGlow, { toValue: 1, duration: 900, useNativeDriver: ND }),
+        Animated.timing(scanGlow, { toValue: 0.45, duration: 900, useNativeDriver: ND }),
       ]),
     );
 
     const bracketLoop = Animated.loop(
       Animated.sequence([
-        Animated.timing(bracket, { toValue: 1, duration: 700, useNativeDriver: ND }),
-        Animated.timing(bracket, { toValue: 0.55, duration: 700, useNativeDriver: ND }),
+        Animated.timing(bracket, { toValue: 1, duration: 800, useNativeDriver: ND }),
+        Animated.timing(bracket, { toValue: 0.6, duration: 800, useNativeDriver: ND }),
+      ]),
+    );
+
+    const frameLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(framePulse, { toValue: 1.012, duration: 1800, easing: Easing.inOut(Easing.sin), useNativeDriver: ND }),
+        Animated.timing(framePulse, { toValue: 1, duration: 1800, easing: Easing.inOut(Easing.sin), useNativeDriver: ND }),
+      ]),
+    );
+
+    const orbLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(orbDrift, { toValue: 1, duration: 5000, easing: Easing.inOut(Easing.sin), useNativeDriver: ND }),
+        Animated.timing(orbDrift, { toValue: 0, duration: 5000, easing: Easing.inOut(Easing.sin), useNativeDriver: ND }),
       ]),
     );
 
@@ -120,30 +97,13 @@ export default function OutfitAnalysisLoader({ visible, imageUri }: Props) {
       useNativeDriver: false,
     });
 
-    const floatLoop = (v: Animated.Value, delay: number) =>
-      Animated.loop(
-        Animated.sequence([
-          Animated.delay(delay),
-          Animated.timing(v, { toValue: 1, duration: 2000, easing: Easing.inOut(Easing.sin), useNativeDriver: ND }),
-          Animated.timing(v, { toValue: 0, duration: 2000, easing: Easing.inOut(Easing.sin), useNativeDriver: ND }),
-        ]),
-      );
-
-    const f1 = floatLoop(float1, 0);
-    const f2 = floatLoop(float2, 600);
-
     entry.start();
-    zoomLoop.start();
-    tiltLoop.start();
     scanLoop.start();
-    gridLoop.start();
-    rotLoop.start();
-    pulseLoop.start();
     glowLoop.start();
     bracketLoop.start();
+    frameLoop.start();
+    orbLoop.start();
     progAnim.start();
-    f1.start();
-    f2.start();
 
     const stepTimer = setInterval(() => {
       setStepIdx((i) => (i + 1) % SCAN_STEPS.length);
@@ -151,160 +111,122 @@ export default function OutfitAnalysisLoader({ visible, imageUri }: Props) {
 
     return () => {
       entry.stop();
-      zoomLoop.stop();
-      tiltLoop.stop();
       scanLoop.stop();
-      gridLoop.stop();
-      rotLoop.stop();
-      pulseLoop.stop();
       glowLoop.stop();
       bracketLoop.stop();
+      frameLoop.stop();
+      orbLoop.stop();
       progAnim.stop();
-      f1.stop();
-      f2.stop();
       clearInterval(stepTimer);
     };
-  }, [visible, bracket, entryOp, float1, float2, glowOp, gridOp, progress, ringPulse, ringRot, scanY, tilt, zoom]);
+  }, [visible, bracket, entryOp, framePulse, orbDrift, progress, scanGlow, scanY]);
 
-  const rotateX = tilt.interpolate({ inputRange: [0, 1], outputRange: ["4deg", "-4deg"] });
-  const rotateZ = ringRot.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
-  const scanTop = scanY.interpolate({ inputRange: [0, 1], outputRange: [-24, FRAME_H + 24] });
+  const scanTop = scanY.interpolate({ inputRange: [0, 1], outputRange: [0, FRAME_H] });
   const progWidth = progress.interpolate({ inputRange: [0, 1], outputRange: ["0%", "92%"] });
-  const bracketScale = bracket.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] });
-  const orbit1Y = float1.interpolate({ inputRange: [0, 1], outputRange: [8, -12] });
-  const orbit2Y = float2.interpolate({ inputRange: [0, 1], outputRange: [-10, 14] });
+  const bracketOp = bracket.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1] });
+  const orb1Y = orbDrift.interpolate({ inputRange: [0, 1], outputRange: [0, -18] });
+  const orb2Y = orbDrift.interpolate({ inputRange: [0, 1], outputRange: [0, 14] });
 
   if (!visible) return null;
 
   return (
     <Modal transparent visible={visible} animationType="fade" statusBarTranslucent>
       <Animated.View style={[s.overlay, { opacity: entryOp }]}>
-        <LinearGradient
-          colors={["rgba(0,0,0,0.92)", "rgba(8,8,8,0.97)", "rgba(0,0,0,0.94)"]}
-          style={StyleSheet.absoluteFill}
-        />
-
-        {/* Ambient orbs */}
-        <Animated.View style={[s.ambientOrb, s.orbLeft, { opacity: glowOp }]} />
-        <Animated.View style={[s.ambientOrb, s.orbRight, { opacity: glowOp }]} />
+        {/* Background — matches Analyze tab atmosphere */}
+        <View style={s.bgBase} />
+        <Animated.View style={[s.orb, s.orb1, { transform: [{ translateY: orb1Y }] }]} />
+        <Animated.View style={[s.orb, s.orb2, { transform: [{ translateY: orb2Y }] }]} />
+        <Animated.View style={[s.orb, s.orb3]} />
 
         <View style={s.centerCol}>
+          {/* Status badge */}
           <View style={s.badgeRow}>
-            <ScanLine size={14} color={colors.primary} strokeWidth={2.2} />
-            <Text style={s.badgeTxt}>AI STYLE SCAN</Text>
+            <ScanLine size={13} color={colors.primary} strokeWidth={2} />
+            <Text style={s.badgeTxt}>ANALYZING OUTFIT</Text>
             <View style={s.livePill}>
               <View style={s.liveDot} />
               <Text style={s.liveTxt}>LIVE</Text>
             </View>
           </View>
 
-          {/* 3D frame */}
-          <Animated.View
-            style={[
-              s.frameOuter,
-              {
-                transform: [
-                  { perspective: 900 },
-                  { scale: ringPulse },
-                ],
-              },
-            ]}
-          >
-            <Animated.View
-              style={[
-                s.rotRing,
-                { transform: [{ rotate: rotateZ }] },
-              ]}
-            />
-            <Animated.View
-              style={[
-                s.frameInner,
-                {
-                  transform: [
-                    { perspective: 900 },
-                    { rotateX },
-                    { scale: zoom },
-                  ],
-                },
-              ]}
-            >
+          {/* Photo frame */}
+          <Animated.View style={[s.frameWrap, { transform: [{ scale: framePulse }] }]}>
+            <View style={s.frameInner}>
               {imageUri ? (
-                <Image source={{ uri: imageUri }} style={s.photo} resizeMode="cover" />
+                <Image source={{ uri: imageUri }} style={s.photo} resizeMode="contain" />
               ) : (
                 <View style={[s.photo, s.photoPlaceholder]}>
-                  <Sparkles size={48} color={colors.primary} strokeWidth={1.4} />
+                  <ScanLine size={40} color={colors.primary} strokeWidth={1.5} />
                 </View>
               )}
 
-              {/* Holographic grid */}
-              <Animated.View style={[s.gridOverlay, { opacity: gridOp }]} pointerEvents="none">
-                {Array.from({ length: 10 }).map((_, i) => (
-                  <View key={i} style={[s.gridLine, { top: `${(i + 1) * 9}%` }]} />
-                ))}
-                {Array.from({ length: 6 }).map((_, i) => (
-                  <View key={`v${i}`} style={[s.gridLineV, { left: `${(i + 1) * 14}%` }]} />
-                ))}
-              </Animated.View>
+              {/* Soft edge vignette */}
+              <LinearGradient
+                colors={["rgba(8,8,8,0.35)", "transparent", "transparent", "rgba(8,8,8,0.25)"]}
+                locations={[0, 0.12, 0.88, 1]}
+                style={s.edgeVignette}
+                pointerEvents="none"
+              />
 
-              {/* Scan beam */}
-              <Animated.View style={[s.scanBeam, { transform: [{ translateY: scanTop }] }]} pointerEvents="none">
+              {/* Gold scan line */}
+              <Animated.View
+                style={[s.scanRow, { transform: [{ translateY: scanTop }], opacity: scanGlow }]}
+                pointerEvents="none"
+              >
                 <LinearGradient
-                  colors={["transparent", colors.primary + "55", colors.primary, colors.primary + "55", "transparent"]}
-                  style={s.scanGradient}
+                  colors={[
+                    "transparent",
+                    colors.primaryDark + "00",
+                    colors.primary + "30",
+                    colors.primary + "55",
+                    colors.primary + "30",
+                    colors.primaryDark + "00",
+                    "transparent",
+                  ]}
+                  locations={[0, 0.15, 0.35, 0.5, 0.65, 0.85, 1]}
+                  style={s.scanTrail}
+                  start={{ x: 0, y: 0.5 }}
+                  end={{ x: 1, y: 0.5 }}
+                />
+                <View style={s.scanLine} />
+                <LinearGradient
+                  colors={["transparent", colors.primary + "18", "transparent"]}
+                  style={s.scanBloom}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 0, y: 1 }}
                 />
-                <View style={s.scanCore} />
               </Animated.View>
-
-              <LinearGradient
-                colors={["transparent", "rgba(0,0,0,0.35)", "transparent"]}
-                style={s.vignette}
-                pointerEvents="none"
-              />
-            </Animated.View>
+            </View>
 
             {/* Corner brackets */}
-            <Animated.View
-              style={[s.bracket, s.bracketTL, { opacity: bracket, transform: [{ scale: bracketScale }] }]}
-              pointerEvents="none"
-            />
-            <Animated.View
-              style={[s.bracket, s.bracketTR, { opacity: bracket, transform: [{ scale: bracketScale }] }]}
-              pointerEvents="none"
-            />
-            <Animated.View
-              style={[s.bracket, s.bracketBL, { opacity: bracket, transform: [{ scale: bracketScale }] }]}
-              pointerEvents="none"
-            />
-            <Animated.View
-              style={[s.bracket, s.bracketBR, { opacity: bracket, transform: [{ scale: bracketScale }] }]}
-              pointerEvents="none"
-            />
-          </Animated.View>
-
-          {/* Floating sparkles */}
-          <Animated.View style={[s.orbitSpark, s.orbit1, { transform: [{ translateY: orbit1Y }] }]}>
-            <Sparkles size={16} color={colors.primary} strokeWidth={2} />
-          </Animated.View>
-          <Animated.View style={[s.orbitSpark, s.orbit2, { transform: [{ translateY: orbit2Y }] }]}>
-            <Sparkles size={12} color={colors.primaryLight} strokeWidth={2} />
+            <Animated.View style={[s.bracket, s.bracketTL, { opacity: bracketOp }]} pointerEvents="none" />
+            <Animated.View style={[s.bracket, s.bracketTR, { opacity: bracketOp }]} pointerEvents="none" />
+            <Animated.View style={[s.bracket, s.bracketBL, { opacity: bracketOp }]} pointerEvents="none" />
+            <Animated.View style={[s.bracket, s.bracketBR, { opacity: bracketOp }]} pointerEvents="none" />
           </Animated.View>
 
           <Text style={s.stepText}>{SCAN_STEPS[stepIdx]}</Text>
 
           <View style={s.progressTrack}>
-            <Animated.View style={[s.progressFill, { width: progWidth }]} />
+            <Animated.View style={[s.progressFill, { width: progWidth }]}>
+              <LinearGradient
+                colors={[colors.primaryDark, colors.primary, colors.primaryLight]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={StyleSheet.absoluteFill}
+              />
+            </Animated.View>
           </View>
-          <Text style={s.footerHint}>StyleSense AI is reading every detail of your look</Text>
+
+          <Text style={s.footerHint}>Reading every detail of your look</Text>
         </View>
       </Animated.View>
     </Modal>
   );
 }
 
-const BRACKET = 28;
-const BRACKET_W = 3;
+const BRACKET = 22;
+const BRACKET_W = 2;
 
 const s = StyleSheet.create({
   overlay: {
@@ -312,66 +234,79 @@ const s = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  ambientOrb: {
-    position: "absolute",
-    width: 280,
-    height: 280,
-    borderRadius: 140,
-    backgroundColor: colors.primary,
+  bgBase: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: colors.bg,
   },
-  orbLeft:  { top: SH * 0.12, left: -80 },
-  orbRight: { bottom: SH * 0.14, right: -90, backgroundColor: colors.accent, opacity: 0.15 },
+  orb: {
+    position: "absolute",
+    borderRadius: 999,
+  },
+  orb1: {
+    width: 320,
+    height: 320,
+    backgroundColor: colors.primary,
+    opacity: 0.05,
+    top: SH * 0.06,
+    left: -100,
+  },
+  orb2: {
+    width: 260,
+    height: 260,
+    backgroundColor: colors.accent,
+    opacity: 0.035,
+    bottom: SH * 0.1,
+    right: -80,
+  },
+  orb3: {
+    width: 180,
+    height: 180,
+    backgroundColor: colors.primary,
+    opacity: 0.03,
+    bottom: SH * 0.28,
+    left: 40,
+  },
 
   centerCol: {
     alignItems: "center",
     paddingHorizontal: 20,
-    gap: 16,
-    position: "relative",
+    gap: 18,
   },
+
   badgeRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: colors.card + "CC",
+    backgroundColor: colors.card,
     borderRadius: 20,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderWidth: 1,
-    borderColor: colors.primary + "40",
+    borderColor: colors.cardBorder,
   },
   badgeTxt: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: "800",
-    color: colors.primary,
+    color: colors.textSecondary,
     letterSpacing: 2,
   },
   livePill: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    marginLeft: 4,
-    backgroundColor: colors.success + "22",
+    marginLeft: 2,
+    backgroundColor: colors.successSoft,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 10,
   },
-  liveDot:  { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.success },
-  liveTxt:  { fontSize: 9, fontWeight: "800", color: colors.success, letterSpacing: 1 },
+  liveDot:  { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.success },
+  liveTxt:  { fontSize: 9, fontWeight: "800", color: colors.success, letterSpacing: 0.8 },
 
-  frameOuter: {
-    width: FRAME_W + 24,
-    height: FRAME_H + 24,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  rotRing: {
-    position: "absolute",
-    width: FRAME_W + 20,
-    height: FRAME_H + 20,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: colors.primary + "35",
-    borderStyle: "dashed",
+  frameWrap: {
+    width: FRAME_W,
+    height: FRAME_H,
+    position: "relative",
   },
   frameInner: {
     width: FRAME_W,
@@ -379,13 +314,8 @@ const s = StyleSheet.create({
     borderRadius: 20,
     overflow: "hidden",
     backgroundColor: colors.surface,
-    borderWidth: 2,
-    borderColor: colors.primary + "70",
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.45,
-    shadowRadius: 24,
-    elevation: 16,
+    borderWidth: 1,
+    borderColor: colors.primary + "44",
   },
   photo: {
     width: "100%",
@@ -397,46 +327,45 @@ const s = StyleSheet.create({
     backgroundColor: colors.card,
   },
 
-  gridOverlay: {
+  edgeVignette: {
     ...StyleSheet.absoluteFillObject,
   },
-  gridLine: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    height: 1,
-    backgroundColor: colors.primary + "35",
-  },
-  gridLineV: {
-    position: "absolute",
-    top: 0,
-    bottom: 0,
-    width: 1,
-    backgroundColor: colors.primary + "22",
-  },
 
-  scanBeam: {
+  scanRow: {
     position: "absolute",
     left: 0,
     right: 0,
-    height: 56,
+    height: 40,
+    marginTop: -20,
     alignItems: "center",
+    justifyContent: "center",
   },
-  scanGradient: {
-    ...StyleSheet.absoluteFillObject,
+  scanTrail: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 18,
+    height: 3,
+    borderRadius: 2,
   },
-  scanCore: {
-    height: 2,
-    width: "100%",
-    backgroundColor: colors.primary,
+  scanLine: {
+    width: "92%",
+    height: 1.5,
+    backgroundColor: colors.primaryLight,
+    borderRadius: 1,
     shadowColor: colors.primary,
-    shadowOpacity: 1,
-    shadowRadius: 12,
-    elevation: 8,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.9,
+    shadowRadius: 8,
+    elevation: 6,
   },
-
-  vignette: {
-    ...StyleSheet.absoluteFillObject,
+  scanBloom: {
+    position: "absolute",
+    left: "4%",
+    right: "4%",
+    top: 20,
+    height: 28,
+    borderRadius: 14,
   },
 
   bracket: {
@@ -446,53 +375,47 @@ const s = StyleSheet.create({
     borderColor: colors.primary,
   },
   bracketTL: {
-    top: 8,
-    left: 8,
+    top: -2,
+    left: -2,
     borderTopWidth: BRACKET_W,
     borderLeftWidth: BRACKET_W,
-    borderTopLeftRadius: 8,
+    borderTopLeftRadius: 10,
   },
   bracketTR: {
-    top: 8,
-    right: 8,
+    top: -2,
+    right: -2,
     borderTopWidth: BRACKET_W,
     borderRightWidth: BRACKET_W,
-    borderTopRightRadius: 8,
+    borderTopRightRadius: 10,
   },
   bracketBL: {
-    bottom: 8,
-    left: 8,
+    bottom: -2,
+    left: -2,
     borderBottomWidth: BRACKET_W,
     borderLeftWidth: BRACKET_W,
-    borderBottomLeftRadius: 8,
+    borderBottomLeftRadius: 10,
   },
   bracketBR: {
-    bottom: 8,
-    right: 8,
+    bottom: -2,
+    right: -2,
     borderBottomWidth: BRACKET_W,
     borderRightWidth: BRACKET_W,
-    borderBottomRightRadius: 8,
+    borderBottomRightRadius: 10,
   },
-
-  orbitSpark: {
-    position: "absolute",
-  },
-  orbit1: { top: FRAME_H * 0.5 + 20, left: SW * 0.08 },
-  orbit2: { top: FRAME_H * 0.5 - 10, right: SW * 0.1 },
 
   stepText: {
     fontSize: 15,
     fontWeight: "700",
     color: colors.textPrimary,
     textAlign: "center",
-    letterSpacing: 0.2,
+    letterSpacing: 0.1,
     minHeight: 22,
     paddingHorizontal: 12,
   },
   progressTrack: {
     width: SW * 0.72,
     maxWidth: 300,
-    height: 4,
+    height: 3,
     borderRadius: 2,
     backgroundColor: colors.separator,
     overflow: "hidden",
@@ -500,7 +423,7 @@ const s = StyleSheet.create({
   progressFill: {
     height: "100%",
     borderRadius: 2,
-    backgroundColor: colors.primary,
+    overflow: "hidden",
   },
   footerHint: {
     fontSize: 12,

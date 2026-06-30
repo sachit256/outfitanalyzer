@@ -1,7 +1,7 @@
 import React from "react";
 import { View, Text, StyleSheet, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Sparkles } from "lucide-react-native";
+import { Shirt } from "lucide-react-native";
 import colors from "@/constants/colors";
 
 interface ActionBarProps {
@@ -23,7 +23,7 @@ export default function ActionBar({ title, subtitle, rightContent, dense }: Acti
       <View style={styles.row}>
         <View style={styles.left}>
           <View style={styles.logoMark}>
-            <Sparkles size={13} color={colors.primary} strokeWidth={2} />
+            <Shirt size={13} color={colors.primary} strokeWidth={2} />
           </View>
           <View style={styles.textBlock}>
             <Text style={styles.appName}>StyleSense AI</Text>

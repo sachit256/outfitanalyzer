@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import { View, Text, StyleSheet, Animated, Modal, Platform } from "react-native";
-import { Sparkles, Wand2 } from "lucide-react-native";
+import { Loader2 } from "lucide-react-native";
 import colors from "@/constants/colors";
 
 const nativeDriver = Platform.OS !== "web";
@@ -87,14 +87,14 @@ export default function MagicalLoader({
         <Animated.View style={[styles.ring, { transform: [{ scale: ring2Scale }], opacity: ring2Opacity }]} />
         <Animated.View style={[styles.circle, { transform: [{ scale: pulse }] }]}>
           <Animated.View style={{ transform: [{ rotate }] }}>
-            <Wand2 size={32} color={colors.primary} strokeWidth={1.5} />
+            <Loader2 size={32} color={colors.primary} strokeWidth={1.5} />
           </Animated.View>
         </Animated.View>
         <View style={styles.orbitDot1}>
-          <Sparkles size={14} color={colors.primary} fill={colors.primary} />
+          <View style={styles.orbitDot} />
         </View>
         <View style={styles.orbitDot2}>
-          <Sparkles size={10} color={colors.accent} fill={colors.accent} />
+          <View style={[styles.orbitDot, styles.orbitDotAccent]} />
         </View>
       </View>
 
@@ -167,6 +167,18 @@ const styles = StyleSheet.create({
     position: "absolute",
     bottom: 10,
     left: 10,
+  },
+  orbitDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.primary,
+  },
+  orbitDotAccent: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.accent,
   },
   textArea: {
     alignItems: "center",

@@ -21,8 +21,9 @@ import {
   ArrowLeft,
   Star,
   TrendingUp,
-  Sparkles,
-  Wand2,
+  ListChecks,
+  Paintbrush,
+  Layers,
   Share2,
   Download,
   Scissors,
@@ -36,7 +37,6 @@ import {
   X,
   Tag,
   ArrowRight,
-  Zap,
 } from "lucide-react-native";
 import { useMutation } from "@tanstack/react-query";
 import * as Sharing from "expo-sharing";
@@ -46,15 +46,10 @@ import MagicalLoader from "@/components/MagicalLoader";
 import colors from "@/constants/colors";
 import { stashEnhancementsPayload } from "@/lib/enhancementsHandoff";
 import { ensureSaveToGalleryPermission } from "@/lib/mediaPermissions";
+import { RETAILERS, googleShoppingUrl } from "@/lib/retailers";
+import { stripRorkWatermark } from "@/lib/rorkWatermark";
 
 const { width: SCREEN_W } = Dimensions.get("window");
-
-const RETAILERS = [
-  { name: "ASOS", color: "#2C2C2C", url: (q: string) => `https://www.asos.com/search/?q=${encodeURIComponent(q)}` },
-  { name: "Zara", color: "#1A1A1A", url: (q: string) => `https://www.zara.com/us/en/search?searchTerm=${encodeURIComponent(q)}` },
-  { name: "H&M", color: "#CC0000", url: (q: string) => `https://www2.hm.com/en_us/search-results.html?q=${encodeURIComponent(q)}` },
-  { name: "Amazon", color: "#FF9900", url: (q: string) => `https://www.amazon.com/s?k=${encodeURIComponent(q)}+fashion` },
-];
 
 type Analysis = {
   overall_rating: number;
@@ -164,26 +159,29 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
         addedItems: [userPrompt],
       };
     },
-    onSuccess: (data) => {
-      setGeneratedLooks((prev) => [data, ...prev]);
-      setActiveImage(data.uri);
+    onSuccess: async (data) => {
+      const cleanUri = await stripRorkWatermark(data.uri);
+      const look = { ...data, uri: cleanUri };
+      setGeneratedLooks((prev) => [look, ...prev]);
+      setActiveImage(cleanUri);
       setPromptText("");
-      setSelectedLook(data);
+      setSelectedLook(look);
     },
   });
 
   const handleShare = async (uri: string) => {
     try {
       const isAvailable = await Sharing.isAvailableAsync();
-      if (isAvailable) {
-        if (uri.startsWith("data:")) {
-          const base64Data = uri.split(",")[1];
-          const fileUri = `${FileSystem.cacheDirectory}style_${Date.now()}.jpg`;
-          await FileSystem.writeAsStringAsync(fileUri, base64Data, { encoding: FileSystem.EncodingType.Base64 });
-          await Sharing.shareAsync(fileUri);
-        } else {
-          await Sharing.shareAsync(uri);
-        }
+      if (!isAvailable) return;
+
+      const cleanUri = await stripRorkWatermark(uri);
+      if (cleanUri.startsWith("data:")) {
+        const base64Data = cleanUri.split(",")[1];
+        const fileUri = `${FileSystem.cacheDirectory}style_${Date.now()}.jpg`;
+        await FileSystem.writeAsStringAsync(fileUri, base64Data, { encoding: FileSystem.EncodingType.Base64 });
+        await Sharing.shareAsync(fileUri);
+      } else {
+        await Sharing.shareAsync(cleanUri);
       }
     } catch {
       Alert.alert("Error", "Failed to share image");
@@ -192,22 +190,23 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
 
   const handleDownload = async (uri: string, title: string) => {
     try {
+      const cleanUri = await stripRorkWatermark(uri);
       if (Platform.OS === "web") {
         const link = document.createElement("a");
-        link.href = uri;
+        link.href = cleanUri;
         link.download = `${title.replace(/\s+/g, "_")}_${Date.now()}.jpg`;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
       } else {
         if (!(await ensureSaveToGalleryPermission())) return;
-        if (uri.startsWith("data:")) {
-          const base64Data = uri.split(",")[1];
+        if (cleanUri.startsWith("data:")) {
+          const base64Data = cleanUri.split(",")[1];
           const fileUri = `${FileSystem.cacheDirectory}${title.replace(/\s+/g, "_")}_${Date.now()}.jpg`;
           await FileSystem.writeAsStringAsync(fileUri, base64Data, { encoding: FileSystem.EncodingType.Base64 });
           await MediaLibrary.saveToLibraryAsync(fileUri);
         } else {
-          await MediaLibrary.saveToLibraryAsync(uri);
+          await MediaLibrary.saveToLibraryAsync(cleanUri);
         }
         Alert.alert("Saved!", "Image saved to your gallery.");
       }
@@ -369,7 +368,7 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
                     <TouchableOpacity key={i} style={styles.lookCard} onPress={() => { setActiveImage(look.uri); setSelectedLook(look); }} activeOpacity={0.85}>
                       <Image source={{ uri: look.uri }} style={styles.lookCardImage} resizeMode="contain" />
                       <View style={styles.lookCardBadge}>
-                        <Wand2 size={10} color={colors.bg} strokeWidth={2} />
+                        <Layers size={10} color={colors.bg} strokeWidth={2} />
                       </View>
                       <View style={styles.lookCardFooter}>
                         <Text style={styles.lookCardLabel} numberOfLines={1}>{look.prompt || look.title}</Text>
@@ -452,7 +451,7 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
                 activeOpacity={0.85}
               >
                 <View style={styles.enhCtaLeft}>
-                  <Sparkles size={24} color={colors.primary} strokeWidth={1.5} />
+                  <ListChecks size={24} color={colors.primary} strokeWidth={1.5} />
                   <View>
                     <Text style={styles.enhCtaTitle}>Explore AI Looks</Text>
                     <Text style={styles.enhCtaSubtitle}>{analysis.style_enhancements.length} enhancement ideas ready</Text>
@@ -500,10 +499,12 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
                   <View style={styles.beforeAfterLabel}><Text style={styles.beforeAfterLabelText}>Before</Text></View>
                 </View>
                 <View style={styles.beforeAfterArrow}>
-                  <Wand2 size={16} color={colors.primary} strokeWidth={1.5} />
+                  <ArrowRight size={16} color={colors.primary} strokeWidth={1.5} />
                 </View>
                 <View style={styles.beforeAfterItem}>
-                  {selectedLook && <Image source={{ uri: selectedLook.uri }} style={styles.beforeAfterImage} resizeMode="contain" />}
+                  {selectedLook && (
+                    <Image source={{ uri: selectedLook.uri }} style={styles.beforeAfterImage} resizeMode="contain" />
+                  )}
                   <View style={[styles.beforeAfterLabel, { backgroundColor: colors.primary }]}><Text style={[styles.beforeAfterLabelText, { color: colors.bg }]}>After</Text></View>
                 </View>
               </View>
@@ -512,7 +513,7 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
               {selectedLook?.addedItems && selectedLook.addedItems.length > 0 && (
                 <View style={styles.addedSection}>
                   <View style={styles.addedHeader}>
-                    <Zap size={14} color={colors.primary} strokeWidth={2} />
+                    <ListChecks size={14} color={colors.primary} strokeWidth={2} />
                     <Text style={styles.addedTitle}>What Changed</Text>
                   </View>
                   {selectedLook.addedItems.map((item, i) => (
@@ -547,7 +548,7 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
                             <ExternalLink size={9} color={colors.textMuted} strokeWidth={2} />
                           </TouchableOpacity>
                         ))}
-                        <TouchableOpacity style={[styles.retailerPill, { borderColor: colors.primary + "55", backgroundColor: colors.primary + "15" }]} onPress={() => Linking.openURL(`https://www.google.com/search?tbm=shop&q=${encodeURIComponent(item.search_query)}`)}>
+                        <TouchableOpacity style={[styles.retailerPill, { borderColor: colors.primary + "55", backgroundColor: colors.primary + "15" }]} onPress={() => Linking.openURL(googleShoppingUrl(item.search_query))}>
                           <Text style={[styles.retailerPillText, { color: colors.primary }]}>All Stores</Text>
                           <ExternalLink size={9} color={colors.primary} strokeWidth={2} />
                         </TouchableOpacity>
@@ -612,7 +613,7 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     transform: [{ scale: 1.12 }],
   },
-  heroPhoto: { width: "100%", height: "100%", zIndex: 1 },
+  heroPhoto: { ...StyleSheet.absoluteFillObject, zIndex: 1 },
   imageOverlay: {
     position: "absolute", bottom: 14, left: 14, right: 14,
     zIndex: 2,

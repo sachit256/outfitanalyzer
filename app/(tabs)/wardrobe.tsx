@@ -23,16 +23,18 @@ import {
   ActivityIndicator,
   Easing,
 } from "react-native";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useRouter, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMutation } from "@tanstack/react-query";
 import Svg, { Polyline, Circle as SvgCircle } from "react-native-svg";
 import {
   Plus,
   Shirt,
-  Zap,
+  ScanSearch,
   X,
-  Sparkles,
+  ClipboardList,
+  Paintbrush,
+  ScanFace,
   Camera,
   ImageIcon,
   CheckCircle2,
@@ -281,6 +283,7 @@ function tabScreenSheetBottomPad(insets: { bottom: number }) {
 
 export default function WardrobeScreen() {
   const router = useRouter();
+  const { lookOnYou } = useLocalSearchParams<{ lookOnYou?: string }>();
   const insets = useSafeAreaInsets();
   const { profilePhoto, refreshProfile, user } = useProfile();
   const modalSheetPad = modalSheetBottomPad(insets);
@@ -308,6 +311,7 @@ export default function WardrobeScreen() {
    *  loading spinner so subsequent focuses don't flash it again. */
   const hasLoadedRef           = useRef(false);
   const wardrobeUserRef        = useRef<string | undefined>(undefined);
+  const pendingLookOnYouRef    = useRef(false);
 
   const saveWardrobeLocal = useCallback(async (next: WardrobeItem[]) => {
     const userId = await getCurrentAuthUserId();
@@ -365,6 +369,30 @@ export default function WardrobeScreen() {
     }
     wardrobeUserRef.current = id;
   }, [user?.id]);
+
+  useEffect(() => {
+    if (lookOnYou === "1") pendingLookOnYouRef.current = true;
+  }, [lookOnYou]);
+
+  useEffect(() => {
+    if (!pendingLookOnYouRef.current || loading) return;
+
+    pendingLookOnYouRef.current = false;
+    router.setParams({ lookOnYou: "" });
+
+    if (items.length === 0) {
+      Alert.alert(
+        "Add wardrobe pieces",
+        "Scan or add clothing to your wardrobe, then open a piece to preview it on you.",
+      );
+      return;
+    }
+
+    const latest = items.reduce((best, item) =>
+      item.addedAt >= best.addedAt ? item : best,
+    );
+    setViewItem(latest);
+  }, [items, loading, router]);
 
   /** After native modal is gone — avoid InteractionManager (waits on unrelated work → 1–2s lag). */
   const flushPendingImagePicker = useCallback(() => {
@@ -1224,7 +1252,7 @@ export default function WardrobeScreen() {
             <View style={styles.multiHandle} />
             <View style={styles.multiHeader}>
               <View style={styles.multiHeaderLeft}>
-                <Sparkles size={16} color={colors.primary} strokeWidth={2} />
+                <ScanSearch size={16} color={colors.primary} strokeWidth={2} />
                 <Text style={styles.multiTitle}>{detected.length} Items Detected</Text>
               </View>
               <TouchableOpacity onPress={() => { setDetected(null); setPendingBase64(null); }} style={styles.multiClose}>
@@ -1319,7 +1347,7 @@ export default function WardrobeScreen() {
           <View style={[styles.pickerSheet, { paddingBottom: 20 + modalSheetPad }]}>
             <View style={styles.pickerHandle} />
             <Text style={styles.pickerTitle}>Add to Wardrobe</Text>
-            <Text style={styles.pickerSub}>One item or a full pile — AI detects everything and saves to your cloud wardrobe</Text>
+            <Text style={styles.pickerSub}>One item or a full pile AI detects everything and saves to your cloud wardrobe</Text>
             <View style={styles.pickerTilesRow}>
               <Animated.View style={[{ flex: 1.5 }, { transform: [{ scale: pickerCamScale }] }]}>
                 <TouchableOpacity style={styles.pickerCamTile} onPress={pickFromCamera}
@@ -1417,7 +1445,7 @@ export default function WardrobeScreen() {
 
                   <View style={styles.detailAiWrap}>
                     <View style={styles.detailAiHeadingRow}>
-                      <Sparkles size={14} color={colors.primary} strokeWidth={2.2} />
+                      <ClipboardList size={14} color={colors.primary} strokeWidth={2.2} />
                       <Text style={styles.detailAiHeading}>Personal style breakdown</Text>
                     </View>
                     <Text style={styles.detailAiSubheading}>
@@ -1436,7 +1464,7 @@ export default function WardrobeScreen() {
                         onPress={() => wardrobeInsightMutation.mutate(viewItem)}
                         activeOpacity={0.82}
                       >
-                        <Sparkles size={14} color={colors.bg} strokeWidth={2} />
+                        <Paintbrush size={14} color={colors.bg} strokeWidth={2} />
                         <Text style={styles.detailAiRetryTxt}>Generate style insight</Text>
                       </TouchableOpacity>
                     ) : null}
@@ -1509,7 +1537,7 @@ export default function WardrobeScreen() {
                           onPress={() => requestLookPreview(viewItem, true)}
                           activeOpacity={0.82}
                         >
-                          <Sparkles size={14} color={colors.bg} strokeWidth={2} />
+                          <Paintbrush size={14} color={colors.bg} strokeWidth={2} />
                           <Text style={styles.detailAiRetryTxt}>Generate your look</Text>
                         </TouchableOpacity>
                       ) : null}
@@ -1526,7 +1554,7 @@ export default function WardrobeScreen() {
                                   ? { opacity: 0.35 }
                                   : null,
                               ]}
-                              resizeMode="cover"
+                              resizeMode="contain"
                             />
                             {wardrobeLookMutation.isPending
                               && wardrobeLookMutation.variables?.item.id === viewItem.id ? (
@@ -1537,7 +1565,7 @@ export default function WardrobeScreen() {
                           </View>
                           <View style={styles.detailLookOnYouActions}>
                             <View style={styles.detailFaceBadge}>
-                              <Sparkles size={10} color={colors.primary} strokeWidth={2} />
+                              <ScanFace size={10} color={colors.primary} strokeWidth={2} />
                               <Text style={styles.detailFaceBadgeTxt}>Face preserved</Text>
                             </View>
                             <TouchableOpacity
@@ -1780,7 +1808,7 @@ export default function WardrobeScreen() {
           <View style={styles.howCard}>
             {[
               { icon: <Camera   size={14} color={colors.primary} strokeWidth={2} />, text: "Take a photo or pick from your gallery — pile or single item" },
-              { icon: <Zap      size={14} color={colors.primary} strokeWidth={2} />, text: "AI scans and identifies every clothing item it can see" },
+              { icon: <ScanSearch size={14} color={colors.primary} strokeWidth={2} />, text: "AI scans and identifies every clothing item it can see" },
               { icon: <Cloud    size={14} color={colors.primary} strokeWidth={1.5} />, text: "Items are saved to your private cloud — available on any device" },
             ].map((step, i) => (
               <View key={i} style={[styles.howRow, i < 2 && { borderBottomWidth: 1, borderBottomColor: colors.separator }]}>
@@ -2496,7 +2524,7 @@ const styles = StyleSheet.create({
     maxHeight: 520,
     borderRadius: 16,
     overflow: "hidden",
-    backgroundColor: "#0a0a0a",
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.cardBorder,
     position: "relative",

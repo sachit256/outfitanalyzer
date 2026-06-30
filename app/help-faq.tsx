@@ -7,7 +7,7 @@ export default function HelpFAQScreen() {
   return (
     <StackDocsScreen title="Help & FAQ" subtitle="Quick answers about StyleSense AI">
       <Text style={{ fontSize: 12, color: colors.textMuted, marginBottom: 20, lineHeight: 18 }}>
-        Last updated January 2026. For anything not listed here, use Send Feedback in Profile — we read every note.
+        Last updated January 2026. For anything not listed here, use Send Feedback in Profile we read every note.
       </Text>
 
       <FAQItem
@@ -16,11 +16,11 @@ export default function HelpFAQScreen() {
       />
       <FAQItem
         question="What is Wardrobe for?"
-        answer="Save pieces you scan or photograph so the app can organise them by category and remember them across sessions when synced with your account. Stacks from multi-item photos open in a spread view — tap through to inspect each piece."
+        answer="Save pieces you scan or photograph so the app can organise them by category and remember them across sessions when synced with your account. Stacks from multi-item photos open in a spread view tap through to inspect each piece."
       />
       <FAQItem
-        question="Celebrity Match & try-on — what does it do?"
-        answer="Pick a celebrity look and your photo to generate a styled try-on preview plus written feedback on compatibility, vibe, colours, fit, and tips — without changing how your face appears in the edited image unless the flow explicitly mentions hair or outfit overlap."
+        question="Celebrity Match & try-on what does it do?"
+        answer="Pick a celebrity look and your photo to generate a styled try-on preview plus written feedback on compatibility, vibe, colours, fit, and tips without changing how your face appears in the edited image unless the flow explicitly mentions hair or outfit overlap."
       />
       <FAQItem
         question="Hair Try-On in Profile?"

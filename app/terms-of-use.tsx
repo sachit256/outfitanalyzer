@@ -39,15 +39,15 @@ export default function TermsOfUseScreen() {
       </DocSection>
 
       <DocSection heading="Disclaimers">
-        {'THE APP AND EVERYTHING IT PRODUCES ARE PROVIDED \"AS IS\" AND \"AS AVAILABLE.\" WE DISCLAIM IMPLIED WARRANTIES — INCLUDING MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT — WHERE LOCAL LAW LETS THOSE DISCLAIMER STAND.'}
+        {'THE APP AND EVERYTHING IT PRODUCES ARE PROVIDED \"AS IS\" AND \"AS AVAILABLE.\" WE DISCLAIM IMPLIED WARRANTIES INCLUDING MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT WHERE LOCAL LAW LETS THOSE DISCLAIMER STAND.'}
       </DocSection>
 
       <DocSection heading="Limitation of liability">
-        To the fullest extent permitted by law, neither we nor our affiliates or suppliers shall be liable for indirect, incidental, consequential, punitive, special, or exemplary damages, or for lost profits, data, goodwill, or reliance losses tied to inaccurate AI outputs, outages, unauthorised access notwithstanding reasonable safeguards, or shopping-linked suggestions — except where statutes forbid such exclusions. Aggregate liability capped at fees you paid for StyleSense‑related subscriptions or one‑time IAP to us within the preceding twelve months, or a small statutory nominal floor if no fees apply — whichever is greater where required. Mandatory consumer protections in your country prevail over conflicting lines above where they conflict.
+        To the fullest extent permitted by law, neither we nor our affiliates or suppliers shall be liable for indirect, incidental, consequential, punitive, special, or exemplary damages, or for lost profits, data, goodwill, or reliance losses tied to inaccurate AI outputs, outages, unauthorised access notwithstanding reasonable safeguards, or shopping-linked suggestions except where statutes forbid such exclusions. Aggregate liability capped at fees you paid for StyleSense‑related subscriptions or one‑time IAP to us within the preceding twelve months, or a small statutory nominal floor if no fees apply whichever is greater where required. Mandatory consumer protections in your country prevail over conflicting lines above where they conflict.
       </DocSection>
 
       <DocSection heading="Indemnity">
-        You will defend and indemnify StyleSense operators, affiliates, and personnel against reasonable third‑party claims arising from your misuse of the Service, uploads that infringe or unlawfully misuse someone else’s likeness, or breach of these Terms — excluding claims caused solely by our gross negligence or wilful misconduct where unlawful to waive.
+        You will defend and indemnify StyleSense operators, affiliates, and personnel against reasonable third‑party claims arising from your misuse of the Service, uploads that infringe or unlawfully misuse someone else’s likeness, or breach of these Terms excluding claims caused solely by our gross negligence or wilful misconduct where unlawful to waive.
       </DocSection>
 
       <DocSection heading="Termination">
@@ -63,7 +63,7 @@ export default function TermsOfUseScreen() {
       </DocSection>
 
       <Text style={{ fontSize: 12, color: colors.textMuted, marginTop: 8, lineHeight: 18 }}>
-        Headings summarise topics only — no independent legal effect vs body text beyond clarity. Questions? Profile → Send Feedback.
+        Headings summarise topics only no independent legal effect vs body text beyond clarity. Questions? Profile → Send Feedback.
       </Text>
     </StackDocsScreen>
   );

@@ -36,3 +36,15 @@ verify_jwt = true
 
 [functions.validate-premium-coupon]
 verify_jwt = true
+
+[functions.notification-engine]
+verify_jwt = false
+
+[functions.notification-daily-stylist]
+verify_jwt = false
+
+[functions.notification-wardrobe-scan]
+verify_jwt = false
+
+[functions.notification-weekly-report]
+verify_jwt = false

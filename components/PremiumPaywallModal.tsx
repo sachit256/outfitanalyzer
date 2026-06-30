@@ -3,7 +3,7 @@ import {
   Modal, View, Text, StyleSheet, TouchableOpacity,
   ActivityIndicator, Animated, Platform, TextInput,
 } from "react-native";
-import { Crown, X, Check, Sparkles, Zap, Camera, Star, Tag } from "lucide-react-native";
+import { Crown, X, Check, Droplets, Gauge, Camera, Star, Tag } from "lucide-react-native";
 import colors from "@/constants/colors";
 import { usePremium } from "@/context/PremiumContext";
 import { PREMIUM_PLANS, type PremiumPlanId } from "@/lib/premiumPlans";
@@ -21,10 +21,10 @@ const ND = Platform.OS !== "web";
 
 const FEATURES = [
   { icon: Crown,    text: "Facial Aesthetics Report — 11-point AI analysis" },
-  { icon: Sparkles, text: "Skin Analysis & personalised skincare routine" },
+  { icon: Droplets, text: "Skin Analysis & personalised skincare routine" },
   { icon: Star,     text: "Personalised improvement recommendations" },
   { icon: Camera,   text: "Photogenic potential assessment" },
-  { icon: Zap,      text: "Priority AI processing" },
+  { icon: Gauge,    text: "Priority AI processing" },
   { icon: Check,    text: "Exclusive features as they launch" },
 ];
 

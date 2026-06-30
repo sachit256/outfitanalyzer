@@ -4,7 +4,7 @@ import {
   StatusBar, TouchableOpacity, Animated, Platform,
 } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
-import { Sparkles, Star, Zap, TrendingUp, Lock, ChevronRight, Fingerprint, Info, Tag, Palette, BarChart2 } from "lucide-react-native";
+import { ScanLine, Star, Shirt, TrendingUp, Lock, ChevronRight, Fingerprint, Info, Tag, Palette, BarChart2 } from "lucide-react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import ActionBar from "@/components/ActionBar";
 import colors from "@/constants/colors";
@@ -251,7 +251,7 @@ export default function DNAScreen() {
 
           <TouchableOpacity style={styles.ctaBtn} onPress={() => router.push("/(tabs)/" as any)} activeOpacity={0.85}>
             <View style={styles.ctaBtnGlow} />
-            <Sparkles size={16} color={colors.bg} strokeWidth={2} />
+            <ScanLine size={16} color={colors.bg} strokeWidth={2} />
             <Text style={styles.ctaBtnText}>Analyze My First Outfit</Text>
             <ChevronRight size={16} color={colors.bg} strokeWidth={2.5} />
           </TouchableOpacity>
@@ -293,7 +293,7 @@ export default function DNAScreen() {
         subtitle={`${analyses.length} look${analyses.length !== 1 ? "s" : ""} analyzed`}
         rightContent={
           <View style={styles.headerBadge}>
-            <Sparkles size={11} color={colors.primary} strokeWidth={2} />
+            <BarChart2 size={11} color={colors.primary} strokeWidth={2} />
             <Text style={styles.headerBadgeText}>{conf.label}</Text>
           </View>
         }
@@ -327,7 +327,7 @@ export default function DNAScreen() {
           <View style={styles.tribeTopRow}>
             <View style={styles.tribePill}><Text style={styles.tribePillText}>YOUR TRIBE</Text></View>
             <Animated.View style={{ opacity: shimmerOp }}>
-              <Sparkles size={18} color={colors.primary} strokeWidth={1.5} />
+              <Tag size={18} color={colors.primary} strokeWidth={1.5} />
             </Animated.View>
           </View>
           <Text style={styles.tribeName}>{tribe}</Text>
@@ -341,7 +341,7 @@ export default function DNAScreen() {
         {/* STATS */}
         <Animated.View style={[styles.statsRow, { opacity: contentFade }]}>
           {[
-            { icon: <Zap size={15} color={colors.primary} strokeWidth={2} />,  label: "Looks",     val: analyses.length.toString() },
+            { icon: <Shirt size={15} color={colors.primary} strokeWidth={2} />,  label: "Looks",     val: analyses.length.toString() },
             { icon: <Star size={15} color={colors.primary} fill={colors.primary} strokeWidth={1.5} />, label: "Avg Score", val: `${avgRating}/10` },
             { icon: <TrendingUp size={15} color={colors.primary} strokeWidth={2} />, label: "Top Style", val: tribe.split(" ")[0] },
           ].map((s, i) => (
@@ -492,7 +492,7 @@ export default function DNAScreen() {
 
         {/* Analyze more CTA */}
         <TouchableOpacity style={styles.moreBtn} onPress={() => router.push("/(tabs)/" as any)} activeOpacity={0.85}>
-          <Sparkles size={15} color={colors.primary} strokeWidth={2} />
+          <ScanLine size={15} color={colors.primary} strokeWidth={2} />
           <Text style={styles.moreBtnText}>Analyze Another Outfit</Text>
           <ChevronRight size={15} color={colors.primary} strokeWidth={2} />
         </TouchableOpacity>

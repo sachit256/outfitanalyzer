@@ -6,7 +6,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import {
   Crown, ChevronRight, ChevronLeft,
-  Droplets, Palette, Ruler, Wand2, Shirt, CalendarDays, ShoppingBag, Zap,
+  Droplets, Palette, Ruler, Fingerprint, Shirt, CalendarDays, ShoppingBag, TrendingUp,
 } from "lucide-react-native";
 import colors from "@/constants/colors";
 import { usePremium } from "@/context/PremiumContext";
@@ -18,7 +18,7 @@ const PREMIUM_FEATURES = [
     Icon: Crown,
     color: colors.primary,
     title: "Facial Aesthetics Report",
-    desc: "11-point AI face analysis — symmetry, proportions, skin & more",
+    desc: "11-point AI face analysis symmetry, proportions, skin & more",
     route: "/facial-report" as const,
     available: true,
   },
@@ -51,7 +51,7 @@ const PREMIUM_FEATURES = [
   },
   {
     id: "style-archetype",
-    Icon: Wand2,
+    Icon: Fingerprint,
     color: "#34D399",
     title: "Style Archetype Deep Dive",
     desc: "A deep AI profile of your personal style identity, muses & aesthetic",
@@ -87,7 +87,7 @@ const PREMIUM_FEATURES = [
   },
   {
     id: "posture-presence",
-    Icon: Zap,
+    Icon: TrendingUp,
     color: "#FBBF24",
     title: "Posture & Presence Coach",
     desc: "AI analysis of your presence, posture and photogenic angles",
