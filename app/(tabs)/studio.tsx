@@ -17,13 +17,12 @@ type Tool = {
   sub: string;
   Icon: typeof Scissors;
   route?: string;
-  wardrobeLookOnYou?: boolean;
   locked?: boolean;
 };
 
 const TOOLS: Tool[] = [
   { id: "hair", title: "Hair Try-On", sub: "New cuts & styles on you", Icon: Scissors, route: "/studio/hair" },
-  { id: "outfit", title: "Outfit on You", sub: "See wardrobe pieces on you", Icon: Shirt, wardrobeLookOnYou: true },
+  { id: "outfit", title: "Outfit on You", sub: "Paste a link, see it on you", Icon: Shirt, route: "/studio/outfit" },
   { id: "celeb", title: "Celebrity Look", sub: "Red carpet dupes", Icon: Crown, route: "/celebrity" },
   { id: "facial", title: "Facial Report", sub: "Aesthetics breakdown", Icon: ScanFace, route: "/facial-report" },
   { id: "skin", title: "Skin Analysis", sub: "Texture & routine tips", Icon: Droplets, route: "/skin-analysis" },
@@ -36,10 +35,6 @@ export default function StudioScreen() {
 
   const openTool = (tool: Tool) => {
     if (tool.locked) return;
-    if (tool.wardrobeLookOnYou) {
-      router.push({ pathname: "/(tabs)/wardrobe", params: { lookOnYou: "1" } } as never);
-      return;
-    }
     if (!tool.route) return;
     if (!isPremium && tool.id !== "hair" && tool.id !== "color") {
       router.push("/premium" as never);
