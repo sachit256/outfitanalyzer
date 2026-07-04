@@ -3,6 +3,7 @@ import * as Notifications from "expo-notifications";
 import type { SmartNotification } from "./types";
 import { CATEGORY_META } from "./categories";
 import { trackNotificationOpened } from "./analytics";
+import { canScheduleDeviceNotifications } from "./runtime";
 
 let initialized = false;
 let responseHandler: ((notif: SmartNotification) => void) | null = null;
@@ -96,6 +97,8 @@ export async function setBadgeCount(count: number): Promise<void> {
 }
 
 export async function scheduleLocalNotification(notif: SmartNotification): Promise<string | null> {
+  if (!canScheduleDeviceNotifications()) return null;
+
   const { granted } = await requestNotificationPermissions();
   if (!granted) return null;
 
@@ -129,6 +132,8 @@ export async function cancelAllScheduledNotifications(): Promise<void> {
 export async function syncPendingNotifications(
   notifications: SmartNotification[],
 ): Promise<void> {
+  if (!canScheduleDeviceNotifications()) return;
+
   const { granted } = await requestNotificationPermissions();
   if (!granted) return;
 

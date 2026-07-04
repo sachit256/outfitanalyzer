@@ -19,6 +19,7 @@ import { generateText } from "@rork-ai/toolkit-sdk";
 import { MessageCircle, X, Send } from "lucide-react-native";
 import colors from "@/constants/colors";
 import { useMuse } from "@/context/MuseContext";
+import { loadStyleDnaHistory } from "@/lib/styleDna";
 
 export type StyleMuseRef = { open: (initialMessage?: string) => void };
 
@@ -30,7 +31,6 @@ const SNAP_CLOSE     = SH * 0.38;
 
 const AUTH_KEY     = "auth_user";
 const WARDROBE_KEY = "wardrobe_items";
-const DNA_KEY      = "style_dna_history";
 
 type Message = { role: "user" | "assistant"; text: string; id: string };
 
@@ -44,16 +44,15 @@ const STARTERS = [
 // ── Context builder ─────────────────────────────────────────────────────────
 
 async function buildSystemPrompt(): Promise<string> {
-  const [userData, wardrobeRaw, dnaRaw, photoUri] = await Promise.all([
+  const [userData, wardrobeRaw, history, photoUri] = await Promise.all([
     AsyncStorage.getItem(AUTH_KEY),
     AsyncStorage.getItem(WARDROBE_KEY),
-    AsyncStorage.getItem(DNA_KEY),
+    loadStyleDnaHistory(),
     AsyncStorage.getItem("my_profile_photo"),
   ]);
 
   const user     = userData ? JSON.parse(userData) : null;
   const wardrobe = wardrobeRaw ? JSON.parse(wardrobeRaw) : [];
-  const history: any[] = dnaRaw ? JSON.parse(dnaRaw) : [];
 
   const name   = user?.name ?? "there";
   const joined = user?.joinedAt

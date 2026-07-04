@@ -27,7 +27,10 @@ export default function HelpFAQScreen() {
         answer="Requires a saved profile photo. Choose a preset or describe a hairstyle; AI updates only the hair while keeping your face and background unchanged. Tap the AFTER image for an interactive 3D-style view (rotate, mirror, 180°) to judge the cut from multiple angles."
       />
       <FAQItem
-        question="Premium & saved analyses?"
+        question="Notifications on Android (Expo Go vs dev build)?"
+        answer="Your in-app Notification Inbox always works in Expo Go. Device alerts on Android require a custom development or production build — Expo Go removed push/notification support in SDK 53+. From your project machine run: bun run build:dev:android, install the APK, then bun run start:dev and open the dev build (not Expo Go)."
+      />
+      <FAQItem
         answer="Premium features (where applicable) are explained in-app when you're prompted. Saved analyses lets you revisit past outfit reports from Profile when logged in."
       />
       <FAQItem

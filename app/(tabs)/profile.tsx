@@ -40,7 +40,8 @@ import { usePremium } from "@/context/PremiumContext";
 import { useNotifications } from "@/context/NotificationsContext";
 import { useProfile, AUTH_USER_KEY, type ProfileUser } from "@/context/ProfileContext";
 import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/mediaPermissions";
-import { clearUserSessionData, DNA_KEY, WARDROBE_KEY } from "@/lib/userSession";
+import { clearUserSessionData, WARDROBE_KEY } from "@/lib/userSession";
+import { loadStyleDnaHistory } from "@/lib/styleDna";
 import { queryClient } from "@/lib/queryClient";
 
 export default function ProfileScreen() {
@@ -89,9 +90,9 @@ export default function ProfileScreen() {
     void refreshNotifications();
     (async () => {
       setSavedLoading(true);
-      const [wardrobeData, dnaRaw, cloudSaved] = await Promise.all([
+      const [wardrobeData, dnaHistory, cloudSaved] = await Promise.all([
         AsyncStorage.getItem(WARDROBE_KEY),
-        AsyncStorage.getItem(DNA_KEY),
+        loadStyleDnaHistory(),
         listSavedAnalyses(),
       ]);
       setSavedAnalyses(cloudSaved);
@@ -103,9 +104,7 @@ export default function ProfileScreen() {
         try { setWardrobeCount(JSON.parse(wardrobeData).length); } catch {}
       }
 
-      const history: Array<{ date: string; rating: number }> = dnaRaw
-        ? JSON.parse(dnaRaw)
-        : [];
+      const history = dnaHistory;
       setAnalysisCount(cloudSaved.length > 0 ? cloudSaved.length : history.length);
     })();
   }, [refreshPremium, refreshNotifications]));

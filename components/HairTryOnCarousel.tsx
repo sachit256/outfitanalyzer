@@ -1,16 +1,26 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import {
-  View, Text, StyleSheet, TouchableOpacity, Image,
-  Dimensions, TextInput, Alert, ScrollView,
+  View, Text, StyleSheet, TouchableOpacity,
+  Dimensions, TextInput, Alert, ScrollView, KeyboardAvoidingView, Platform,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Image as ExpoImage } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import { ChevronLeft, ChevronRight, Download, Scissors, X } from "lucide-react-native";
+import { ChevronLeft, ChevronRight, Download, Scissors, Sparkles, X } from "lucide-react-native";
 import * as FileSystem from "expo-file-system/legacy";
 import * as MediaLibrary from "expo-media-library";
 import colors from "@/constants/colors";
 import StudioHeroLoader from "@/components/StudioHeroLoader";
+import {
+  ButtonShimmer,
+  FadeSlideIn,
+  HeroSwap,
+  PressScale,
+  ResultShine,
+  errorHaptic,
+  selectionHaptic,
+  successHaptic,
+} from "@/components/StudioMotion";
 import { ensureSaveToGalleryPermission } from "@/lib/mediaPermissions";
 import {
   generateHairTryOn,
@@ -22,7 +32,10 @@ import {
   type HairTryOnResultCache,
 } from "@/lib/hairTryOn";
 
-const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get("window");
+const { width: SCREEN_W } = Dimensions.get("window");
+const HERO_INNER_R = 12;
+/** Rough pill width used to keep the active chip centred in the strip. */
+const CHIP_W = 96;
 
 type Props = {
   referencePhoto: string;
@@ -37,7 +50,6 @@ export default function HairTryOnCarousel({
   styles,
   onGenderChange,
 }: Props) {
-  const insets = useSafeAreaInsets();
   const stripRef = useRef<ScrollView>(null);
 
   const [activeIndex, setActiveIndex] = useState(0);
@@ -47,21 +59,18 @@ export default function HairTryOnCarousel({
   const [customResult, setCustomResult] = useState<string | null>(null);
   const [showCustom, setShowCustom] = useState(false);
   const requestRef = useRef(0);
+  const directionRef = useRef<1 | -1>(1);
   const cacheRef = useRef(cache);
   cacheRef.current = cache;
 
-  // Fit on one screen: header ~72, toolbar 40, dock ~108, padding
-  const HERO_H = Math.max(
-    200,
-    SCREEN_H - insets.top - insets.bottom - 72 - 40 - (showCustom ? 152 : 118) - 24,
-  );
-
   const activeStyle = styles[activeIndex];
-  const activeResult = customResult ?? (activeStyle ? getCachedHairResult(cache, gender, activeStyle.id) : undefined);
+  const cachedResult = activeStyle ? getCachedHairResult(cache, gender, activeStyle.id) : undefined;
+  const activeResult = customResult ?? cachedResult;
   const displayUri = activeResult ?? referencePhoto;
   const isShowingResult = Boolean(activeResult);
+  const swapKey = `${gender}:${customResult ? "custom" : activeIndex}`;
 
-  const runTryOn = useCallback(async (style: HairStyle, styleIndex: number) => {
+  const runTryOn = useCallback(async (style: HairStyle) => {
     const key = hairTryOnCacheKey(gender, style.id);
     if (cacheRef.current[key]) {
       setCustomResult(null);
@@ -75,37 +84,28 @@ export default function HairTryOnCarousel({
       const uri = await generateHairTryOn(referencePhoto, style.desc, gender);
       if (reqId !== requestRef.current) return;
       setCache(prev => ({ ...prev, [key]: uri }));
-
-      const next = styles[styleIndex + 1];
-      if (next) {
-        const nextKey = hairTryOnCacheKey(gender, next.id);
-        if (!cacheRef.current[nextKey]) {
-          void generateHairTryOn(referencePhoto, next.desc, gender).then(nextUri => {
-            setCache(prev => (prev[nextKey] ? prev : { ...prev, [nextKey]: nextUri }));
-          }).catch(() => {});
-        }
-      }
+      successHaptic();
     } catch (err) {
       if (reqId !== requestRef.current) return;
+      errorHaptic();
       const msg = err instanceof Error ? err.message : "Generation failed";
       Alert.alert("Hair Try-On", msg.length > 120 ? "Generation failed — try again." : msg);
     } finally {
       if (reqId === requestRef.current) setLoading(false);
     }
-  }, [gender, referencePhoto, styles]);
-
-  useEffect(() => {
-    if (!activeStyle || customResult) return;
-    const key = hairTryOnCacheKey(gender, activeStyle.id);
-    if (cacheRef.current[key]) return;
-    void runTryOn(activeStyle, activeIndex);
-  }, [activeStyle, activeIndex, gender, customResult, runTryOn]);
+  }, [gender, referencePhoto]);
 
   const goToIndex = (index: number) => {
     const next = Math.max(0, Math.min(styles.length - 1, index));
+    if (next !== activeIndex) {
+      directionRef.current = next > activeIndex ? 1 : -1;
+      requestRef.current++;
+      setLoading(false);
+      selectionHaptic();
+    }
     setActiveIndex(next);
     setCustomResult(null);
-    stripRef.current?.scrollTo({ x: Math.max(0, next * 72 - SCREEN_W / 2 + 36), animated: true });
+    stripRef.current?.scrollTo({ x: Math.max(0, next * CHIP_W - SCREEN_W / 2 + CHIP_W / 2), animated: true });
   };
 
   const clearCacheOnGender = (g: HairGender) => {
@@ -114,6 +114,7 @@ export default function HairTryOnCarousel({
     setCache({});
     setCustomResult(null);
     setActiveIndex(0);
+    selectionHaptic();
     onGenderChange(g);
   };
 
@@ -127,8 +128,10 @@ export default function HairTryOnCarousel({
       const uri = await generateHairTryOn(referencePhoto, desc, gender);
       if (reqId !== requestRef.current) return;
       setCustomResult(uri);
+      successHaptic();
     } catch {
       if (reqId !== requestRef.current) return;
+      errorHaptic();
       Alert.alert("Hair Try-On", "Custom style failed — try again.");
     } finally {
       if (reqId === requestRef.current) setLoading(false);
@@ -156,7 +159,11 @@ export default function HairTryOnCarousel({
   };
 
   return (
-    <View style={s.root}>
+    <KeyboardAvoidingView
+      style={s.root}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      keyboardVerticalOffset={Platform.OS === "ios" ? 8 : 0}
+    >
       {/* Compact toolbar: reference + gender */}
       <View style={s.toolbar}>
         <TouchableOpacity
@@ -169,44 +176,76 @@ export default function HairTryOnCarousel({
         </TouchableOpacity>
 
         <View style={s.genderSeg}>
-          {(["female", "male"] as const).map((g, i) => (
-            <React.Fragment key={g}>
-              {i > 0 && <Text style={s.genderSep}>·</Text>}
-              <TouchableOpacity onPress={() => { if (gender !== g) clearCacheOnGender(g); }} hitSlop={8}>
-                <Text style={[s.genderTxt, gender === g && s.genderTxtOn]}>
-                  {g === "female" ? "Women" : "Men"}
-                </Text>
-              </TouchableOpacity>
-            </React.Fragment>
+          {(["female", "male"] as const).map((g) => (
+            <TouchableOpacity
+              key={g}
+              style={[s.segPill, gender === g && s.segPillOn]}
+              onPress={() => { if (gender !== g) clearCacheOnGender(g); }}
+              hitSlop={6}
+            >
+              <Text style={[s.segTxt, gender === g && s.segTxtOn]}>
+                {g === "female" ? "Women" : "Men"}
+              </Text>
+            </TouchableOpacity>
           ))}
         </View>
-
-        {activeResult ? (
-          <TouchableOpacity style={s.saveIcon} onPress={saveResult} hitSlop={8}>
-            <Download size={18} color={colors.primary} strokeWidth={2} />
-          </TouchableOpacity>
-        ) : <View style={s.saveIcon} />}
       </View>
 
-      {/* Hero — swipe via side taps */}
-      <View style={[s.hero, { height: HERO_H }]}>
-        <Image source={{ uri: displayUri }} style={s.heroImg} resizeMode="contain" />
+      {/* Hero — fills all free space; dock stays pinned below */}
+      <View style={s.hero}>
+        <HeroSwap swapKey={swapKey} direction={directionRef.current} style={s.heroImgClip}>
+          {/* Blurred cover backdrop so the photo never sits on black bars */}
+          <ExpoImage
+            source={{ uri: displayUri }}
+            style={StyleSheet.absoluteFill}
+            contentFit="cover"
+            blurRadius={38}
+            transition={260}
+          />
+          <View style={s.heroBackdropDim} />
+          <ExpoImage
+            source={{ uri: displayUri }}
+            style={s.heroImg}
+            contentFit="contain"
+            transition={260}
+          />
+        </HeroSwap>
+
+        <ResultShine playKey={isShowingResult && !loading ? displayUri : null} />
 
         <TouchableOpacity style={s.tapL} onPress={() => goToIndex(activeIndex - 1)} disabled={activeIndex === 0} />
         <TouchableOpacity style={s.tapR} onPress={() => goToIndex(activeIndex + 1)} disabled={activeIndex >= styles.length - 1} />
 
-        <View style={s.heroCaption}>
-          <Text style={s.heroStyleName} numberOfLines={1}>
-            {customResult ? "Custom" : activeStyle?.label ?? ""}
-          </Text>
-          <Text style={s.heroCounter}>{activeIndex + 1}/{styles.length}</Text>
+        <View style={s.heroCaptionWrap} pointerEvents="none">
+          <LinearGradient
+            colors={["transparent", "rgba(8,8,8,0.55)", "rgba(8,8,8,0.92)"]}
+            style={StyleSheet.absoluteFill}
+          />
+          <FadeSlideIn key={swapKey} dy={8} style={s.heroCaption}>
+            <View style={s.heroCaptionLeft}>
+              <Text style={s.heroStyleName} numberOfLines={1}>
+                {customResult ? "Custom style" : activeStyle?.label ?? ""}
+              </Text>
+              {!customResult && activeStyle?.tagline ? (
+                <Text style={s.heroTagline} numberOfLines={1}>{activeStyle.tagline}</Text>
+              ) : null}
+            </View>
+            {isShowingResult && !loading ? (
+              <View style={s.aiBadge}>
+                <Sparkles size={10} color={colors.primary} strokeWidth={2.4} />
+                <Text style={s.aiBadgeTxt}>AI LOOK</Text>
+              </View>
+            ) : (
+              <Text style={s.heroCounter}>{activeIndex + 1}/{styles.length}</Text>
+            )}
+          </FadeSlideIn>
         </View>
 
         {isShowingResult && !loading && (
-          <View style={s.refInset}>
+          <FadeSlideIn key={activeResult} dy={-6} style={s.refInset}>
             <ExpoImage source={{ uri: referencePhoto }} style={s.refInsetImg} contentFit="cover" />
-            <Text style={s.refInsetTxt}>Before</Text>
-          </View>
+            <Text style={s.refInsetTxt}>BEFORE</Text>
+          </FadeSlideIn>
         )}
 
         {loading && (
@@ -218,15 +257,18 @@ export default function HairTryOnCarousel({
         )}
       </View>
 
-      {/* Bottom dock — text tabs only, no pills */}
+      {/* Bottom dock — pill chips + CTA. Strip hides while the custom
+          keyboard is open so everything stays on-screen without scrolling. */}
       <View style={s.dock}>
+        {!showCustom && (
         <View style={s.navRow}>
           <TouchableOpacity
             onPress={() => goToIndex(activeIndex - 1)}
             disabled={activeIndex === 0}
             style={activeIndex === 0 && s.navOff}
+            hitSlop={6}
           >
-            <ChevronLeft size={22} color={colors.textPrimary} strokeWidth={2} />
+            <ChevronLeft size={20} color={colors.textPrimary} strokeWidth={2} />
           </TouchableOpacity>
 
           <ScrollView
@@ -240,17 +282,17 @@ export default function HairTryOnCarousel({
               const active = index === activeIndex && !customResult;
               const ready = Boolean(getCachedHairResult(cache, gender, item.id));
               return (
-                <TouchableOpacity
+                <PressScale
                   key={item.id}
-                  style={s.tab}
+                  haptic
                   onPress={() => goToIndex(index)}
-                  activeOpacity={0.7}
+                  style={[s.chip, active && s.chipOn, ready && !active && s.chipReady]}
                 >
-                  <Text style={[s.tabTxt, active && s.tabTxtOn, ready && !active && s.tabTxtReady]}>
+                  <Text style={[s.chipTxt, active && s.chipTxtOn, ready && !active && s.chipTxtReady]} numberOfLines={1}>
                     {item.label}
                   </Text>
-                  {active && <View style={s.tabLine} />}
-                </TouchableOpacity>
+                  {ready && !active && <View style={s.chipDot} />}
+                </PressScale>
               );
             })}
           </ScrollView>
@@ -259,13 +301,45 @@ export default function HairTryOnCarousel({
             onPress={() => goToIndex(activeIndex + 1)}
             disabled={activeIndex >= styles.length - 1}
             style={activeIndex >= styles.length - 1 && s.navOff}
+            hitSlop={6}
           >
-            <ChevronRight size={22} color={colors.textPrimary} strokeWidth={2} />
+            <ChevronRight size={20} color={colors.textPrimary} strokeWidth={2} />
           </TouchableOpacity>
         </View>
+        )}
+
+        {/* Fixed CTA slot — try on / generating / save, so the layout never jumps */}
+        {!showCustom && (
+          <View style={s.ctaSlot}>
+            {loading ? (
+              <View style={[s.tryBtn, s.tryBtnOff]}>
+                <Text style={s.tryBtnTxt}>Styling your hair…</Text>
+              </View>
+            ) : isShowingResult ? (
+              <FadeSlideIn key={`save-${swapKey}`} dy={6}>
+                <PressScale scaleTo={0.97} onPress={() => void saveResult()} style={s.saveBtn}>
+                  <Download size={16} color={colors.primary} strokeWidth={2.2} />
+                  <Text style={s.saveBtnTxt}>Save this look</Text>
+                </PressScale>
+              </FadeSlideIn>
+            ) : activeStyle ? (
+              <FadeSlideIn key={`try-${swapKey}`} dy={6}>
+                <PressScale
+                  scaleTo={0.97}
+                  onPress={() => void runTryOn(activeStyle)}
+                  style={s.tryBtn}
+                >
+                  <ButtonShimmer />
+                  <Scissors size={16} color={colors.bg} strokeWidth={2.2} />
+                  <Text style={s.tryBtnTxt}>Try on {activeStyle.label}</Text>
+                </PressScale>
+              </FadeSlideIn>
+            ) : null}
+          </View>
+        )}
 
         {showCustom ? (
-          <View style={s.customPanel}>
+          <FadeSlideIn dy={8} style={s.customPanel}>
             <View style={s.customPanelHead}>
               <Scissors size={14} color={colors.primary} strokeWidth={2} />
               <Text style={s.customPanelTitle}>Custom cut</Text>
@@ -296,25 +370,16 @@ export default function HairTryOnCarousel({
                 <Text style={s.customGoTxt}>Try</Text>
               </TouchableOpacity>
             </View>
-          </View>
+          </FadeSlideIn>
         ) : (
-          <TouchableOpacity
-            style={s.customBtn}
-            onPress={() => setShowCustom(true)}
-            activeOpacity={0.8}
-          >
-            <View style={s.customBtnIcon}>
-              <Scissors size={15} color={colors.primary} strokeWidth={2} />
-            </View>
-            <View style={s.customBtnText}>
-              <Text style={s.customBtnTitle}>Custom cut</Text>
-              <Text style={s.customBtnSub}>Describe any style — tap to type</Text>
-            </View>
-            <ChevronRight size={18} color={colors.primary} strokeWidth={2} />
+          <TouchableOpacity style={s.customLink} onPress={() => setShowCustom(true)} activeOpacity={0.7}>
+            <Scissors size={13} color={colors.primary} strokeWidth={2} />
+            <Text style={s.customLinkTxt}>Or describe a custom cut</Text>
+            <ChevronRight size={14} color={colors.primary} strokeWidth={2} />
           </TouchableOpacity>
         )}
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -326,93 +391,182 @@ const s = StyleSheet.create({
     height: 40,
     marginBottom: 8,
     gap: 10,
+    marginTop: 6,
+    flexShrink: 0,
   },
   refRow: { flexDirection: "row", alignItems: "center", gap: 8, flex: 1 },
   refThumb: { width: 32, height: 32, borderRadius: 8, backgroundColor: colors.surface },
   refLabel: { fontSize: 12, fontWeight: "600", color: colors.textSecondary },
-  genderSeg: { flexDirection: "row", alignItems: "center", gap: 8 },
-  genderSep: { fontSize: 13, color: colors.separator },
-  genderTxt: { fontSize: 13, fontWeight: "600", color: colors.textMuted },
-  genderTxtOn: { color: colors.primary, fontWeight: "800" },
-  saveIcon: { width: 28, alignItems: "flex-end" },
+  genderSeg: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    padding: 3,
+    borderRadius: 10,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+  },
+  segPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 7 },
+  segPillOn: { backgroundColor: colors.primary + "22" },
+  segTxt: { fontSize: 12, fontWeight: "600", color: colors.textMuted },
+  segTxtOn: { color: colors.primary, fontWeight: "800" },
+  /**
+   * flex: 1 with no minHeight — the hero absorbs ALL vertical compression
+   * (small screens, open keyboard) so the dock below is never pushed
+   * off-screen and the screen never needs to scroll.
+   */
   hero: {
+    flex: 1,
     width: "100%",
-    backgroundColor: colors.card,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: colors.cardBorder,
+    backgroundColor: colors.card,
     overflow: "hidden",
+    position: "relative",
   },
-  heroImg: { width: "100%", height: "100%" },
+  heroImgClip: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: HERO_INNER_R,
+    overflow: "hidden",
+    backgroundColor: "#0a0a0a",
+    ...(Platform.OS === "ios" ? { borderCurve: "continuous" as const } : {}),
+  },
+  heroBackdropDim: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(8,8,8,0.42)",
+  },
+  heroImg: {
+    width: "100%",
+    height: "100%",
+  },
   tapL: { position: "absolute", left: 0, top: 0, bottom: 0, width: "28%" },
   tapR: { position: "absolute", right: 0, top: 0, bottom: 0, width: "28%" },
-  heroCaption: {
+  heroCaptionWrap: {
     position: "absolute",
     left: 0,
     right: 0,
     bottom: 0,
+    height: 96,
+    justifyContent: "flex-end",
+    borderBottomLeftRadius: HERO_INNER_R,
+    borderBottomRightRadius: HERO_INNER_R,
+    overflow: "hidden",
+  },
+  heroCaption: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    backgroundColor: "rgba(8,8,8,0.72)",
+    alignItems: "flex-end",
+    paddingHorizontal: 16,
+    paddingBottom: 12,
   },
-  heroStyleName: { fontSize: 15, fontWeight: "800", color: colors.textPrimary, flex: 1 },
-  heroCounter: { fontSize: 12, fontWeight: "700", color: colors.textMuted },
-  refInset: {
-    position: "absolute",
-    top: 10,
-    left: 10,
-    alignItems: "center",
-    gap: 3,
-  },
-  refInsetImg: { width: 44, height: 44, borderRadius: 8, borderWidth: 1.5, borderColor: colors.primary + "88" },
-  refInsetTxt: { fontSize: 9, fontWeight: "700", color: colors.textMuted, letterSpacing: 0.5 },
-  dock: { marginTop: 10 },
-  navRow: { flexDirection: "row", alignItems: "center", gap: 4 },
-  navOff: { opacity: 0.25 },
-  strip: { flex: 1 },
-  stripContent: { alignItems: "center", paddingHorizontal: 4 },
-  tab: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    alignItems: "center",
-    minWidth: 56,
-  },
-  tabTxt: { fontSize: 13, fontWeight: "600", color: colors.textMuted },
-  tabTxtOn: { color: colors.primary, fontWeight: "800" },
-  tabTxtReady: { color: colors.textSecondary },
-  tabLine: {
-    marginTop: 5,
-    height: 2,
-    width: "100%",
-    backgroundColor: colors.primary,
-    borderRadius: 1,
-  },
-  customBtn: {
+  heroCaptionLeft: { flex: 1, gap: 2, paddingRight: 10 },
+  heroStyleName: { fontSize: 17, fontWeight: "800", color: colors.textPrimary },
+  heroTagline: { fontSize: 12, fontWeight: "600", color: "rgba(242,242,242,0.72)" },
+  heroCounter: { fontSize: 12, fontWeight: "700", color: "rgba(242,242,242,0.6)", marginBottom: 2 },
+  aiBadge: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    marginTop: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    backgroundColor: colors.primary + "12",
-    borderRadius: 12,
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 9,
+    backgroundColor: "rgba(8,8,8,0.55)",
     borderWidth: 1,
-    borderColor: colors.primary + "55",
+    borderColor: colors.primary + "66",
+    marginBottom: 2,
   },
-  customBtnIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: colors.primary + "22",
+  aiBadgeTxt: { fontSize: 9, fontWeight: "800", color: colors.primary, letterSpacing: 1 },
+  refInset: {
+    position: "absolute",
+    top: 12,
+    left: 12,
+    alignItems: "center",
+    gap: 4,
+  },
+  refInsetImg: {
+    width: 52,
+    height: 52,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: "rgba(255,255,255,0.35)",
+  },
+  refInsetTxt: {
+    fontSize: 8,
+    fontWeight: "800",
+    color: "rgba(242,242,242,0.85)",
+    letterSpacing: 1,
+    backgroundColor: "rgba(8,8,8,0.6)",
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 5,
+    overflow: "hidden",
+  },
+  dock: { flexShrink: 0, marginTop: 10, paddingBottom: 2 },
+  navRow: { flexDirection: "row", alignItems: "center", gap: 2 },
+  navOff: { opacity: 0.25 },
+  strip: { flex: 1 },
+  stripContent: { alignItems: "center", paddingHorizontal: 4, paddingVertical: 4, gap: 8 },
+  chip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 18,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+  },
+  chipOn: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  chipReady: { borderColor: colors.primary + "66" },
+  chipTxt: { fontSize: 12.5, fontWeight: "600", color: colors.textSecondary },
+  chipTxtOn: { color: colors.bg, fontWeight: "800" },
+  chipTxtReady: { color: colors.textPrimary },
+  chipDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: colors.primary,
+  },
+  ctaSlot: { marginTop: 8, minHeight: 46, justifyContent: "center" },
+  tryBtn: {
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: 8,
+    height: 46,
+    borderRadius: 13,
+    backgroundColor: colors.primary,
+    overflow: "hidden",
   },
-  customBtnText: { flex: 1, gap: 1 },
-  customBtnTitle: { fontSize: 14, fontWeight: "800", color: colors.textPrimary },
-  customBtnSub: { fontSize: 11, color: colors.textMuted },
+  tryBtnOff: { opacity: 0.45 },
+  tryBtnTxt: { fontSize: 14, fontWeight: "800", color: colors.bg },
+  saveBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    height: 46,
+    borderRadius: 13,
+    backgroundColor: colors.primary + "14",
+    borderWidth: 1,
+    borderColor: colors.primary + "66",
+  },
+  saveBtnTxt: { fontSize: 14, fontWeight: "800", color: colors.primary },
+  customLink: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    marginTop: 4,
+    paddingVertical: 6,
+  },
+  customLinkTxt: { fontSize: 12.5, fontWeight: "700", color: colors.primary },
   customPanel: {
     marginTop: 8,
     padding: 10,
@@ -428,8 +582,8 @@ const s = StyleSheet.create({
   customRow: { flexDirection: "row", gap: 8 },
   customInput: {
     flex: 1,
-    height: 36,
-    backgroundColor: colors.card,
+    height: 38,
+    backgroundColor: colors.surface,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: colors.cardBorder,
@@ -438,7 +592,7 @@ const s = StyleSheet.create({
     color: colors.textPrimary,
   },
   customGo: {
-    height: 36,
+    height: 38,
     paddingHorizontal: 16,
     borderRadius: 10,
     backgroundColor: colors.primary,

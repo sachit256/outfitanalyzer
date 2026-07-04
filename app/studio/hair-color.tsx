@@ -32,11 +32,11 @@ export default function HairColorScreen() {
   const activeColors = useMemo(() => colorsForFamily(family), [family]);
 
   return (
-    <SafeAreaView style={s.container} edges={["top", "bottom"]}>
+    <SafeAreaView style={s.container}>
       <ScreenHeader
         kicker="STUDIO"
         title="Hair Color"
-        subtitle="Tap sides or swipe shades below"
+        subtitle="Pick a shade, then tap Try on"
         dense
       />
 
@@ -65,7 +65,7 @@ export default function HairColorScreen() {
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
-  body: { flex: 1, paddingHorizontal: 16, paddingBottom: 8 },
+  body: { flex: 1, paddingHorizontal: 16 },
   emptyCard: {
     flex: 1,
     alignItems: "center",

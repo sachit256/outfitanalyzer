@@ -1,8 +1,8 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { loadStylePreferences, buildPrefsPromptSnippet } from "@/lib/stylePreferences";
+import { loadStyleDnaHistory } from "@/lib/styleDna";
 import { supabase } from "@/supabase";
 
-const DNA_KEY = "style_dna_history";
 const WARDROBE_KEY = "wardrobe_items";
 
 export interface WardrobeSummary {
@@ -34,19 +34,16 @@ export interface NotificationUserContext {
 }
 
 export async function buildClientUserContext(userId: string): Promise<NotificationUserContext> {
-  const [prefs, wardrobeRaw, dnaRaw, profileRes, premiumRes] = await Promise.all([
+  const [prefs, wardrobeRaw, dnaHistory, profileRes, premiumRes] = await Promise.all([
     loadStylePreferences(),
     AsyncStorage.getItem(WARDROBE_KEY),
-    AsyncStorage.getItem(DNA_KEY),
+    loadStyleDnaHistory(),
     supabase.from("profiles").select("full_name, last_active_at, timezone").eq("id", userId).maybeSingle(),
     supabase.from("premium_orders").select("id").eq("user_id", userId).eq("status", "paid").limit(1),
   ]);
 
   const wardrobeItems: Array<{ name: string; category: string; color: string; addedAt: string }> =
     wardrobeRaw ? JSON.parse(wardrobeRaw) : [];
-
-  const dnaHistory: Array<{ date: string; rating: number; category: string; color_analysis?: string }> =
-    dnaRaw ? JSON.parse(dnaRaw) : [];
 
   const byCategory: Record<string, number> = {};
   const colors: string[] = [];

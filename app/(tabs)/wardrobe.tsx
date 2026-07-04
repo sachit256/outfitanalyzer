@@ -54,6 +54,7 @@ import { generateObject } from "@rork-ai/toolkit-sdk";
 import { z } from "zod";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import ActionBar from "@/components/ActionBar";
+import { WardrobeIntelligenceCard } from "@/components/WardrobeIntelligence";
 import { useProfile } from "@/context/ProfileContext";
 import colors from "@/constants/colors";
 import {
@@ -1057,25 +1058,27 @@ export default function WardrobeScreen() {
         activeOpacity={0.88}
         onPress={() => setViewItem(item)}
       >
-        <Animated.View style={[styles.tile, { opacity: opacityVal }]}>
-          <View style={styles.tileImgWrap}>
-            <Image
-              source={{ uri: item.imageUri }}
-              style={styles.tileImg}
-              resizeMode="cover"
-            />
-            <View style={styles.tileImgScrim} pointerEvents="none" />
-            <TouchableOpacity
-              style={styles.tileRemove}
-              onPress={() => confirmRemove(item)}
-              hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
-            >
-              <X size={11} color="#fff" strokeWidth={2.5} />
-            </TouchableOpacity>
-          </View>
-          <View style={styles.tileFooter}>
-            <View style={[styles.tileColorDot, { backgroundColor: catTint }]} />
-            <Text style={styles.tileName} numberOfLines={1}>{item.name}</Text>
+        <Animated.View style={[styles.tileShadow, { opacity: opacityVal }]}>
+          <View style={styles.tile}>
+            <View style={styles.tileImgWrap}>
+              <Image
+                source={{ uri: item.imageUri }}
+                style={styles.tileImg}
+                resizeMode="cover"
+              />
+              <View style={styles.tileImgScrim} pointerEvents="none" />
+              <TouchableOpacity
+                style={styles.tileRemove}
+                onPress={() => confirmRemove(item)}
+                hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
+              >
+                <X size={11} color="#fff" strokeWidth={2.5} />
+              </TouchableOpacity>
+            </View>
+            <View style={styles.tileFooter}>
+              <View style={[styles.tileColorDot, { backgroundColor: catTint }]} />
+              <Text style={styles.tileName} numberOfLines={1}>{item.name}</Text>
+            </View>
           </View>
         </Animated.View>
       </TouchableOpacity>
@@ -1091,31 +1094,33 @@ export default function WardrobeScreen() {
         activeOpacity={0.88}
         onPress={() => setStackGroup(sortScanPeers(group))}
       >
-        <Animated.View style={[styles.tile, { opacity: opacityVal }]}>
-          <View style={styles.tileImgWrap}>
-            <Image
-              source={{ uri: photo }}
-              style={styles.tileImg}
-              resizeMode="cover"
-            />
-            <View style={styles.tileImgScrim} pointerEvents="none" />
-            <View style={styles.stackGridBadge}>
-              <Layers size={11} color="#fff" strokeWidth={2.4} />
-              <Text style={styles.stackGridBadgeTxt}>{group.length}</Text>
+        <Animated.View style={[styles.tileShadow, { opacity: opacityVal }]}>
+          <View style={styles.tile}>
+            <View style={styles.tileImgWrap}>
+              <Image
+                source={{ uri: photo }}
+                style={styles.tileImg}
+                resizeMode="cover"
+              />
+              <View style={styles.tileImgScrim} pointerEvents="none" />
+              <View style={styles.stackGridBadge}>
+                <Layers size={11} color="#fff" strokeWidth={2.4} />
+                <Text style={styles.stackGridBadgeTxt}>{group.length}</Text>
+              </View>
+              <TouchableOpacity
+                style={styles.tileRemove}
+                onPress={() => confirmRemoveGroup(group)}
+                hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
+              >
+                <X size={11} color="#fff" strokeWidth={2.5} />
+              </TouchableOpacity>
             </View>
-            <TouchableOpacity
-              style={styles.tileRemove}
-              onPress={() => confirmRemoveGroup(group)}
-              hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
-            >
-              <X size={11} color="#fff" strokeWidth={2.5} />
-            </TouchableOpacity>
-          </View>
-          <View style={styles.tileFooter}>
-            <View style={[styles.tileColorDot, { backgroundColor: colors.primary }]} />
-            <Text style={styles.tileName} numberOfLines={1}>
-              {group.length} pieces
-            </Text>
+            <View style={styles.tileFooter}>
+              <View style={[styles.tileColorDot, { backgroundColor: colors.primary }]} />
+              <Text style={styles.tileName} numberOfLines={1}>
+                {group.length} pieces
+              </Text>
+            </View>
           </View>
         </Animated.View>
       </TouchableOpacity>
@@ -1134,10 +1139,13 @@ export default function WardrobeScreen() {
       filter === "All" ? group : group.filter((p) => p.category === filter);
     const hiddenCount = group.length - visible.length;
     return (
-      <View key={`cluster-${gkey}`} style={styles.clusterCard}>
+      <View key={`cluster-${gkey}`} style={styles.clusterCardShadow}>
+      <View style={styles.clusterCard}>
         <View style={styles.clusterHeader}>
           <View style={styles.clusterHeaderLeft}>
-            <Layers size={12} color={colors.primary} strokeWidth={2.4} />
+            <View style={styles.clusterHeaderIconChip}>
+              <Layers size={12} color={colors.primary} strokeWidth={2.4} />
+            </View>
             <Text style={styles.clusterHeaderTitle}>{group.length} linked pieces</Text>
             <Text style={styles.clusterHeaderSub}>· one photo</Text>
           </View>
@@ -1201,6 +1209,7 @@ export default function WardrobeScreen() {
             </Text>
           </View>
         ) : null}
+      </View>
       </View>
     );
   };
@@ -1704,6 +1713,13 @@ export default function WardrobeScreen() {
           }
         />
 
+        {/* ── Wardrobe Intelligence (rotating insight) ── */}
+        {!loading && items.length > 0 && (
+          <View style={styles.intelWrap}>
+            <WardrobeIntelligenceCard items={items} />
+          </View>
+        )}
+
         {/* ── Initial load ── */}
         {loading && (
           <View style={styles.loadingWrap}>
@@ -1742,11 +1758,6 @@ export default function WardrobeScreen() {
                 );
               })}
             </View>
-            <Text style={styles.viewToggleHint}>
-              {viewMode === "pieces"
-                ? "Every item, even those from group photos"
-                : "Grouped by the photo you scanned"}
-            </Text>
           </View>
         )}
 
@@ -1761,6 +1772,7 @@ export default function WardrobeScreen() {
             {CATEGORIES.map(cat => {
               const active = filter === cat;
               const count = categoryCounts[cat] ?? 0;
+              const dotColor = cat === "All" ? colors.primary : (CAT_COLORS[cat] || colors.primary);
               return (
                 <TouchableOpacity
                   key={cat}
@@ -1768,6 +1780,7 @@ export default function WardrobeScreen() {
                   onPress={() => setFilter(cat)}
                   activeOpacity={0.8}
                 >
+                  <View style={[styles.filterDot, { backgroundColor: active ? colors.bg : dotColor, opacity: active ? 0.5 : 1 }]} />
                   <Text style={[styles.filterText, active && styles.filterTextActive]}>{cat}</Text>
                   <View style={[styles.filterCountBox, active && styles.filterCountBoxActive]}>
                     <Text style={[styles.filterCountTxt, active && styles.filterCountTxtActive]}>
@@ -1832,6 +1845,11 @@ export default function WardrobeScreen() {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.grid}
         >
+          {scanGroups.length > 0 ? (
+            <Text style={styles.sectionLabel}>
+              {viewMode === "pieces" ? "YOUR PIECES" : "YOUR PHOTOS"}
+            </Text>
+          ) : null}
           {scanGroups.length === 0 ? (
             <View style={styles.noFilter}>
               <View style={styles.noFilterIcon}>
@@ -1904,16 +1922,18 @@ const styles = StyleSheet.create({
   scanStatusText:{ fontSize: 13, fontWeight: "700" as const, color: colors.primary, letterSpacing: 1.5 },
   scanSub:       { fontSize: 13, color: colors.textMuted, textAlign: "center", paddingHorizontal: 32 },
 
+  // Wardrobe Intelligence
+  intelWrap: { paddingHorizontal: GRID_HPAD, paddingTop: 10, marginBottom: 2 },
+
   // Add button
   addBtn:    { width: 40, height: 40, borderRadius: 12, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", overflow: "hidden" },
   addBtnGlow:{ position: "absolute", top: 0, left: 0, right: 0, height: "50%", backgroundColor: "rgba(255,255,255,0.15)", borderTopLeftRadius: 12, borderTopRightRadius: 12 },
 
   // View toggle (Pieces / Photos)
   viewToggleWrap: {
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    alignItems: "center",
-    gap: 6,
+    paddingHorizontal: GRID_HPAD,
+    paddingTop: 14,
+    alignItems: "flex-start",
   },
   viewToggleRow: {
     flexDirection: "row",
@@ -1943,16 +1963,11 @@ const styles = StyleSheet.create({
   viewToggleTxtActive: {
     color: colors.bg,
   },
-  viewToggleHint: {
-    fontSize: 11,
-    color: colors.textMuted,
-    textAlign: "center",
-  },
 
   // Filter
-  filterScroll: { flexGrow: 0, flexShrink: 0, marginTop: 8 },
+  filterScroll: { flexGrow: 0, flexShrink: 0, marginTop: 10 },
   filterRow: {
-    paddingHorizontal: 16,
+    paddingHorizontal: GRID_HPAD,
     paddingTop: 4,
     paddingBottom: 10,
     gap: 8,
@@ -1963,7 +1978,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 7,
-    paddingLeft: 14,
+    paddingLeft: 12,
     paddingRight: 6,
     paddingVertical: 7,
     borderRadius: 20,
@@ -1974,7 +1989,12 @@ const styles = StyleSheet.create({
   filterPillActive: {
     backgroundColor: colors.primary,
     borderColor: colors.primary,
+    ...Platform.select({
+      ios: { shadowColor: colors.primary, shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.35, shadowRadius: 6 },
+      android: { elevation: 4 },
+    }),
   },
+  filterDot: { width: 6, height: 6, borderRadius: 3 },
   filterText: { fontSize: 13, fontWeight: "600" as const, color: colors.textSecondary },
   filterTextActive: { color: colors.bg, fontWeight: "800" as const },
   filterCountBox: {
@@ -2128,14 +2148,28 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
     flexGrow: 1,
   },
+  sectionLabel: {
+    fontSize: 10,
+    fontWeight: "800" as const,
+    color: colors.textMuted,
+    letterSpacing: 1.2,
+    marginBottom: 10,
+  },
   gridRow: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: TILE_GAP,
     width: "100%",
   },
-  tile: {
+  tileShadow: {
     width: TILE,
+    borderRadius: 14,
+    ...Platform.select({
+      ios: { shadowColor: "#000", shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.3, shadowRadius: 6 },
+      android: { elevation: 3 },
+    }),
+  },
+  tile: {
     borderRadius: 14,
     backgroundColor: colors.card,
     overflow: "hidden",
@@ -2196,10 +2230,17 @@ const styles = StyleSheet.create({
   piecesList: { gap: 12, width: "100%" },
 
   // Linked cluster card — one photo + tappable rows for each piece
-  clusterCard: {
+  clusterCardShadow: {
     width: "100%",
+    borderRadius: 18,
+    ...Platform.select({
+      ios: { shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.32, shadowRadius: 8 },
+      android: { elevation: 4 },
+    }),
+  },
+  clusterCard: {
     backgroundColor: colors.card,
-    borderRadius: 16,
+    borderRadius: 18,
     overflow: "hidden",
     borderWidth: 1,
     borderColor: colors.cardBorder,
@@ -2217,8 +2258,18 @@ const styles = StyleSheet.create({
   clusterHeaderLeft: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 8,
     flex: 1,
+  },
+  clusterHeaderIconChip: {
+    width: 24,
+    height: 24,
+    borderRadius: 8,
+    backgroundColor: colors.primary + "14",
+    borderWidth: 1,
+    borderColor: colors.primary + "2A",
+    alignItems: "center",
+    justifyContent: "center",
   },
   clusterHeaderTitle: {
     fontSize: 13,
@@ -2251,6 +2302,8 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     backgroundColor: colors.surface,
     position: "relative",
+    borderWidth: 1,
+    borderColor: colors.primary + "22",
   },
   clusterPhotoImg: { width: "100%", height: "100%" },
   clusterPhotoOverlay: {

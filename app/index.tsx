@@ -15,6 +15,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import colors from "@/constants/colors";
 import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/mediaPermissions";
 import { saveAnalysisToCloud } from "@/supabase";
+import { appendStyleDnaEntry } from "@/lib/styleDna";
 
 const ND = Platform.OS !== "web";
 
@@ -157,16 +158,13 @@ export default function LandingScreen() {
     },
     onSuccess: async (data) => {
       try {
-        const raw = await AsyncStorage.getItem("style_dna_history");
-        const history = raw ? JSON.parse(raw) : [];
-        history.push({
+        await appendStyleDnaEntry({
           date: new Date().toISOString(),
           rating: data.analysis.overall_rating,
           category: data.analysis.style_category,
           strengths: data.analysis.strengths,
           color_analysis: data.analysis.color_analysis,
         });
-        await AsyncStorage.setItem("style_dna_history", JSON.stringify(history));
       } catch (_) {}
       if (data.base64) {
         saveAnalysisToCloud(data.base64, data.analysis as Record<string, unknown>).catch(() => {});

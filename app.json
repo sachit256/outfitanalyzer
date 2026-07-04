@@ -76,7 +76,10 @@
           "color": "#C9A84C",
           "sounds": []
         }
-      ]
+      ],
+      "expo-dev-client",
+      "expo-font",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true

@@ -1,13 +1,12 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useState } from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { Fingerprint, ChevronRight } from "lucide-react-native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useFocusEffect } from "@react-navigation/native";
 import { useRouter } from "expo-router";
 import colors from "@/constants/colors";
+import { loadStyleDnaHistory, type StyleDnaEntry } from "@/lib/styleDna";
 
-const DNA_KEY = "style_dna_history";
-
-type Entry = { date: string; rating: number; category: string };
+type Entry = Pick<StyleDnaEntry, "date" | "rating" | "category">;
 
 function getTribe(analyses: Entry[]): string {
   const text = analyses.map((a) => a.category.toLowerCase()).join(" ");
@@ -24,21 +23,20 @@ export default function ProfileDnaPeek() {
   const [tribe, setTribe] = useState<string | null>(null);
   const [count, setCount] = useState(0);
 
-  useEffect(() => {
-    void (async () => {
-      const raw = await AsyncStorage.getItem(DNA_KEY);
-      if (!raw) return;
-      try {
-        const list = JSON.parse(raw) as Entry[];
+  useFocusEffect(
+    useCallback(() => {
+      void (async () => {
+        const list = await loadStyleDnaHistory();
         if (list.length) {
           setCount(list.length);
           setTribe(getTribe(list));
+        } else {
+          setCount(0);
+          setTribe(null);
         }
-      } catch {
-        /* ignore */
-      }
-    })();
-  }, []);
+      })();
+    }, []),
+  );
 
   return (
     <TouchableOpacity

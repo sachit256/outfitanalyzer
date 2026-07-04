@@ -32,11 +32,11 @@ export default function HairTryOnScreen() {
   const activeStyles = stylesForGender(hairGender);
 
   return (
-    <SafeAreaView style={s.container} edges={["top", "bottom"]}>
+    <SafeAreaView style={s.container}>
       <ScreenHeader
         kicker="STUDIO"
         title="Hair Try-On"
-        subtitle="Tap sides or swipe styles below"
+        subtitle="Pick a style, then tap Try on"
         dense
       />
 
@@ -67,7 +67,7 @@ export default function HairTryOnScreen() {
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
-  body: { flex: 1, paddingHorizontal: 16, paddingBottom: 8 },
+  body: { flex: 1, paddingHorizontal: 16 },
   emptyCard: {
     flex: 1,
     alignItems: "center",

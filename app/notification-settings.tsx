@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  View, Text, StyleSheet, ScrollView, Switch, TouchableOpacity, ActivityIndicator,
+  View, Text, StyleSheet, ScrollView, Switch, TouchableOpacity, ActivityIndicator, Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
@@ -15,6 +15,10 @@ import {
   requestNotificationPermissions,
   getPermissionStatus,
 } from "@/lib/notifications/scheduler";
+import {
+  ANDROID_DEV_BUILD_HINT,
+  requiresDevelopmentBuildForNotifications,
+} from "@/lib/notifications/runtime";
 import type { NotificationFrequency } from "@/lib/notifications/types";
 
 const CATEGORY_TOGGLES: { key: keyof import("@/lib/notifications/types").NotificationPreferences; label: string; hint: string }[] = [
@@ -120,6 +124,14 @@ export default function NotificationSettingsScreen() {
             </View>
           </LinearGradient>
         </TouchableOpacity>
+
+        {requiresDevelopmentBuildForNotifications() ? (
+          <View style={s.devBuildBanner}>
+            <Text style={s.devBuildTitle}>Development build required</Text>
+            <Text style={s.devBuildBody}>{ANDROID_DEV_BUILD_HINT}</Text>
+            <Text style={s.devBuildCmd}>Build: bun run build:dev:android</Text>
+          </View>
+        ) : null}
 
         {/* Permission */}
         <View style={s.card}>
@@ -258,6 +270,24 @@ const s = StyleSheet.create({
     backgroundColor: colors.primary + "18",
     alignItems: "center",
     justifyContent: "center",
+  },
+
+  devBuildBanner: {
+    backgroundColor: colors.accent + "18",
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.accent + "55",
+    padding: 14,
+    gap: 6,
+    marginBottom: 4,
+  },
+  devBuildTitle: { fontSize: 14, fontWeight: "800", color: colors.textPrimary },
+  devBuildBody: { fontSize: 12, lineHeight: 18, color: colors.textSecondary },
+  devBuildCmd: {
+    fontSize: 11,
+    fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
+    color: colors.primary,
+    marginTop: 2,
   },
 
   sectionTitle: {

@@ -19,6 +19,7 @@ import { loadStylePreferences, buildPrefsPromptSnippet, StylePreferences, DEFAUL
 import { useProfile } from "@/context/ProfileContext";
 import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/mediaPermissions";
 import { saveAnalysisToCloud } from "@/supabase";
+import { appendStyleDnaEntry } from "@/lib/styleDna";
 
 const ND = Platform.OS !== "web";
 
@@ -193,16 +194,13 @@ export default function AnalyzeTab() {
     },
     onSuccess: async (data) => {
       try {
-        const raw = await AsyncStorage.getItem("style_dna_history");
-        const history = raw ? JSON.parse(raw) : [];
-        history.push({
+        await appendStyleDnaEntry({
           date: new Date().toISOString(),
           rating: data.analysis.overall_rating,
           category: data.analysis.style_category,
           strengths: data.analysis.strengths,
           color_analysis: data.analysis.color_analysis,
         });
-        await AsyncStorage.setItem("style_dna_history", JSON.stringify(history));
       } catch (_) {}
       saveAnalysisToCloud(data.base64, data.analysis as Record<string, unknown>).catch(() => {});
       router.push({

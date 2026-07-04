@@ -20,6 +20,8 @@ import PremiumLockedScreen, { PremiumLoadingScreen } from "@/components/PremiumL
 import MagicalLoader from "@/components/MagicalLoader";
 import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/mediaPermissions";
 import ScreenHeader from "@/components/ScreenHeader";
+import { FadeSlideIn } from "@/components/StudioMotion";
+import { CountUpText, MeterBar, PulsingDot, ScoreRing } from "@/components/ReportVisuals";
 
 const { width: W } = Dimensions.get("window");
 const ND = Platform.OS !== "web";
@@ -174,29 +176,9 @@ const ss = StyleSheet.create({
   secLine:   { flex: 1, height: 1, backgroundColor: colors.separator },
 });
 
-function GlanceCard({ icon, value, label, sub }: { icon: React.ReactNode; value: string; label: string; sub?: string }) {
-  return (
-    <View style={gc.card}>
-      <View style={gc.iconWrap}>{icon}</View>
-      <Text style={gc.value} numberOfLines={1}>{value}</Text>
-      <Text style={gc.label}>{label}</Text>
-      {sub && <Text style={gc.sub}>{sub}</Text>}
-    </View>
-  );
-}
-
-const gc = StyleSheet.create({
-  card:    { backgroundColor: colors.card, borderRadius: 14, padding: 12, alignItems: "center", gap: 5, width: 88, borderWidth: 1, borderColor: colors.cardBorder },
-  iconWrap:{ width: 34, height: 34, borderRadius: 10, backgroundColor: colors.primary + "15", borderWidth: 1, borderColor: colors.primary + "33", alignItems: "center", justifyContent: "center" },
-  value:   { fontSize: 13, fontWeight: "800" as const, color: colors.textPrimary, textAlign: "center" },
-  label:   { fontSize: 9, fontWeight: "700" as const, color: colors.textMuted, letterSpacing: 1, textAlign: "center", textTransform: "uppercase" as const },
-  sub:     { fontSize: 10, color: colors.primary, fontWeight: "600" as const, textAlign: "center" },
-});
-
-function MetricSlider({ label, level }: { label: string; level: number }) {
+function MetricSlider({ label, level, delay = 350 }: { label: string; level: number; delay?: number }) {
   const fill = Math.max(0, Math.min(1, (level - 1) / 9));
   const TRACK_W = (W - PAD * 2 - 32) / 3 - 10;
-  const fillW   = TRACK_W * fill;
 
   const markerColor =
     fill < 0.38 ? "#4ADE80" :
@@ -206,10 +188,8 @@ function MetricSlider({ label, level }: { label: string; level: number }) {
   return (
     <View style={sl.wrap}>
       <Text style={sl.label}>{label}</Text>
-      <View style={[sl.track, { width: TRACK_W }]}>
-        <View style={[sl.fill, { width: fillW, backgroundColor: markerColor }]} />
-        <View style={[sl.dot, { left: Math.max(0, fillW - 5), backgroundColor: markerColor }]} />
-      </View>
+      <CountUpText value={level} delay={delay} style={[sl.level, { color: markerColor }]} suffix="/10" />
+      <MeterBar value01={fill} color={markerColor} height={6} delay={delay} style={{ width: TRACK_W }} />
       <View style={[sl.tickRow, { width: TRACK_W }]}>
         <Text style={sl.tick}>Low</Text>
         <Text style={sl.tick}>Mid</Text>
@@ -222,11 +202,30 @@ function MetricSlider({ label, level }: { label: string; level: number }) {
 const sl = StyleSheet.create({
   wrap:    { alignItems: "center", gap: 6 },
   label:   { fontSize: 10, fontWeight: "700" as const, color: colors.textSecondary, letterSpacing: 0.8 },
-  track:   { height: 6, backgroundColor: colors.surface, borderRadius: 3, overflow: "hidden" as const, position: "relative" as const },
-  fill:    { position: "absolute" as const, left: 0, top: 0, bottom: 0, borderRadius: 3 },
-  dot:     { position: "absolute" as const, top: -3, width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: colors.bg },
+  level:   { fontSize: 15, fontWeight: "800" as const, letterSpacing: -0.3 },
   tickRow: { flexDirection: "row", justifyContent: "space-between" },
   tick:    { fontSize: 9, color: colors.textMuted, fontWeight: "600" as const },
+});
+
+function VitalRing({
+  pct, color, label, sub, delay,
+}: { pct: number; color: string; label: string; sub: string; delay: number }) {
+  return (
+    <View style={vr.col}>
+      <ScoreRing progress={pct / 100} color={color} size={96} stroke={8} delay={delay}>
+        <CountUpText value={pct} suffix="%" delay={delay} style={[vr.pct, { color }]} />
+      </ScoreRing>
+      <Text style={vr.label}>{label}</Text>
+      <Text style={[vr.sub, { color }]}>{sub}</Text>
+    </View>
+  );
+}
+
+const vr = StyleSheet.create({
+  col:   { alignItems: "center", gap: 3, flex: 1 },
+  pct:   { fontSize: 20, fontWeight: "800" as const, letterSpacing: -0.5 },
+  label: { fontSize: 9, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 1.5, marginTop: 5 },
+  sub:   { fontSize: 11, fontWeight: "700" as const },
 });
 
 function RoutineStep({ product, stepLabel, isLast }: { product: string; stepLabel: string; isLast: boolean }) {
@@ -445,7 +444,7 @@ export default function SkinAnalysisScreen() {
         </View>
 
         {/* ── Photos row: Original + Facial Map ── */}
-        <View style={s.photosCard}>
+        <FadeSlideIn dy={14} style={s.photosCard}>
           {/* Original photo */}
           <View style={{ width: ORIG_W }}>
             <Image source={{ uri: photo! }} style={{ width: ORIG_W, height: ORIG_H, borderRadius: 14 }} resizeMode="cover" />
@@ -464,18 +463,18 @@ export default function SkinAnalysisScreen() {
               {/* Annotated photo */}
               <View style={{ width: MAP_W, height: MAP_H, borderRadius: 10, overflow: "hidden" as const, position: "relative" as const }}>
                 <Image source={{ uri: photo! }} style={{ width: MAP_W, height: MAP_H }} resizeMode="cover" />
-                {/* Zone dot overlays */}
+                {/* Zone dot overlays — soft pulse draws the eye to each zone */}
                 {ZONES.map((z) => (
-                  <View key={z.key} style={{
-                    position: "absolute",
-                    top:  MAP_H * z.dotTop  - DOT_R,
-                    left: MAP_W * z.dotLeft - DOT_R,
-                    width: DOT_R * 2, height: DOT_R * 2, borderRadius: DOT_R,
-                    backgroundColor: z.color,
-                    borderWidth: 1.5, borderColor: "rgba(0,0,0,0.5)",
-                    shadowColor: z.color, shadowOffset: { width: 0, height: 0 },
-                    shadowOpacity: 0.9, shadowRadius: 4,
-                  }} />
+                  <PulsingDot
+                    key={z.key}
+                    color={z.color}
+                    size={DOT_R * 2}
+                    style={{
+                      position: "absolute",
+                      top:  MAP_H * z.dotTop  - DOT_R,
+                      left: MAP_W * z.dotLeft - DOT_R,
+                    }}
+                  />
                 ))}
               </View>
 
@@ -498,44 +497,47 @@ export default function SkinAnalysisScreen() {
               </View>
             </View>
           </View>
-        </View>
+        </FadeSlideIn>
 
-        {/* ── At a Glance ── */}
-        <View style={s.section}>
-          <SectionHeader label="AT A GLANCE" icon={<Star size={11} color={colors.primary} strokeWidth={2} />} />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-            <GlanceCard
-              icon={<Droplets size={16} color={colors.primary} strokeWidth={1.8} />}
-              value={result.skin_type}
-              label="Skin Type"
-            />
-            <GlanceCard
-              icon={<CheckCircle2 size={16} color="#4ADE80" strokeWidth={2} />}
-              value={result.overall_condition}
-              label="Condition"
-            />
-            <GlanceCard
-              icon={<Sun size={16} color="#F5C842" strokeWidth={1.8} />}
-              value={result.undertone}
-              label="Undertone"
-            />
-            <GlanceCard
-              icon={<Droplets size={16} color="#60A5FA" strokeWidth={1.8} />}
-              value={`${result.hydration_pct}%`}
-              label="Hydration"
-              sub={result.hydration_label}
-            />
-            <GlanceCard
-              icon={<Shield size={16} color="#A78BFA" strokeWidth={1.8} />}
-              value={`${result.barrier_pct}%`}
-              label="Barrier"
-              sub={result.barrier_label}
-            />
-          </ScrollView>
-        </View>
+        {/* ── Skin Vitals — animated gauges instead of raw numbers ── */}
+        <FadeSlideIn dy={14} delay={70} style={s.section}>
+          <SectionHeader label="SKIN VITALS" icon={<Star size={11} color={colors.primary} strokeWidth={2} />} />
+          <View style={s.vitalsCard}>
+            <View style={s.vitalsRings}>
+              <VitalRing
+                pct={result.hydration_pct}
+                color="#60A5FA"
+                label="HYDRATION"
+                sub={result.hydration_label}
+                delay={350}
+              />
+              <VitalRing
+                pct={result.barrier_pct}
+                color="#A78BFA"
+                label="BARRIER"
+                sub={result.barrier_label}
+                delay={450}
+              />
+            </View>
+            <View style={s.vitalsDivider} />
+            <View style={s.vitalsInfoRow}>
+              {[
+                { icon: <Droplets size={14} color={colors.primary} strokeWidth={2} />, label: "TYPE", value: result.skin_type },
+                { icon: <CheckCircle2 size={14} color="#4ADE80" strokeWidth={2} />, label: "CONDITION", value: result.overall_condition },
+                { icon: <Sun size={14} color="#F5C842" strokeWidth={2} />, label: "UNDERTONE", value: result.undertone },
+              ].map((item) => (
+                <View key={item.label} style={s.vitalInfoCol}>
+                  {item.icon}
+                  <Text style={s.vitalInfoLabel}>{item.label}</Text>
+                  <Text style={s.vitalInfoValue} numberOfLines={2}>{item.value}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        </FadeSlideIn>
 
         {/* ── Concerns ── */}
-        <View style={s.section}>
+        <FadeSlideIn dy={14} delay={130} style={s.section}>
           <SectionHeader label="CONCERNS" icon={<AlertTriangle size={11} color={colors.accent} strokeWidth={2} />} />
           <View style={s.concernsRow}>
             {result.concerns.map((c, i) => (
@@ -545,20 +547,20 @@ export default function SkinAnalysisScreen() {
               </View>
             ))}
           </View>
-        </View>
+        </FadeSlideIn>
 
         {/* ── Metric sliders ── */}
-        <View style={[s.section, s.slidersCard]}>
+        <FadeSlideIn dy={14} delay={190} style={[s.section, s.slidersCard]}>
           <SectionHeader label="SKIN METRICS" />
           <View style={s.slidersRow}>
-            <MetricSlider label="TEXTURE"     level={result.texture_level} />
-            <MetricSlider label="PORES"       level={result.pores_level} />
-            <MetricSlider label="SENSITIVITY" level={result.sensitivity_level} />
+            <MetricSlider label="TEXTURE"     level={result.texture_level} delay={400} />
+            <MetricSlider label="PORES"       level={result.pores_level} delay={500} />
+            <MetricSlider label="SENSITIVITY" level={result.sensitivity_level} delay={600} />
           </View>
-        </View>
+        </FadeSlideIn>
 
         {/* ── Current vs Target Balance ── */}
-        <View style={s.section}>
+        <FadeSlideIn dy={14} delay={250} style={s.section}>
           <SectionHeader label="CURRENT VS TARGET BALANCE" icon={<ChevronRight size={11} color={colors.primary} strokeWidth={2} />} />
           <View style={s.balanceCard}>
             <View style={s.balanceGlow} />
@@ -592,10 +594,10 @@ export default function SkinAnalysisScreen() {
               ))}
             </View>
           </View>
-        </View>
+        </FadeSlideIn>
 
         {/* ── Personalised Routine ── */}
-        <View style={s.section}>
+        <FadeSlideIn dy={14} delay={310} style={s.section}>
           <SectionHeader label="PERSONALISED ROUTINE" icon={<Droplets size={11} color={colors.primary} strokeWidth={2} />} />
 
           {/* AM */}
@@ -623,10 +625,10 @@ export default function SkinAnalysisScreen() {
               ))}
             </ScrollView>
           </View>
-        </View>
+        </FadeSlideIn>
 
         {/* ── Avoid / Caution ── */}
-        <View style={s.section}>
+        <FadeSlideIn dy={14} delay={370} style={s.section}>
           <SectionHeader label="AVOID / CAUTION" icon={<AlertTriangle size={11} color={colors.accent} strokeWidth={2} />} />
           <View style={s.avoidGrid}>
             {result.avoid_list.map((item, i) => (
@@ -638,10 +640,10 @@ export default function SkinAnalysisScreen() {
               </View>
             ))}
           </View>
-        </View>
+        </FadeSlideIn>
 
         {/* ── Expert Notes ── */}
-        <View style={s.section}>
+        <FadeSlideIn dy={14} delay={430} style={s.section}>
           <SectionHeader label="EXPERT NOTES" icon={<Crown size={11} color={colors.primary} strokeWidth={2} />} />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingRight: 16 }}>
             {result.expert_notes.map((note, i) => (
@@ -654,7 +656,7 @@ export default function SkinAnalysisScreen() {
               </View>
             ))}
           </ScrollView>
-        </View>
+        </FadeSlideIn>
 
         {/* ── Reset ── */}
         <TouchableOpacity style={s.resetBtn} onPress={reset} activeOpacity={0.7}>
@@ -782,6 +784,15 @@ const s = StyleSheet.create({
   zoneDot:  { width: 7, height: 7, borderRadius: 4, marginTop: 3, flexShrink: 0 },
   zoneName: { fontSize: 8, fontWeight: "800" as const, color: colors.textSecondary, letterSpacing: 0.8 },
   zoneNote: { fontSize: 8, color: colors.textMuted, lineHeight: 11, marginTop: 1 },
+
+  // Skin vitals
+  vitalsCard:     { backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.cardBorder, padding: 16, gap: 14 },
+  vitalsRings:    { flexDirection: "row", justifyContent: "space-around" },
+  vitalsDivider:  { height: 1, backgroundColor: colors.separator },
+  vitalsInfoRow:  { flexDirection: "row" },
+  vitalInfoCol:   { flex: 1, alignItems: "center", gap: 4, paddingHorizontal: 4 },
+  vitalInfoLabel: { fontSize: 8, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 1.2 },
+  vitalInfoValue: { fontSize: 12, fontWeight: "700" as const, color: colors.textPrimary, textAlign: "center" },
 
   // Concerns
   concernsRow:  { flexDirection: "row", flexWrap: "wrap", gap: 8 },

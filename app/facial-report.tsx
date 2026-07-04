@@ -7,24 +7,26 @@ import {
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import {
-  Camera, Crown, Check, ChevronRight,
+  Camera, Crown, Check, ChevronRight, ChevronDown,
   ImagePlus, RotateCcw, TrendingUp, AlertCircle,
   Scissors, Droplets, Eye, User, Aperture, Smile, CircleUser, ClipboardList, ScanFace,
 } from "lucide-react-native";
 import ScreenHeader from "@/components/ScreenHeader";
 import { generateObject } from "@rork-ai/toolkit-sdk";
 import { z } from "zod";
-import { useMutation } from "@tanstack/react-query";
 import colors from "@/constants/colors";
 import { usePremium } from "@/context/PremiumContext";
 import PremiumPaywallModal from "@/components/PremiumPaywallModal";
 import PremiumLockedScreen, { PremiumLoadingScreen } from "@/components/PremiumLockedScreen";
 import MagicalLoader from "@/components/MagicalLoader";
 import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/mediaPermissions";
+import { FadeSlideIn } from "@/components/StudioMotion";
+import { CountUpText, MeterBar, RadarChart, ScoreRing } from "@/components/ReportVisuals";
 
 const { width: SCREEN_W } = Dimensions.get("window");
 const ND = Platform.OS !== "web";
 const { width: W } = Dimensions.get("window");
+const RADAR_SIZE = Math.min(SCREEN_W - 64, 310);
 
 // ── Schema ────────────────────────────────────────────────────────────────────
 
@@ -108,7 +110,7 @@ function overallLabel(score: number): string {
   return "Room to Grow";
 }
 
-// ── Category icon map ─────────────────────────────────────────────────────────
+// ── Category icon + short-label maps ──────────────────────────────────────────
 
 const CATEGORY_ICONS: Record<string, any> = {
   "Symmetry":                   Aperture,
@@ -124,6 +126,25 @@ const CATEGORY_ICONS: Record<string, any> = {
   "Photogenic Potential":       Camera,
 };
 
+/** Compact axis labels for the radar chart. */
+const CATEGORY_SHORT: Record<string, string> = {
+  "Symmetry":                    "Symmetry",
+  "Facial Thirds & Proportions": "Thirds",
+  "Eye Area":                    "Eyes",
+  "Nose Harmony":                "Nose",
+  "Lips":                        "Lips",
+  "Jawline & Chin":              "Jawline",
+  "Cheekbone Structure":         "Cheeks",
+  "Skin Quality":                "Skin",
+  "Hair & Grooming":             "Hair",
+  "Overall Facial Harmony":      "Harmony",
+  "Photogenic Potential":        "Photo",
+};
+
+function shortLabel(name: string): string {
+  return CATEGORY_SHORT[name] ?? name.split(" ")[0];
+}
+
 const REC_ICONS: Record<string, any> = {
   "Grooming & Hair":  Scissors,
   "Skincare":         Droplets,
@@ -133,46 +154,48 @@ const REC_ICONS: Record<string, any> = {
   "Photo Presentation": Camera,
 };
 
-// ── Category Score Card ───────────────────────────────────────────────────────
+// ── Feature row (tap to expand the description) ───────────────────────────────
 
-function CategoryCard({ name, score, description }: { name: string; score: number; description: string }) {
+function FeatureRow({
+  name, score, description, index,
+}: { name: string; score: number; description: string; index: number }) {
+  const [open, setOpen] = useState(false);
   const color = scoreColor(score);
   const Icon  = CATEGORY_ICONS[name] ?? ClipboardList;
-  const barW  = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    Animated.timing(barW, { toValue: score / 10, duration: 700, delay: 200, useNativeDriver: false }).start();
-  }, [score]);
-
-  const width = barW.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] });
 
   return (
-    <View style={cc.card}>
-      <View style={cc.top}>
-        <View style={[cc.iconWrap, { backgroundColor: color + "18", borderColor: color + "33" }]}>
-          <Icon size={14} color={color} strokeWidth={1.8} />
+    <TouchableOpacity style={fr.row} onPress={() => setOpen(o => !o)} activeOpacity={0.7}>
+      <View style={fr.head}>
+        <View style={[fr.iconWrap, { backgroundColor: color + "18", borderColor: color + "33" }]}>
+          <Icon size={13} color={color} strokeWidth={1.8} />
         </View>
-        <Text style={[cc.score, { color }]}>{score.toFixed(1)}<Text style={cc.scoreOf}>/10</Text></Text>
+        <Text style={fr.name} numberOfLines={1}>{name}</Text>
+        <Text style={[fr.score, { color }]}>{score.toFixed(1)}</Text>
+        <ChevronDown
+          size={13}
+          color={colors.textMuted}
+          strokeWidth={2}
+          style={{ transform: [{ rotate: open ? "180deg" : "0deg" }] }}
+        />
       </View>
-      <Text style={cc.name}>{name}</Text>
-      <View style={cc.track}>
-        <Animated.View style={[cc.fill, { width, backgroundColor: color }]} />
-      </View>
-      <Text style={cc.desc} numberOfLines={2}>{description}</Text>
-    </View>
+      <MeterBar value01={score / 10} color={color} height={4} delay={300 + index * 60} style={fr.bar} />
+      {open && (
+        <FadeSlideIn dy={4}>
+          <Text style={fr.desc}>{description}</Text>
+        </FadeSlideIn>
+      )}
+    </TouchableOpacity>
   );
 }
 
-const cc = StyleSheet.create({
-  card:    { flex: 1, backgroundColor: colors.card, borderRadius: 14, padding: 12, borderWidth: 1, borderColor: colors.cardBorder, gap: 5 },
-  top:     { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  iconWrap:{ width: 28, height: 28, borderRadius: 9, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  score:   { fontSize: 22, fontWeight: "800" as const, letterSpacing: -0.5 },
-  scoreOf: { fontSize: 11, fontWeight: "600" as const, color: colors.textMuted },
-  name:    { fontSize: 11, fontWeight: "700" as const, color: colors.textPrimary, letterSpacing: 0.2 },
-  track:   { height: 3, backgroundColor: colors.cardBorder, borderRadius: 2, overflow: "hidden" },
-  fill:    { height: 3, borderRadius: 2 },
-  desc:    { fontSize: 10, color: colors.textMuted, lineHeight: 14 },
+const fr = StyleSheet.create({
+  row:     { paddingVertical: 10, gap: 7, borderBottomWidth: 1, borderBottomColor: colors.separator },
+  head:    { flexDirection: "row", alignItems: "center", gap: 9 },
+  iconWrap:{ width: 26, height: 26, borderRadius: 8, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  name:    { flex: 1, fontSize: 12.5, fontWeight: "700" as const, color: colors.textPrimary },
+  score:   { fontSize: 15, fontWeight: "800" as const, letterSpacing: -0.3 },
+  bar:     { marginLeft: 35 },
+  desc:    { fontSize: 11.5, color: colors.textSecondary, lineHeight: 16, marginLeft: 35 },
 });
 
 // ── Recommendation Card ───────────────────────────────────────────────────────
@@ -207,57 +230,47 @@ const rc = StyleSheet.create({
   tip:     { flex: 1, fontSize: 11, color: colors.textSecondary, lineHeight: 16 },
 });
 
-// ── Overall Score Hero ────────────────────────────────────────────────────────
+// ── Overall Score Hero — photo + animated ring gauge ─────────────────────────
 
-function ScoreHero({ score, label, description }: { score: number; label: string; description: string }) {
-  const color   = scoreColor(score);
-  const scaleAnim = useRef(new Animated.Value(0.4)).current;
-
-  useEffect(() => {
-    Animated.spring(scaleAnim, { toValue: 1, useNativeDriver: ND, speed: 8, bounciness: 12 }).start();
-  }, []);
+function ScoreHero({
+  photo, score, label, description,
+}: { photo: string; score: number; label: string; description: string }) {
+  const color = scoreColor(score);
 
   return (
     <View style={sh.wrap}>
+      <View style={sh.glow} />
       <View style={sh.inner}>
-        <View style={sh.left}>
-          <Text style={sh.reportLabel}>FACIAL AESTHETICS REPORT</Text>
-          <Text style={sh.assessLabel}>OBJECTIVE ATTRACTIVENESS-POTENTIAL ASSESSMENT</Text>
-          <View style={sh.verdict}>
-            <Text style={sh.verdictTxt}>{label}</Text>
-          </View>
-          <Text style={sh.description}>{description}</Text>
-        </View>
-        <View style={sh.scoreBox}>
-          <Text style={sh.scoreBoxLabel}>OVERALL</Text>
-          <Animated.Text style={[sh.scoreNum, { color, transform: [{ scale: scaleAnim }] }]}>
-            {score.toFixed(1)}
-          </Animated.Text>
-          <Text style={sh.scoreOf}>/10</Text>
+        <Image source={{ uri: photo }} style={sh.photo} resizeMode="cover" />
+        <View style={sh.gauge}>
+          <ScoreRing progress={score / 10} color={color} size={124} stroke={10}>
+            <View style={sh.gaugeCenter}>
+              <CountUpText value={score} decimals={1} style={[sh.scoreNum, { color }]} />
+              <Text style={sh.scoreOf}>/10</Text>
+            </View>
+          </ScoreRing>
           <View style={[sh.labelPill, { backgroundColor: color + "18", borderColor: color + "44" }]}>
             <Text style={[sh.labelPillTxt, { color }]}>{label}</Text>
           </View>
         </View>
       </View>
+      <Text style={sh.description}>{description}</Text>
     </View>
   );
 }
 
 const sh = StyleSheet.create({
-  wrap:        { backgroundColor: colors.card, borderRadius: 20, borderWidth: 1, borderColor: colors.primary + "33", overflow: "hidden", marginBottom: 16 },
-  inner:       { padding: 18, flexDirection: "row", gap: 14, alignItems: "flex-start" },
-  left:        { flex: 1, gap: 8 },
-  reportLabel: { fontSize: 15, fontWeight: "800" as const, color: colors.textPrimary, letterSpacing: -0.3 },
-  assessLabel: { fontSize: 9, fontWeight: "600" as const, color: colors.textMuted, letterSpacing: 0.5 },
-  verdict:     { alignSelf: "flex-start", backgroundColor: colors.primary + "15", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1, borderColor: colors.primary + "33" },
-  verdictTxt:  { fontSize: 11, fontWeight: "700" as const, color: colors.primary },
+  wrap:        { backgroundColor: colors.card, borderRadius: 20, borderWidth: 1, borderColor: colors.primary + "33", overflow: "hidden", padding: 16, gap: 12 },
+  glow:        { ...StyleSheet.absoluteFillObject, backgroundColor: colors.primary, opacity: 0.04 },
+  inner:       { flexDirection: "row", alignItems: "center", justifyContent: "space-around", gap: 14 },
+  photo:       { width: 108, height: 138, borderRadius: 16, backgroundColor: "#0a0a0a", borderWidth: 1, borderColor: colors.cardBorder },
+  gauge:       { alignItems: "center", gap: 10 },
+  gaugeCenter: { alignItems: "center" },
+  scoreNum:    { fontSize: 32, fontWeight: "900" as const, letterSpacing: -1.2 },
+  scoreOf:     { fontSize: 11, color: colors.textMuted, fontWeight: "600" as const, marginTop: -2 },
+  labelPill:   { borderRadius: 9, paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1 },
+  labelPillTxt:{ fontSize: 10, fontWeight: "800" as const, letterSpacing: 0.5 },
   description: { fontSize: 12, color: colors.textSecondary, lineHeight: 18 },
-  scoreBox:    { alignItems: "center", gap: 2, minWidth: 80 },
-  scoreBoxLabel:{ fontSize: 8, fontWeight: "700" as const, color: colors.textMuted, letterSpacing: 1 },
-  scoreNum:    { fontSize: 52, fontWeight: "900" as const, letterSpacing: -2, lineHeight: 56 },
-  scoreOf:     { fontSize: 14, color: colors.textMuted, fontWeight: "600" as const, marginTop: -6 },
-  labelPill:   { borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, borderWidth: 1, marginTop: 4 },
-  labelPillTxt:{ fontSize: 9, fontWeight: "800" as const, letterSpacing: 0.5 },
 });
 
 // ── Section header ────────────────────────────────────────────────────────────
@@ -395,7 +408,7 @@ Be specific to what you actually see. Do not be generic. Be objective, professio
         schema: reportSchema,
       });
       setReport(result);
-    } catch (e: any) {
+    } catch {
       setError("Analysis failed. Please try with a clearer front-facing photo.");
     } finally {
       setGenerating(false);
@@ -440,64 +453,78 @@ Be specific to what you actually see. Do not be generic. Be objective, professio
         // ── Report results ─────────────────────────────────────────────────
         <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
 
-          {/* Photo + Overall Score */}
-          <View style={s.photoReportRow}>
-            <View style={s.reportPhotoWrap}>
-              <Image source={{ uri: photo! }} style={s.reportPhoto} resizeMode="contain" />
-            </View>
+          {/* Photo + animated overall gauge */}
+          <FadeSlideIn dy={14} style={s.section}>
             <ScoreHero
+              photo={photo!}
               score={report.overallScore}
               label={report.overallLabel || overallLabel(report.overallScore)}
               description={report.overallDescription}
             />
-          </View>
+          </FadeSlideIn>
 
-          {/* Category Scores */}
-          <View style={s.section}>
-            <SectionHead label="CATEGORY SCORES" icon={ClipboardList} />
-            <View style={s.categoryGrid}>
+          {/* Feature radar — the whole report in one picture */}
+          <FadeSlideIn dy={14} delay={90} style={s.section}>
+            <SectionHead label="FEATURE RADAR" icon={Aperture} />
+            <View style={s.radarCard}>
+              <RadarChart
+                size={RADAR_SIZE}
+                labels={report.categories.map((c) => shortLabel(c.name))}
+                values={report.categories.map((c) => c.score / 10)}
+              />
+              <Text style={s.radarHint}>The fuller the shape, the stronger the feature</Text>
+            </View>
+          </FadeSlideIn>
+
+          {/* Feature breakdown — tap a row for its note */}
+          <FadeSlideIn dy={14} delay={170} style={s.section}>
+            <SectionHead label="FEATURE BREAKDOWN" icon={ClipboardList} />
+            <View style={s.breakdownCard}>
               {report.categories.map((cat, i) => (
-                <View key={i} style={s.categoryCell}>
-                  <CategoryCard
-                    name={cat.name}
-                    score={cat.score}
-                    description={cat.description}
-                  />
+                <FeatureRow
+                  key={cat.name + i}
+                  name={cat.name}
+                  score={cat.score}
+                  description={cat.description}
+                  index={i}
+                />
+              ))}
+              <Text style={s.breakdownHint}>Tap any feature to read the analyst&apos;s note</Text>
+            </View>
+          </FadeSlideIn>
+
+          {/* Strengths */}
+          <FadeSlideIn dy={14} delay={240} style={s.section}>
+            <SectionHead label="STRENGTHS" icon={Check} color={colors.success} />
+            <View style={s.listCard}>
+              {report.strengths.map((item, i) => (
+                <View key={i} style={s.listRow}>
+                  <View style={[s.listIcon, { backgroundColor: colors.success + "18" }]}>
+                    <Check size={11} color={colors.success} strokeWidth={2.5} />
+                  </View>
+                  <Text style={s.listTxt}>{item}</Text>
                 </View>
               ))}
             </View>
-          </View>
+          </FadeSlideIn>
 
-          {/* Strengths + Areas */}
-          <View style={s.section}>
-            <View style={s.twoCol}>
-              <View style={s.halfCol}>
-                <SectionHead label="STRENGTHS" icon={Check} color={colors.success} />
-                <View style={s.listCard}>
-                  {report.strengths.map((item, i) => (
-                    <View key={i} style={s.listRow}>
-                      <View style={[s.listDot, { backgroundColor: colors.success }]} />
-                      <Text style={s.listTxt}>{item}</Text>
-                    </View>
-                  ))}
+          {/* Focus areas */}
+          <FadeSlideIn dy={14} delay={300} style={s.section}>
+            <SectionHead label="FOCUS AREAS" icon={TrendingUp} color={colors.warning} />
+            <View style={s.listCard}>
+              {report.areasForImprovement.map((item, i) => (
+                <View key={i} style={s.listRow}>
+                  <View style={[s.listIcon, { backgroundColor: colors.warning + "18" }]}>
+                    <TrendingUp size={11} color={colors.warning} strokeWidth={2.5} />
+                  </View>
+                  <Text style={s.listTxt}>{item}</Text>
                 </View>
-              </View>
-              <View style={s.halfCol}>
-                <SectionHead label="IMPROVE" icon={TrendingUp} color={colors.warning} />
-                <View style={s.listCard}>
-                  {report.areasForImprovement.map((item, i) => (
-                    <View key={i} style={s.listRow}>
-                      <View style={[s.listDot, { backgroundColor: colors.warning }]} />
-                      <Text style={s.listTxt}>{item}</Text>
-                    </View>
-                  ))}
-                </View>
-              </View>
+              ))}
             </View>
-          </View>
+          </FadeSlideIn>
 
           {/* Recommendations */}
-          <View style={s.section}>
+          <FadeSlideIn dy={14} delay={360} style={s.section}>
             <SectionHead label="RECOMMENDATIONS" icon={ChevronRight} />
             <View style={s.categoryGrid}>
               {report.recommendations.map((rec, i) => (
@@ -506,16 +533,16 @@ Be specific to what you actually see. Do not be generic. Be objective, professio
                 </View>
               ))}
             </View>
-          </View>
+          </FadeSlideIn>
 
           {/* Assessment Summary */}
-          <View style={s.section}>
+          <FadeSlideIn dy={14} delay={420} style={s.section}>
             <SectionHead label="ASSESSMENT SUMMARY" icon={ClipboardList} />
             <View style={s.summaryCard}>
               <View style={s.summaryGlow} />
               <Text style={s.summaryTxt}>{report.assessmentSummary}</Text>
             </View>
-          </View>
+          </FadeSlideIn>
 
           {/* Disclaimer */}
           <View style={s.disclaimer}>
@@ -651,13 +678,6 @@ const s = StyleSheet.create({
   premiumBadge: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.primary + "15", borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6, borderWidth: 1, borderColor: colors.primary + "33" },
   premiumBadgeTxt: { fontSize: 9, fontWeight: "800" as const, color: colors.primary, letterSpacing: 0.8 },
 
-  center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 32, gap: 16 },
-  lockIconWrap: { width: 90, height: 90, borderRadius: 28, backgroundColor: colors.card, borderWidth: 1.5, borderColor: colors.primary + "44", alignItems: "center", justifyContent: "center" },
-  lockTitle:   { fontSize: 22, fontWeight: "800" as const, color: colors.textPrimary },
-  lockSub:     { fontSize: 14, color: colors.textMuted, textAlign: "center", lineHeight: 22 },
-  unlockBtn:   { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.primary, borderRadius: 14, paddingHorizontal: 28, paddingVertical: 14 },
-  unlockBtnTxt:{ fontSize: 15, fontWeight: "800" as const, color: colors.bg },
-
   // Upload flow
   scrollCenter: { paddingHorizontal: 16, paddingTop: 20, paddingBottom: 40, gap: 16 },
   introCard:    { backgroundColor: colors.card, borderRadius: 20, padding: 20, alignItems: "center", gap: 10, borderWidth: 1, borderColor: colors.primary + "33", overflow: "hidden" as const },
@@ -703,21 +723,21 @@ const s = StyleSheet.create({
   generateBtnTxtDisabled:{ color: colors.textMuted },
 
   // Results flow
-  scroll:        { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 40, gap: 0 },
-  photoReportRow:{ marginBottom: 16, gap: 12 },
-  reportPhotoWrap:{ width: "100%", aspectRatio: 4 / 5, maxHeight: 380, borderRadius: 20, overflow: "hidden" as const, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: "#0a0a0a", alignItems: "center", justifyContent: "center" },
-  reportPhoto:   { width: "100%", height: "100%" },
-  section:       { marginBottom: 20 },
+  scroll:  { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 40 },
+  section: { marginBottom: 20 },
+
+  radarCard: { backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.cardBorder, alignItems: "center", paddingVertical: 14, gap: 4 },
+  radarHint: { fontSize: 10, color: colors.textMuted, fontStyle: "italic" as const },
+
+  breakdownCard: { backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, borderColor: colors.cardBorder, paddingHorizontal: 14, paddingTop: 2, paddingBottom: 10 },
+  breakdownHint: { fontSize: 10, color: colors.textMuted, fontStyle: "italic" as const, textAlign: "center", marginTop: 10 },
 
   categoryGrid:{ flexDirection: "row", flexWrap: "wrap" as const, gap: 10 },
   categoryCell:{ width: (SCREEN_W - 32 - 10) / 2 },
 
-  twoCol:  { flexDirection: "row", gap: 10 },
-  halfCol: { flex: 1 },
-
-  listCard: { backgroundColor: colors.card, borderRadius: 14, padding: 12, borderWidth: 1, borderColor: colors.cardBorder, gap: 8 },
-  listRow:  { flexDirection: "row", gap: 8, alignItems: "flex-start" },
-  listDot:  { width: 6, height: 6, borderRadius: 3, marginTop: 5, flexShrink: 0 },
+  listCard: { backgroundColor: colors.card, borderRadius: 14, padding: 14, borderWidth: 1, borderColor: colors.cardBorder, gap: 10 },
+  listRow:  { flexDirection: "row", gap: 10, alignItems: "flex-start" },
+  listIcon: { width: 20, height: 20, borderRadius: 7, alignItems: "center", justifyContent: "center", marginTop: 1, flexShrink: 0 },
   listTxt:  { flex: 1, fontSize: 12, color: colors.textSecondary, lineHeight: 17 },
 
   summaryCard: { backgroundColor: colors.card, borderRadius: 16, padding: 18, borderWidth: 1, borderColor: colors.primary + "33", overflow: "hidden" as const },

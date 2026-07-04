@@ -5,20 +5,14 @@ import {
 } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { ScanLine, Star, Shirt, TrendingUp, Lock, ChevronRight, Fingerprint, Info, Tag, Palette, BarChart2 } from "lucide-react-native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import ActionBar from "@/components/ActionBar";
 import colors from "@/constants/colors";
 import { loadStylePreferences, StylePreferences, DEFAULT_PREFS, hasPreferences, COLOUR_OPTIONS } from "@/lib/stylePreferences";
+import { loadStyleDnaHistory, discardStaleDnaCache, type StyleDnaEntry } from "@/lib/styleDna";
 
 const ND = Platform.OS !== "web";
 
-type StoredAnalysis = {
-  date: string;
-  rating: number;
-  category: string;
-  strengths: string[];
-  color_analysis: string;
-};
+type StoredAnalysis = StyleDnaEntry;
 
 const TRIBE_DESCRIPTIONS: Record<string, string> = {
   "Quiet Luxury":     "Understated elegance with premium fabrics and minimal branding.",
@@ -94,11 +88,12 @@ export default function DNAScreen() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [raw, p] = await Promise.all([
-        AsyncStorage.getItem("style_dna_history"),
+      await discardStaleDnaCache();
+      const [history, p] = await Promise.all([
+        loadStyleDnaHistory(),
         loadStylePreferences(),
       ]);
-      setAnalyses(raw ? JSON.parse(raw) : []);
+      setAnalyses(history);
       setPrefs(p);
     } catch { setAnalyses([]); }
     setLoading(false);

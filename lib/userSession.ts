@@ -11,6 +11,7 @@ export const WARDROBE_OWNER_KEY = "wardrobe_cache_user_id";
 
 export const AUTH_USER_KEY = "auth_user";
 export const DNA_KEY = "style_dna_history";
+export const DNA_OWNER_KEY = "style_dna_cache_user_id";
 
 const NOTIF_LAST_SEEN_KEY = "notif_last_seen_v1";
 
@@ -30,6 +31,7 @@ const USER_ASYNC_KEYS = [
   WARDROBE_KEY,
   WARDROBE_OWNER_KEY,
   DNA_KEY,
+  DNA_OWNER_KEY,
   STYLE_PREFS_KEY,
   HAIR_GENDER_KEY,
   NOTIF_LAST_SEEN_KEY,
