@@ -6,7 +6,7 @@ import {
 import * as ImagePicker from "expo-image-picker";
 import * as MediaLibrary from "expo-media-library";
 import * as FileSystem from "expo-file-system";
-import { useFocusEffect } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   Crown, Image as ImageIcon, Camera, ExternalLink,
@@ -21,6 +21,8 @@ import { stripRorkWatermark } from "@/lib/rorkWatermark";
 import { z } from "zod";
 import ScreenHeader from "@/components/ScreenHeader";
 import MagicalLoader from "@/components/MagicalLoader";
+import PremiumPaywallModal from "@/components/PremiumPaywallModal";
+import { usePremium } from "@/context/PremiumContext";
 import colors from "@/constants/colors";
 import { loadStylePreferences, buildPrefsPromptSnippet, StylePreferences, DEFAULT_PREFS } from "@/lib/stylePreferences";
 import {
@@ -383,6 +385,13 @@ export default function CelebrityScreen() {
   const [tryOnResult, setTryOnResult] = useState<TryOnResult | null>(null);
   const [tryOnImage, setTryOnImage] = useState<string | null>(null);
   const [showAfter, setShowAfter] = useState(true);
+  const { isPremium, loading: premiumLoading } = usePremium();
+  const [showPaywall, setShowPaywall] = useState(false);
+
+  // In-screen guard — the Studio router also gates this, but deep links land here directly.
+  useEffect(() => {
+    if (!premiumLoading && !isPremium) setShowPaywall(true);
+  }, [premiumLoading, isPremium]);
 
   const camScale = useRef(new Animated.Value(1)).current;
   const galScale = useRef(new Animated.Value(1)).current;
@@ -933,6 +942,15 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
           </TouchableOpacity>
         </View>
       )}
+
+      <PremiumPaywallModal
+        visible={showPaywall}
+        onClose={() => {
+          setShowPaywall(false);
+          if (!isPremium) router.back();
+        }}
+        onSuccess={() => setShowPaywall(false)}
+      />
 
       <MagicalLoader text="Identifying celebrity look & finding dupes..." fullScreen visible={mutation.isPending} />
     </SafeAreaView>

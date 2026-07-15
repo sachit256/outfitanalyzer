@@ -43,6 +43,8 @@ import * as Sharing from "expo-sharing";
 import * as MediaLibrary from "expo-media-library";
 import * as FileSystem from "expo-file-system";
 import MagicalLoader from "@/components/MagicalLoader";
+import PremiumPaywallModal from "@/components/PremiumPaywallModal";
+import { usePremium } from "@/context/PremiumContext";
 import colors from "@/constants/colors";
 import { stashEnhancementsPayload } from "@/lib/enhancementsHandoff";
 import { ensureSaveToGalleryPermission } from "@/lib/mediaPermissions";
@@ -102,6 +104,8 @@ export default function ResultsScreen() {
   const [activeImage, setActiveImage] = useState<string>("");
   const [selectedLook, setSelectedLook] = useState<GeneratedLook | null>(null);
   const [heroIntrinsic, setHeroIntrinsic] = useState<{ w: number; h: number } | null>(null);
+  const [showPaywall, setShowPaywall] = useState(false);
+  const { isPremium } = usePremium();
   const scrollRef = useRef<ScrollView>(null);
 
   const analysis = useMemo(() => {
@@ -226,6 +230,15 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
   const scoreColor = ratingColor(analysis.overall_rating);
   const isLoading = promptMutation.isPending;
 
+  const submitPrompt = () => {
+    if (!promptText.trim() || !cachedBase64) return;
+    if (!isPremium) {
+      setShowPaywall(true);
+      return;
+    }
+    promptMutation.mutate({ userPrompt: promptText.trim(), imageBase64: cachedBase64 });
+  };
+
   const renderTabContent = () => {
     switch (activeTab) {
       case "strengths":
@@ -335,6 +348,11 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
                 <View style={styles.promptHeader}>
                   <MessageSquare size={16} color={colors.primary} strokeWidth={1.5} />
                   <Text style={styles.promptTitle}>Restyle with AI</Text>
+                  {!isPremium && (
+                    <View style={styles.proPill}>
+                      <Text style={styles.proPillTxt}>PRO</Text>
+                    </View>
+                  )}
                 </View>
                 <View style={styles.promptInputRow}>
                   <TextInput
@@ -344,16 +362,12 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
                     value={promptText}
                     onChangeText={setPromptText}
                     returnKeyType="send"
-                    onSubmitEditing={() => {
-                      if (promptText.trim() && cachedBase64) promptMutation.mutate({ userPrompt: promptText.trim(), imageBase64: cachedBase64 });
-                    }}
+                    onSubmitEditing={submitPrompt}
                     editable={!isLoading}
                   />
                   <TouchableOpacity
                     style={[styles.sendBtn, (!promptText.trim() || isLoading) && styles.disabled]}
-                    onPress={() => {
-                      if (promptText.trim() && cachedBase64) promptMutation.mutate({ userPrompt: promptText.trim(), imageBase64: cachedBase64 });
-                    }}
+                    onPress={submitPrompt}
                     disabled={!promptText.trim() || isLoading}
                   >
                     <Send size={16} color={colors.bg} strokeWidth={2} />
@@ -581,6 +595,12 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
         </View>
       </Modal>
 
+      <PremiumPaywallModal
+        visible={showPaywall}
+        onClose={() => setShowPaywall(false)}
+        onSuccess={() => setShowPaywall(false)}
+      />
+
       <MagicalLoader text={`Applying "${promptText || "change"}"...`} fullScreen visible={isLoading} />
     </SafeAreaView>
   );
@@ -651,6 +671,11 @@ const styles = StyleSheet.create({
   },
   promptHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
   promptTitle: { fontSize: 14, fontWeight: "700" as const, color: colors.textPrimary },
+  proPill: {
+    backgroundColor: colors.primary + "1A", borderWidth: 1, borderColor: colors.primary + "44",
+    borderRadius: 7, paddingHorizontal: 7, paddingVertical: 2,
+  },
+  proPillTxt: { fontSize: 9, fontWeight: "800" as const, color: colors.primary, letterSpacing: 0.8 },
   promptInputRow: { flexDirection: "row", gap: 8, alignItems: "center" },
   promptInput: {
     flex: 1, backgroundColor: colors.surface, borderWidth: 1,

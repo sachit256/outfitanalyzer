@@ -18,15 +18,17 @@ type Tool = {
   Icon: typeof Scissors;
   route?: string;
   locked?: boolean;
+  /** Non-premium users get one free generation, handled inside the screen. */
+  freeTrial?: boolean;
 };
 
 const TOOLS: Tool[] = [
-  { id: "hair", title: "Hair Try-On", sub: "New cuts & styles on you", Icon: Scissors, route: "/studio/hair" },
+  { id: "hair", title: "Hair Try-On", sub: "New cuts & styles on you", Icon: Scissors, route: "/studio/hair", freeTrial: true },
   { id: "outfit", title: "Outfit on You", sub: "Paste a link, see it on you", Icon: Shirt, route: "/studio/outfit" },
   { id: "celeb", title: "Celebrity Look", sub: "Red carpet dupes", Icon: Crown, route: "/celebrity" },
   { id: "facial", title: "Facial Report", sub: "Aesthetics breakdown", Icon: ScanFace, route: "/facial-report" },
   { id: "skin", title: "Skin Analysis", sub: "Texture & routine tips", Icon: Droplets, route: "/skin-analysis" },
-  { id: "color", title: "Hair Color", sub: "Try new shades on you", Icon: Palette, route: "/studio/hair-color" },
+  { id: "color", title: "Hair Color", sub: "Try new shades on you", Icon: Palette, route: "/studio/hair-color", freeTrial: true },
 ];
 
 export default function StudioScreen() {
@@ -78,6 +80,17 @@ export default function StudioScreen() {
                 onPress={() => openTool(tool)}
                 activeOpacity={tool.locked ? 1 : 0.85}
               >
+                {!isPremium && !tool.locked && (
+                  tool.freeTrial ? (
+                    <View style={s.trialPill}>
+                      <Text style={s.trialTxt}>1 FREE TRY</Text>
+                    </View>
+                  ) : (
+                    <View style={s.proPill}>
+                      <Text style={s.proTxt}>PRO</Text>
+                    </View>
+                  )
+                )}
                 <View style={s.tileIcon}>
                   <Ico size={22} color={tool.locked ? colors.textMuted : colors.primary} strokeWidth={1.8} />
                 </View>
@@ -161,4 +174,28 @@ const s = StyleSheet.create({
     backgroundColor: colors.bg,
   },
   lockTxt: { fontSize: 10, fontWeight: "700" as const, color: colors.textMuted },
+  proPill: {
+    position: "absolute",
+    top: 10,
+    right: 10,
+    backgroundColor: colors.primary + "1A",
+    borderWidth: 1,
+    borderColor: colors.primary + "44",
+    borderRadius: 7,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  proTxt: { fontSize: 9, fontWeight: "800" as const, color: colors.primary, letterSpacing: 0.8 },
+  trialPill: {
+    position: "absolute",
+    top: 10,
+    right: 10,
+    backgroundColor: colors.success + "18",
+    borderWidth: 1,
+    borderColor: colors.success + "44",
+    borderRadius: 7,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  trialTxt: { fontSize: 9, fontWeight: "800" as const, color: colors.success, letterSpacing: 0.6 },
 });

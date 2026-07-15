@@ -35,6 +35,8 @@ import * as Sharing from "expo-sharing";
 import * as MediaLibrary from "expo-media-library";
 import { File, Paths } from "expo-file-system";
 import MagicalLoader from "@/components/MagicalLoader";
+import PremiumPaywallModal from "@/components/PremiumPaywallModal";
+import { usePremium } from "@/context/PremiumContext";
 import colors from "@/constants/colors";
 import { peekEnhancementsPayload } from "@/lib/enhancementsHandoff";
 import { ensureSaveToGalleryPermission } from "@/lib/mediaPermissions";
@@ -75,6 +77,8 @@ export default function EnhancementsScreen() {
   const [pendingIndex, setPendingIndex] = useState<number | null>(null);
   const [selectedLook, setSelectedLook] = useState<GeneratedLook | null>(null);
   const [mergeResult, setMergeResult] = useState<GeneratedLook | null>(null);
+  const [showPaywall, setShowPaywall] = useState(false);
+  const { isPremium } = usePremium();
 
   const analysis = useMemo((): EnhancementAnalysis | null => {
     let raw: unknown = null;
@@ -226,7 +230,11 @@ Combine all accessories and styling changes harmoniously into one complete look.
         {/* Merge All Banner */}
         <TouchableOpacity
           style={[styles.mergeBanner, mergeMutation.isPending && styles.merging]}
-          onPress={() => { if (imageBase64) mergeMutation.mutate(); }}
+          onPress={() => {
+            if (!imageBase64) return;
+            if (!isPremium) { setShowPaywall(true); return; }
+            mergeMutation.mutate();
+          }}
           disabled={isGenerating}
           activeOpacity={0.85}
         >
@@ -354,7 +362,11 @@ Combine all accessories and styling changes harmoniously into one complete look.
                   {/* Generate Button */}
                   <TouchableOpacity
                     style={[styles.generateBtn, { borderColor: accentColor + "66", backgroundColor: accentColor + "14" }, isGenerating && styles.disabled]}
-                    onPress={() => { if (imageBase64) generateMutation.mutate({ enhancement: enh, index: i }); }}
+                    onPress={() => {
+                      if (!imageBase64) return;
+                      if (!isPremium) { setShowPaywall(true); return; }
+                      generateMutation.mutate({ enhancement: enh, index: i });
+                    }}
                     disabled={isGenerating}
                     activeOpacity={0.8}
                   >
@@ -478,6 +490,12 @@ Combine all accessories and styling changes harmoniously into one complete look.
           </View>
         </View>
       </Modal>
+
+      <PremiumPaywallModal
+        visible={showPaywall}
+        onClose={() => setShowPaywall(false)}
+        onSuccess={() => setShowPaywall(false)}
+      />
 
       <MagicalLoader
         text={mergeMutation.isPending ? "Merging all styles..." : `Generating ${pendingIndex !== null && enhancements[pendingIndex] ? enhancements[pendingIndex].title : "look"}...`}

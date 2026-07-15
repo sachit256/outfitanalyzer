@@ -1,6 +1,6 @@
 const PLANS: Record<string, { amountPaise: number; durationDays: number }> = {
-  monthly: { amountPaise: 79900, durationDays: 30 },
-  annual: { amountPaise: 479900, durationDays: 365 },
+  monthly: { amountPaise: 49900, durationDays: 30 },
+  annual: { amountPaise: 299900, durationDays: 365 },
 };
 
 export function getPlanConfig(plan: string) {

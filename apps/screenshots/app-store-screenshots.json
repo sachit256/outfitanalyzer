@@ -1,0 +1,340 @@
+{
+  "schemaVersion": 2,
+  "appName": "StyleSense AI",
+  "themeId": "warm-luxe",
+  "connectedCanvas": true,
+  "locales": [
+    "en"
+  ],
+  "locale": "en",
+  "device": "android",
+  "orientation": "portrait",
+  "appIcon": "/app-icon.png",
+  "slidesByDevice": {
+    "iphone": [],
+    "android": [
+      {
+        "id": "ss_hero",
+        "layout": "hero",
+        "label": {
+          "en": "STYLESENSE AI"
+        },
+        "headline": {
+          "en": "Dress better.\n**Effortlessly.**"
+        },
+        "subline": {
+          "en": "Your AI-powered personal stylist."
+        },
+        "screenshot": "/screenshots/android/phone/{locale}/01.png",
+        "inverted": true,
+        "transforms": {
+          "caption": {
+            "x": 86.4,
+            "y": 172.79999999999998,
+            "width": 907.1999999999999,
+            "height": 537.6,
+            "rotation": 0,
+            "zIndex": 4
+          }
+        }
+      },
+      {
+        "id": "ss_analysis",
+        "layout": "device-bottom",
+        "label": {
+          "en": "OUTFIT ANALYSIS"
+        },
+        "headline": {
+          "en": "Instant feedback\non **any outfit**."
+        },
+        "screenshot": "/screenshots/android/phone/{locale}/02.png",
+        "transforms": {
+          "caption": {
+            "x": 86.40000024414076,
+            "y": 80.5999959411621,
+            "width": 907,
+            "height": 611,
+            "rotation": 0,
+            "zIndex": 4
+          }
+        },
+        "textElements": [
+          {
+            "id": "pill-fit",
+            "text": {
+              "en": "FIT · MATCH 96%"
+            },
+            "transform": {
+              "x": 40,
+              "y": 880,
+              "width": 400,
+              "height": 96,
+              "rotation": -5,
+              "zIndex": 6
+            },
+            "color": "#FFFFFF",
+            "pill": true,
+            "bg": "#A8842F"
+          },
+          {
+            "id": "pill-color",
+            "text": {
+              "en": "COLOR TONE · SAMPLED"
+            },
+            "transform": {
+              "x": 620,
+              "y": 1230,
+              "width": 440,
+              "height": 96,
+              "rotation": 4,
+              "zIndex": 6
+            },
+            "pill": true
+          }
+        ]
+      },
+      {
+        "id": "ss_dna",
+        "layout": "device-top",
+        "label": {
+          "en": "STYLE DNA"
+        },
+        "headline": {
+          "en": "Know your\n**Style DNA**."
+        },
+        "screenshot": "/screenshots/android/phone/{locale}/03.png",
+        "transforms": {
+          "caption": {
+            "x": 86.3999392089845,
+            "y": 1303.9999878438314,
+            "width": 907,
+            "height": 482,
+            "rotation": 0,
+            "zIndex": 4
+          }
+        }
+      },
+      {
+        "id": "ss_muse",
+        "layout": "device-bottom",
+        "label": {
+          "en": "MUSE · AI CHAT"
+        },
+        "headline": {
+          "en": "A stylist who\n**knows your closet**."
+        },
+        "screenshot": "/screenshots/android/phone/{locale}/04.png",
+        "transforms": {
+          "caption": {
+            "x": 86.4000404256185,
+            "y": 83.599997467041,
+            "width": 907,
+            "height": 608,
+            "rotation": 0,
+            "zIndex": 4
+          }
+        },
+        "textElements": [
+          {
+            "id": "pill-chat1",
+            "text": {
+              "en": "“What should I wear today?”"
+            },
+            "transform": {
+              "x": 50,
+              "y": 860,
+              "width": 620,
+              "height": 96,
+              "rotation": -3,
+              "zIndex": 6
+            },
+            "pill": true
+          },
+          {
+            "id": "pill-chat2",
+            "text": {
+              "en": "“Plan my date-night look”"
+            },
+            "transform": {
+              "x": 400,
+              "y": 1250,
+              "width": 580,
+              "height": 96,
+              "rotation": 3,
+              "zIndex": 6
+            },
+            "pill": true
+          }
+        ]
+      },
+      {
+        "id": "ss_wardrobe",
+        "layout": "two-devices",
+        "label": {
+          "en": "SMART WARDROBE"
+        },
+        "headline": {
+          "en": "Your closet,\n**digitized**."
+        },
+        "screenshot": "/screenshots/android/phone/{locale}/05.png",
+        "screenshotSecondary": "/screenshots/android/phone/{locale}/06.png",
+        "transforms": {
+          "caption": {
+            "x": 86.40000024413985,
+            "y": 65.5999959411621,
+            "width": 907,
+            "height": 626,
+            "rotation": 0,
+            "zIndex": 4
+          },
+          "deviceSecondary": {
+            "x": -64.80000000000018,
+            "y": 353.7337175792511,
+            "width": 678.5844380403457,
+            "height": 1470.266282420749,
+            "rotation": 0,
+            "zIndex": 2
+          }
+        }
+      },
+      {
+        "id": "ss_studio",
+        "layout": "device-top",
+        "label": {
+          "en": "STUDIO TRY-ONS"
+        },
+        "headline": {
+          "en": "Try new looks\n**on your photo**."
+        },
+        "screenshot": "/screenshots/android/phone/{locale}/07.png"
+      },
+      {
+        "id": "ss_more",
+        "layout": "no-device",
+        "label": {
+          "en": "AND SO MUCH MORE"
+        },
+        "headline": {
+          "en": "Built for\n**better style**."
+        },
+        "screenshot": "",
+        "textElements": [
+          {
+            "id": "pill-f1",
+            "text": {
+              "en": "Celebrity looks"
+            },
+            "transform": {
+              "x": 70,
+              "y": 950,
+              "width": 450,
+              "height": 110,
+              "rotation": 0,
+              "zIndex": 6
+            },
+            "pill": true
+          },
+          {
+            "id": "pill-f2",
+            "text": {
+              "en": "Hair try-on"
+            },
+            "transform": {
+              "x": 560,
+              "y": 950,
+              "width": 450,
+              "height": 110,
+              "rotation": 0,
+              "zIndex": 6
+            },
+            "pill": true
+          },
+          {
+            "id": "pill-f3",
+            "text": {
+              "en": "Skin analysis"
+            },
+            "transform": {
+              "x": 70,
+              "y": 1090,
+              "width": 450,
+              "height": 110,
+              "rotation": 0,
+              "zIndex": 6
+            },
+            "pill": true
+          },
+          {
+            "id": "pill-f4",
+            "text": {
+              "en": "Facial report"
+            },
+            "transform": {
+              "x": 560,
+              "y": 1090,
+              "width": 450,
+              "height": 110,
+              "rotation": 0,
+              "zIndex": 6
+            },
+            "pill": true
+          },
+          {
+            "id": "pill-f5",
+            "text": {
+              "en": "Shop the look"
+            },
+            "transform": {
+              "x": 70,
+              "y": 1230,
+              "width": 450,
+              "height": 110,
+              "rotation": 0,
+              "zIndex": 6
+            },
+            "pill": true
+          },
+          {
+            "id": "pill-f6",
+            "text": {
+              "en": "AI stylist chat"
+            },
+            "transform": {
+              "x": 560,
+              "y": 1230,
+              "width": 450,
+              "height": 110,
+              "rotation": 0,
+              "zIndex": 6
+            },
+            "color": "#FFFFFF",
+            "pill": true,
+            "bg": "#A8842F"
+          }
+        ]
+      }
+    ],
+    "ipad": [],
+    "android-7": [],
+    "android-10": [],
+    "feature-graphic": [
+      {
+        "id": "ss_feature_graphic",
+        "layout": "feature-graphic",
+        "label": {},
+        "headline": {
+          "en": "Your AI-powered personal stylist."
+        },
+        "screenshot": ""
+      }
+    ]
+  },
+  "crossScreenMockupsByDevice": {
+    "iphone": [],
+    "ipad": [],
+    "android": [],
+    "android-7": [],
+    "android-10": [],
+    "feature-graphic": []
+  }
+}

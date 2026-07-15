@@ -17,9 +17,9 @@ export const PREMIUM_PLANS: PremiumPlan[] = [
   {
     id: "monthly",
     label: "Monthly",
-    priceDisplay: "₹799",
+    priceDisplay: "₹499",
     per: "per month",
-    amountPaise: 79900,
+    amountPaise: 49900,
     currency: "INR",
     popular: false,
     saving: null,
@@ -28,9 +28,9 @@ export const PREMIUM_PLANS: PremiumPlan[] = [
   {
     id: "annual",
     label: "Annual",
-    priceDisplay: "₹4,799",
+    priceDisplay: "₹2,999",
     per: "per year",
-    amountPaise: 479900,
+    amountPaise: 299900,
     currency: "INR",
     popular: true,
     saving: "Save 50%",

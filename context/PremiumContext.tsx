@@ -17,7 +17,7 @@ import { fetchPremiumActive } from "@/lib/premiumAccess";
 // TEST MODE — force StyleSense Premium to always be active without paying.
 // Set back to `false` (or delete) BEFORE shipping / before testing payments.
 // ─────────────────────────────────────────────────────────────────────────────
-const PREMIUM_TEST_MODE = true;
+const PREMIUM_TEST_MODE = false;
 
 interface PremiumCtx {
   isPremium: boolean;

@@ -6,17 +6,82 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import {
   Crown, ChevronRight, ChevronLeft,
-  Droplets, Palette, Ruler, Fingerprint, Shirt, CalendarDays, ShoppingBag, TrendingUp,
+  Droplets, Palette, Ruler, Shirt, CalendarDays, Scissors, ScanFace,
+  Wand2, Sparkles, User, Layers,
 } from "lucide-react-native";
 import colors from "@/constants/colors";
 import { usePremium } from "@/context/PremiumContext";
 import PremiumPaywallModal from "@/components/PremiumPaywallModal";
+import { getPremiumPlan } from "@/lib/premiumPlans";
 
 const PREMIUM_FEATURES = [
   {
-    id: "facial-report",
-    Icon: Crown,
+    id: "hair-tryon",
+    Icon: Scissors,
     color: colors.primary,
+    title: "Hair Try-On",
+    desc: "See new cuts & styles on your own photo — 1 free try included",
+    route: "/studio/hair" as const,
+    available: true,
+  },
+  {
+    id: "hair-color",
+    Icon: Palette,
+    color: "#F472B6",
+    title: "Hair Color Try-On",
+    desc: "Try natural & fashion shades on you — 1 free try included",
+    route: "/studio/hair-color" as const,
+    available: true,
+  },
+  {
+    id: "outfit-on-you",
+    Icon: Shirt,
+    color: "#FB923C",
+    title: "Outfit on You",
+    desc: "Paste a product link and see the outfit on your photo",
+    route: "/studio/outfit" as const,
+    available: true,
+  },
+  {
+    id: "celebrity-look",
+    Icon: Crown,
+    color: "#FBBF24",
+    title: "Celebrity Look",
+    desc: "Red-carpet dupes, shopping links & the look tried on you",
+    route: "/celebrity" as const,
+    available: true,
+  },
+  {
+    id: "restyle",
+    Icon: Wand2,
+    color: "#A78BFA",
+    title: "AI Outfit Restyle",
+    desc: "Edit any analyzed outfit with a prompt — face stays identical",
+    route: "/analyze" as const,
+    available: true,
+  },
+  {
+    id: "enhancements",
+    Icon: Sparkles,
+    color: "#34D399",
+    title: "AI Enhancement Looks",
+    desc: "Generate before/after previews of styling upgrades",
+    route: "/analyze" as const,
+    available: true,
+  },
+  {
+    id: "wardrobe-tryon",
+    Icon: User,
+    color: "#E879F9",
+    title: "Wardrobe Try-On",
+    desc: "Preview yourself wearing any piece from your digital closet",
+    route: "/(tabs)/wardrobe" as const,
+    available: true,
+  },
+  {
+    id: "facial-report",
+    Icon: ScanFace,
+    color: "#60A5FA",
     title: "Facial Aesthetics Report",
     desc: "11-point AI face analysis symmetry, proportions, skin & more",
     route: "/facial-report" as const,
@@ -25,7 +90,7 @@ const PREMIUM_FEATURES = [
   {
     id: "skin-analysis",
     Icon: Droplets,
-    color: "#60A5FA",
+    color: "#38BDF8",
     title: "Skin Analysis & Consultation",
     desc: "AI skin type, tone & texture assessment with a custom skincare routine",
     route: "/skin-analysis" as const,
@@ -34,7 +99,7 @@ const PREMIUM_FEATURES = [
   {
     id: "colour-season",
     Icon: Palette,
-    color: "#F472B6",
+    color: "#F87171",
     title: "Colour Season Analysis",
     desc: "Discover your personal colour season and most flattering palette",
     route: null,
@@ -50,17 +115,8 @@ const PREMIUM_FEATURES = [
     available: false,
   },
   {
-    id: "style-archetype",
-    Icon: Fingerprint,
-    color: "#34D399",
-    title: "Style Archetype Deep Dive",
-    desc: "A deep AI profile of your personal style identity, muses & aesthetic",
-    route: null,
-    available: false,
-  },
-  {
     id: "wardrobe-stylist",
-    Icon: Shirt,
+    Icon: Layers,
     color: "#FB923C",
     title: "AI Wardrobe Stylist",
     desc: "AI builds complete outfit combinations from your wardrobe items",
@@ -76,25 +132,9 @@ const PREMIUM_FEATURES = [
     route: null,
     available: false,
   },
-  {
-    id: "personal-shopping",
-    Icon: ShoppingBag,
-    color: "#F87171",
-    title: "Personal Shopping Report",
-    desc: "AI-curated shopping list to fill wardrobe gaps and elevate your style",
-    route: null,
-    available: false,
-  },
-  {
-    id: "posture-presence",
-    Icon: TrendingUp,
-    color: "#FBBF24",
-    title: "Posture & Presence Coach",
-    desc: "AI analysis of your presence, posture and photogenic angles",
-    route: null,
-    available: false,
-  },
 ] as const;
+
+const MONTHLY_PRICE = getPremiumPlan("monthly").priceDisplay;
 
 export default function PremiumScreen() {
   const { isPremium } = usePremium();
@@ -133,7 +173,7 @@ export default function PremiumScreen() {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={s.upgradeBannerTitle}>Unlock StyleSense Premium</Text>
-                <Text style={s.upgradeBannerSub}>9 AI analysis tools · from ₹799/mo</Text>
+                <Text style={s.upgradeBannerSub}>{`9 AI tools · from ${MONTHLY_PRICE}/mo`}</Text>
               </View>
             </View>
             <View style={s.upgradeCTA}>

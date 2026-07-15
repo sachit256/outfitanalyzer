@@ -1,13 +1,16 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Scissors } from "lucide-react-native";
+import { Crown, Scissors } from "lucide-react-native";
 import colors from "@/constants/colors";
 import { useProfile } from "@/context/ProfileContext";
+import { usePremium } from "@/context/PremiumContext";
 import ScreenHeader from "@/components/ScreenHeader";
 import HairTryOnCarousel from "@/components/HairTryOnCarousel";
+import PremiumPaywallModal from "@/components/PremiumPaywallModal";
+import { hasUsedFreeTrial, markFreeTrialUsed } from "@/lib/freeTrials";
 import {
   HAIR_GENDER_KEY,
   stylesForGender,
@@ -16,18 +19,39 @@ import {
 
 export default function HairTryOnScreen() {
   const { referencePhoto } = useProfile();
+  const { isPremium } = usePremium();
   const [hairGender, setHairGender] = useState<HairGender>("female");
+  const [trialUsed, setTrialUsed] = useState(false);
+  const [showPaywall, setShowPaywall] = useState(false);
+  const trialUsedRef = React.useRef(trialUsed);
+  trialUsedRef.current = trialUsed;
 
   useEffect(() => {
     void AsyncStorage.getItem(HAIR_GENDER_KEY).then((g) => {
       if (g === "male" || g === "female") setHairGender(g);
     });
+    void hasUsedFreeTrial("hair-tryon").then(setTrialUsed);
   }, []);
 
   const setGender = async (g: HairGender) => {
     setHairGender(g);
     await AsyncStorage.setItem(HAIR_GENDER_KEY, g);
   };
+
+  const guardGenerate = useCallback(async () => {
+    if (isPremium) return true;
+    if (trialUsedRef.current || (await hasUsedFreeTrial("hair-tryon"))) {
+      setShowPaywall(true);
+      return false;
+    }
+    return true;
+  }, [isPremium]);
+
+  const onGenerated = useCallback(() => {
+    if (isPremium) return;
+    setTrialUsed(true);
+    void markFreeTrialUsed("hair-tryon");
+  }, [isPremium]);
 
   const activeStyles = stylesForGender(hairGender);
 
@@ -39,6 +63,17 @@ export default function HairTryOnScreen() {
         subtitle="Pick a style, then tap Try on"
         dense
       />
+
+      {!isPremium && (
+        <TouchableOpacity style={s.trialBanner} onPress={() => setShowPaywall(true)} activeOpacity={0.8}>
+          <Crown size={13} color={colors.primary} strokeWidth={2} />
+          <Text style={s.trialBannerTxt}>
+            {trialUsed
+              ? "Free try used — go Premium for unlimited styles"
+              : "1 free try included · Premium unlocks unlimited"}
+          </Text>
+        </TouchableOpacity>
+      )}
 
       <View style={s.body}>
         {!referencePhoto ? (
@@ -58,9 +93,17 @@ export default function HairTryOnScreen() {
             gender={hairGender}
             styles={activeStyles}
             onGenderChange={setGender}
+            onBeforeGenerate={guardGenerate}
+            onGenerated={onGenerated}
           />
         )}
       </View>
+
+      <PremiumPaywallModal
+        visible={showPaywall}
+        onClose={() => setShowPaywall(false)}
+        onSuccess={() => setShowPaywall(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -68,6 +111,20 @@ export default function HairTryOnScreen() {
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   body: { flex: 1, paddingHorizontal: 16 },
+  trialBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    marginHorizontal: 16,
+    marginBottom: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 12,
+    backgroundColor: colors.primary + "12",
+    borderWidth: 1,
+    borderColor: colors.primary + "33",
+  },
+  trialBannerTxt: { fontSize: 12, fontWeight: "600", color: colors.primary, flex: 1 },
   emptyCard: {
     flex: 1,
     alignItems: "center",

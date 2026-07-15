@@ -15,7 +15,7 @@
     },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "app.rork.outfitanalyzer-app",
+      "bundleIdentifier": "app.stylesenseai",
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "Allow StyleSense AI to access your photos",
         "NSCameraUsageDescription": "Allow StyleSense AI to access your camera",
@@ -29,7 +29,7 @@
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#080808"
       },
-      "package": "app.rork.outfitanalyzer_app",
+      "package": "app.stylesenseai",
       "permissions": [
         "CAMERA",
         "READ_EXTERNAL_STORAGE",

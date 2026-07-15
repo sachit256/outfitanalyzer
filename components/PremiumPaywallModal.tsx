@@ -3,7 +3,7 @@ import {
   Modal, View, Text, StyleSheet, TouchableOpacity,
   ActivityIndicator, Animated, Platform, TextInput,
 } from "react-native";
-import { Crown, X, Check, Droplets, Gauge, Camera, Star, Tag } from "lucide-react-native";
+import { Crown, X, Check, Droplets, Gauge, Scissors, Wand2, Tag } from "lucide-react-native";
 import colors from "@/constants/colors";
 import { usePremium } from "@/context/PremiumContext";
 import { PREMIUM_PLANS, type PremiumPlanId } from "@/lib/premiumPlans";
@@ -20,12 +20,12 @@ import RazorpayCheckoutModal from "@/components/RazorpayCheckoutModal";
 const ND = Platform.OS !== "web";
 
 const FEATURES = [
-  { icon: Crown,    text: "Facial Aesthetics Report — 11-point AI analysis" },
-  { icon: Droplets, text: "Skin Analysis & personalised skincare routine" },
-  { icon: Star,     text: "Personalised improvement recommendations" },
-  { icon: Camera,   text: "Photogenic potential assessment" },
+  { icon: Scissors, text: "Unlimited AI try-ons — hair, color, outfits & celebrity looks" },
+  { icon: Wand2,    text: "AI Outfit Restyle & Enhancement Looks on every analysis" },
+  { icon: Crown,    text: "Wardrobe Try-On — see yourself in any saved piece" },
+  { icon: Droplets, text: "Facial Aesthetics Report & Skin Analysis with routine" },
   { icon: Gauge,    text: "Priority AI processing" },
-  { icon: Check,    text: "Exclusive features as they launch" },
+  { icon: Check,    text: "New AI tools included as they launch" },
 ];
 
 interface Props {
@@ -187,7 +187,7 @@ export default function PremiumPaywallModal({ visible, onClose, onSuccess }: Pro
             </View>
 
             <Text style={s.title}>StyleSense Premium</Text>
-            <Text style={s.subtitle}>Unlock your complete aesthetic potential</Text>
+            <Text style={s.subtitle}>Every AI generation tool, one subscription</Text>
 
             <View style={s.features}>
               {FEATURES.map(({ icon: Icon, text }, i) => (

@@ -57,6 +57,8 @@ import ActionBar from "@/components/ActionBar";
 import { WardrobeIntelligenceCard } from "@/components/WardrobeIntelligence";
 import { useProfile } from "@/context/ProfileContext";
 import colors from "@/constants/colors";
+import PremiumPaywallModal from "@/components/PremiumPaywallModal";
+import { usePremium } from "@/context/PremiumContext";
 import {
   supabase,
   uploadWardrobeImage,
@@ -287,6 +289,8 @@ export default function WardrobeScreen() {
   const { lookOnYou } = useLocalSearchParams<{ lookOnYou?: string }>();
   const insets = useSafeAreaInsets();
   const { profilePhoto, refreshProfile, user } = useProfile();
+  const { isPremium } = usePremium();
+  const [showPaywall, setShowPaywall] = useState(false);
   const modalSheetPad = modalSheetBottomPad(insets);
   const tabSheetPad = tabScreenSheetBottomPad(insets);
   const [items,         setItems]         = useState<WardrobeItem[]>([]);
@@ -596,6 +600,7 @@ export default function WardrobeScreen() {
 
   useEffect(() => {
     if (!viewItem || !profilePhoto) return;
+    if (!isPremium) return; // try-on image generation is a premium tool
     if (wardrobeLookPreviews[viewItem.id]) return;
     const pending =
       wardrobeLookMutation.isPending
@@ -1035,6 +1040,10 @@ export default function WardrobeScreen() {
 
   const requestLookPreview = (item: WardrobeItem, force = false) => {
     if (!profilePhoto) return;
+    if (!isPremium) {
+      setShowPaywall(true);
+      return;
+    }
     if (!force && wardrobeLookPreviews[item.id]) return;
     wardrobeLookMutation.mutate({
       item,
@@ -1528,6 +1537,18 @@ export default function WardrobeScreen() {
                         </TouchableOpacity>
                       ) : null}
 
+                      {profilePhoto && !isPremium && !activeLookPreview ? (
+                        <TouchableOpacity
+                          style={styles.detailLookOnYouCta}
+                          onPress={() => setShowPaywall(true)}
+                          activeOpacity={0.85}
+                        >
+                          <Text style={styles.detailLookOnYouCtaTxt}>
+                            Unlock Premium to see yourself wearing this piece
+                          </Text>
+                        </TouchableOpacity>
+                      ) : null}
+
                       {profilePhoto
                         && wardrobeLookMutation.isPending
                         && wardrobeLookMutation.variables?.item.id === viewItem.id
@@ -1890,6 +1911,12 @@ export default function WardrobeScreen() {
         </ScrollView>
       )}
       </View>
+
+      <PremiumPaywallModal
+        visible={showPaywall}
+        onClose={() => setShowPaywall(false)}
+        onSuccess={() => setShowPaywall(false)}
+      />
     </SafeAreaView>
   );
 }

@@ -27,6 +27,25 @@ const SCAN_STEPS = [
   "Building your style report",
 ];
 
+/** Progress fraction at which each step becomes active — steps follow the bar, never a separate clock. */
+const STEP_AT = [0, 0.2, 0.42, 0.65, 0.85];
+
+const TRACK_W = Math.min(SW * 0.62, 260);
+
+/** Detection markers that pop in as the scan "finds" features. */
+const MARKERS: {
+  top: string;
+  side: "left" | "right";
+  inset: string;
+  label: string;
+  value: string;
+}[] = [
+  { top: "13%", side: "left", inset: "14%", label: "SILHOUETTE", value: "LOCKED" },
+  { top: "34%", side: "right", inset: "10%", label: "COLOR TONE", value: "SAMPLED" },
+  { top: "55%", side: "left", inset: "9%", label: "FIT", value: "MATCH 96%" },
+  { top: "74%", side: "right", inset: "12%", label: "TEXTURE", value: "MAPPED" },
+];
+
 type Props = {
   visible: boolean;
   imageUri: string | null;
@@ -35,22 +54,29 @@ type Props = {
 /** Full-screen outfit analysis overlay — on-brand gold scan over the full photo. */
 export default function OutfitAnalysisLoader({ visible, imageUri }: Props) {
   const [stepIdx, setStepIdx] = useState(0);
+  const [pct, setPct] = useState(0);
+  const [dots, setDots] = useState(1);
 
   const scanY      = useRef(new Animated.Value(0)).current;
+  const shimmerX   = useRef(new Animated.Value(0)).current;
   const scanGlow   = useRef(new Animated.Value(0.5)).current;
   const bracket    = useRef(new Animated.Value(0)).current;
   const progress   = useRef(new Animated.Value(0)).current;
   const entryOp    = useRef(new Animated.Value(0)).current;
   const framePulse = useRef(new Animated.Value(1)).current;
   const orbDrift   = useRef(new Animated.Value(0)).current;
+  const ringPulse  = useRef(new Animated.Value(0)).current;
+  const markerAnims = useRef(MARKERS.map(() => new Animated.Value(0))).current;
 
   useEffect(() => {
     if (!visible) return;
 
     setStepIdx(0);
+    setPct(0);
     entryOp.setValue(0);
     scanY.setValue(0);
     progress.setValue(0);
+    markerAnims.forEach((v) => v.setValue(0));
 
     const entry = Animated.timing(entryOp, {
       toValue: 1,
@@ -58,8 +84,12 @@ export default function OutfitAnalysisLoader({ visible, imageUri }: Props) {
       useNativeDriver: ND,
     });
 
+    // Sweep down then back up — a beam that snaps back to the top reads as fake.
     const scanLoop = Animated.loop(
-      Animated.timing(scanY, { toValue: 1, duration: 2600, easing: Easing.inOut(Easing.quad), useNativeDriver: ND }),
+      Animated.sequence([
+        Animated.timing(scanY, { toValue: 1, duration: 2400, easing: Easing.inOut(Easing.quad), useNativeDriver: ND }),
+        Animated.timing(scanY, { toValue: 0, duration: 2400, easing: Easing.inOut(Easing.quad), useNativeDriver: ND }),
+      ]),
     );
 
     const glowLoop = Animated.loop(
@@ -90,12 +120,37 @@ export default function OutfitAnalysisLoader({ visible, imageUri }: Props) {
       ]),
     );
 
-    const progAnim = Animated.timing(progress, {
-      toValue: 1,
-      duration: 14000,
-      easing: Easing.out(Easing.quad),
-      useNativeDriver: false,
-    });
+    const ringLoop = Animated.loop(
+      Animated.timing(ringPulse, { toValue: 1, duration: 1600, easing: Easing.out(Easing.quad), useNativeDriver: ND }),
+    );
+
+    // Staged progress that never completes: brisk start, steady middle, then an
+    // asymptotic crawl toward 99% so the bar keeps inching while the API finishes.
+    const progAnim = Animated.sequence([
+      Animated.timing(progress, { toValue: 0.35, duration: 3500, easing: Easing.out(Easing.quad), useNativeDriver: false }),
+      Animated.timing(progress, { toValue: 0.62, duration: 4500, easing: Easing.inOut(Easing.quad), useNativeDriver: false }),
+      Animated.timing(progress, { toValue: 0.85, duration: 6000, easing: Easing.inOut(Easing.quad), useNativeDriver: false }),
+      Animated.timing(progress, { toValue: 0.99, duration: 90000, easing: Easing.out(Easing.quad), useNativeDriver: false }),
+    ]);
+
+    // Highlight band sweeping the progress track — keeps visible motion even when
+    // the fill width is barely changing during the final crawl.
+    const shimmerLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(shimmerX, { toValue: 1, duration: 1400, easing: Easing.inOut(Easing.quad), useNativeDriver: ND }),
+        Animated.timing(shimmerX, { toValue: 0, duration: 0, useNativeDriver: ND }),
+        Animated.delay(400),
+      ]),
+    );
+
+    // Markers pop in one by one as the scan "detects" features.
+    const markerStagger = Animated.stagger(
+      2200,
+      markerAnims.map((v) =>
+        Animated.spring(v, { toValue: 1, friction: 6, tension: 60, useNativeDriver: ND }),
+      ),
+    );
+    const markerDelay = setTimeout(() => markerStagger.start(), 1400);
 
     entry.start();
     scanLoop.start();
@@ -103,11 +158,26 @@ export default function OutfitAnalysisLoader({ visible, imageUri }: Props) {
     bracketLoop.start();
     frameLoop.start();
     orbLoop.start();
+    ringLoop.start();
     progAnim.start();
+    shimmerLoop.start();
 
-    const stepTimer = setInterval(() => {
-      setStepIdx((i) => (i + 1) % SCAN_STEPS.length);
-    }, 2400);
+    // Percent and step both derive from the same progress value, so they can
+    // never disagree or stall independently.
+    const pctListener = progress.addListener(({ value }) => {
+      const next = Math.min(99, Math.round(value * 100));
+      setPct((prev) => (prev === next ? prev : next));
+      let idx = 0;
+      for (let i = 0; i < STEP_AT.length; i++) {
+        if (value >= STEP_AT[i]) idx = i;
+      }
+      setStepIdx((prev) => (prev === idx ? prev : idx));
+    });
+
+    // Trailing ellipsis on the step text — a heartbeat during the long final step.
+    const dotsTimer = setInterval(() => {
+      setDots((d) => (d % 3) + 1);
+    }, 500);
 
     return () => {
       entry.stop();
@@ -116,16 +186,24 @@ export default function OutfitAnalysisLoader({ visible, imageUri }: Props) {
       bracketLoop.stop();
       frameLoop.stop();
       orbLoop.stop();
+      ringLoop.stop();
       progAnim.stop();
-      clearInterval(stepTimer);
+      shimmerLoop.stop();
+      markerStagger.stop();
+      clearTimeout(markerDelay);
+      progress.removeListener(pctListener);
+      clearInterval(dotsTimer);
     };
-  }, [visible, bracket, entryOp, framePulse, orbDrift, progress, scanGlow, scanY]);
+  }, [visible, bracket, entryOp, framePulse, orbDrift, progress, ringPulse, scanGlow, scanY, shimmerX, markerAnims]);
 
   const scanTop = scanY.interpolate({ inputRange: [0, 1], outputRange: [0, FRAME_H] });
-  const progWidth = progress.interpolate({ inputRange: [0, 1], outputRange: ["0%", "92%"] });
+  const progWidth = progress.interpolate({ inputRange: [0, 1], outputRange: ["0%", "98%"] });
   const bracketOp = bracket.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1] });
   const orb1Y = orbDrift.interpolate({ inputRange: [0, 1], outputRange: [0, -18] });
   const orb2Y = orbDrift.interpolate({ inputRange: [0, 1], outputRange: [0, 14] });
+  const ringScale = ringPulse.interpolate({ inputRange: [0, 1], outputRange: [1, 2.4] });
+  const ringOp = ringPulse.interpolate({ inputRange: [0, 0.7, 1], outputRange: [0.55, 0.15, 0] });
+  const shimmerTx = shimmerX.interpolate({ inputRange: [0, 1], outputRange: [-50, TRACK_W + 10] });
 
   if (!visible) return null;
 
@@ -144,7 +222,7 @@ export default function OutfitAnalysisLoader({ visible, imageUri }: Props) {
             <ScanLine size={13} color={colors.primary} strokeWidth={2} />
             <Text style={s.badgeTxt}>ANALYZING OUTFIT</Text>
             <View style={s.livePill}>
-              <View style={s.liveDot} />
+              <Animated.View style={[s.liveDot, { opacity: scanGlow }]} />
               <Text style={s.liveTxt}>LIVE</Text>
             </View>
           </View>
@@ -153,7 +231,16 @@ export default function OutfitAnalysisLoader({ visible, imageUri }: Props) {
           <Animated.View style={[s.frameWrap, { transform: [{ scale: framePulse }] }]}>
             <View style={s.frameInner}>
               {imageUri ? (
-                <Image source={{ uri: imageUri }} style={s.photo} resizeMode="contain" />
+                <>
+                  {/* Blurred cover fill behind the sharp photo so the frame never shows empty gutters */}
+                  <Image
+                    source={{ uri: imageUri }}
+                    style={s.photoBackdrop}
+                    resizeMode="cover"
+                    blurRadius={Platform.OS === "ios" ? 26 : 16}
+                  />
+                  <Image source={{ uri: imageUri }} style={s.photo} resizeMode="contain" />
+                </>
               ) : (
                 <View style={[s.photo, s.photoPlaceholder]}>
                   <ScanLine size={40} color={colors.primary} strokeWidth={1.5} />
@@ -167,6 +254,16 @@ export default function OutfitAnalysisLoader({ visible, imageUri }: Props) {
                 style={s.edgeVignette}
                 pointerEvents="none"
               />
+
+              {/* Analysis grid */}
+              <View style={s.grid} pointerEvents="none">
+                {["25%", "50%", "75%"].map((p) => (
+                  <View key={`v${p}`} style={[s.gridLineV, { left: p as any }]} />
+                ))}
+                {["25%", "50%", "75%"].map((p) => (
+                  <View key={`h${p}`} style={[s.gridLineH, { top: p as any }]} />
+                ))}
+              </View>
 
               {/* Gold scan line */}
               <Animated.View
@@ -196,6 +293,47 @@ export default function OutfitAnalysisLoader({ visible, imageUri }: Props) {
                   end={{ x: 0, y: 1 }}
                 />
               </Animated.View>
+
+              {/* Detection markers */}
+              {MARKERS.map((m, i) => {
+                const anim = markerAnims[i];
+                const chipOnLeft = m.side === "right";
+                return (
+                  <Animated.View
+                    key={m.label}
+                    pointerEvents="none"
+                    style={[
+                      s.marker,
+                      { top: m.top as any, [m.side]: m.inset as any },
+                      {
+                        opacity: anim,
+                        transform: [
+                          { scale: anim.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1] }) },
+                        ],
+                      },
+                    ]}
+                  >
+                    {chipOnLeft && (
+                      <View style={s.markerChip}>
+                        <Text style={s.markerLabel}>{m.label}</Text>
+                        <Text style={s.markerValue}>{m.value}</Text>
+                      </View>
+                    )}
+                    <View style={s.markerDotWrap}>
+                      <Animated.View
+                        style={[s.markerRing, { opacity: ringOp, transform: [{ scale: ringScale }] }]}
+                      />
+                      <View style={s.markerDot} />
+                    </View>
+                    {!chipOnLeft && (
+                      <View style={s.markerChip}>
+                        <Text style={s.markerLabel}>{m.label}</Text>
+                        <Text style={s.markerValue}>{m.value}</Text>
+                      </View>
+                    )}
+                  </Animated.View>
+                );
+              })}
             </View>
 
             {/* Corner brackets */}
@@ -205,17 +343,34 @@ export default function OutfitAnalysisLoader({ visible, imageUri }: Props) {
             <Animated.View style={[s.bracket, s.bracketBR, { opacity: bracketOp }]} pointerEvents="none" />
           </Animated.View>
 
-          <Text style={s.stepText}>{SCAN_STEPS[stepIdx]}</Text>
+          <View style={s.stepRow}>
+            <Text style={s.stepCount}>{`${Math.min(stepIdx + 1, SCAN_STEPS.length)}/${SCAN_STEPS.length}`}</Text>
+            <Text style={s.stepText}>
+              {SCAN_STEPS[stepIdx]}
+              <Text style={s.stepDots}>{".".repeat(dots)}</Text>
+            </Text>
+          </View>
 
-          <View style={s.progressTrack}>
-            <Animated.View style={[s.progressFill, { width: progWidth }]}>
-              <LinearGradient
-                colors={[colors.primaryDark, colors.primary, colors.primaryLight]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={StyleSheet.absoluteFill}
-              />
-            </Animated.View>
+          <View style={s.progressRow}>
+            <View style={s.progressTrack}>
+              <Animated.View style={[s.progressFill, { width: progWidth }]}>
+                <LinearGradient
+                  colors={[colors.primaryDark, colors.primary, colors.primaryLight]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={StyleSheet.absoluteFill}
+                />
+              </Animated.View>
+              <Animated.View style={[s.progressShimmer, { transform: [{ translateX: shimmerTx }] }]}>
+                <LinearGradient
+                  colors={["transparent", "rgba(255,255,255,0.55)", "transparent"]}
+                  start={{ x: 0, y: 0.5 }}
+                  end={{ x: 1, y: 0.5 }}
+                  style={StyleSheet.absoluteFill}
+                />
+              </Animated.View>
+            </View>
+            <Text style={s.progressPct}>{pct}%</Text>
           </View>
 
           <Text style={s.footerHint}>Reading every detail of your look</Text>
@@ -318,8 +473,12 @@ const s = StyleSheet.create({
     borderColor: colors.primary + "44",
   },
   photo: {
-    width: "100%",
-    height: "100%",
+    ...StyleSheet.absoluteFillObject,
+  },
+  photoBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    transform: [{ scale: 1.15 }],
+    opacity: 0.85,
   },
   photoPlaceholder: {
     alignItems: "center",
@@ -329,6 +488,24 @@ const s = StyleSheet.create({
 
   edgeVignette: {
     ...StyleSheet.absoluteFillObject,
+  },
+
+  grid: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  gridLineV: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    width: StyleSheet.hairlineWidth,
+    backgroundColor: colors.primary + "20",
+  },
+  gridLineH: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.primary + "20",
   },
 
   scanRow: {
@@ -368,6 +545,55 @@ const s = StyleSheet.create({
     borderRadius: 14,
   },
 
+  marker: {
+    position: "absolute",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+  },
+  markerDotWrap: {
+    width: 18,
+    height: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  markerDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: colors.primaryLight,
+    borderWidth: 1,
+    borderColor: colors.primary,
+  },
+  markerRing: {
+    position: "absolute",
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: colors.primary,
+  },
+  markerChip: {
+    backgroundColor: "rgba(8,8,8,0.78)",
+    borderWidth: 1,
+    borderColor: colors.primary + "3A",
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  markerLabel: {
+    fontSize: 8,
+    fontWeight: "800",
+    color: colors.primary,
+    letterSpacing: 1.2,
+  },
+  markerValue: {
+    fontSize: 9,
+    fontWeight: "600",
+    color: colors.textSecondary,
+    marginTop: 1,
+  },
+
   bracket: {
     position: "absolute",
     width: BRACKET,
@@ -403,18 +629,37 @@ const s = StyleSheet.create({
     borderBottomRightRadius: 10,
   },
 
+  stepRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    minHeight: 22,
+  },
+  stepCount: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: colors.primary,
+    letterSpacing: 1,
+  },
   stepText: {
     fontSize: 15,
     fontWeight: "700",
     color: colors.textPrimary,
     textAlign: "center",
     letterSpacing: 0.1,
-    minHeight: 22,
-    paddingHorizontal: 12,
+  },
+  stepDots: {
+    color: colors.primary,
+  },
+
+  progressRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
   },
   progressTrack: {
-    width: SW * 0.72,
-    maxWidth: 300,
+    width: TRACK_W,
     height: 3,
     borderRadius: 2,
     backgroundColor: colors.separator,
@@ -424,6 +669,19 @@ const s = StyleSheet.create({
     height: "100%",
     borderRadius: 2,
     overflow: "hidden",
+  },
+  progressShimmer: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    width: 50,
+  },
+  progressPct: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: colors.primary,
+    fontVariant: ["tabular-nums"],
+    minWidth: 34,
   },
   footerHint: {
     fontSize: 12,

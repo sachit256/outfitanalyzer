@@ -42,6 +42,10 @@ type Props = {
   family: HairColorFamily;
   colorList: HairColor[];
   onFamilyChange: (f: HairColorFamily) => void;
+  /** Return false to block a new AI generation (e.g. free trial used → paywall). Cached results are unaffected. */
+  onBeforeGenerate?: () => Promise<boolean>;
+  /** Called after a successful AI generation (used to consume the free trial). */
+  onGenerated?: () => void;
 };
 
 export default function HairColorCarousel({
@@ -49,6 +53,8 @@ export default function HairColorCarousel({
   family,
   colorList,
   onFamilyChange,
+  onBeforeGenerate,
+  onGenerated,
 }: Props) {
   const stripRef = useRef<ScrollView>(null);
 
@@ -76,6 +82,7 @@ export default function HairColorCarousel({
       setCustomResult(null);
       return;
     }
+    if (onBeforeGenerate && !(await onBeforeGenerate())) return;
 
     const reqId = ++requestRef.current;
     setLoading(true);
@@ -84,6 +91,7 @@ export default function HairColorCarousel({
       const uri = await generateHairColor(referencePhoto, color.desc);
       if (reqId !== requestRef.current) return;
       setCache(prev => ({ ...prev, [key]: uri }));
+      onGenerated?.();
       successHaptic();
     } catch (err) {
       if (reqId !== requestRef.current) return;
@@ -93,7 +101,7 @@ export default function HairColorCarousel({
     } finally {
       if (reqId === requestRef.current) setLoading(false);
     }
-  }, [family, referencePhoto]);
+  }, [family, referencePhoto, onBeforeGenerate, onGenerated]);
 
   const goToIndex = (index: number) => {
     const next = Math.max(0, Math.min(colorList.length - 1, index));
@@ -121,6 +129,7 @@ export default function HairColorCarousel({
   const runCustom = async () => {
     const desc = customDesc.trim();
     if (!desc) return;
+    if (onBeforeGenerate && !(await onBeforeGenerate())) return;
     const reqId = ++requestRef.current;
     setLoading(true);
     setCustomResult(null);
@@ -128,6 +137,7 @@ export default function HairColorCarousel({
       const uri = await generateHairColor(referencePhoto, desc);
       if (reqId !== requestRef.current) return;
       setCustomResult(uri);
+      onGenerated?.();
       successHaptic();
     } catch {
       if (reqId !== requestRef.current) return;
