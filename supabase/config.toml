@@ -37,6 +37,15 @@ verify_jwt = true
 [functions.validate-premium-coupon]
 verify_jwt = true
 
+# AdMob SSV callback — Google calls this without a Supabase JWT.
+# Security is the AdMob ECDSA signature check inside the function.
+[functions.admob-ssv]
+verify_jwt = false
+
+# Client calls this with the user's JWT (checked in-function too).
+[functions.finalize-rewarded-claim]
+verify_jwt = true
+
 [functions.notification-engine]
 verify_jwt = false
 
