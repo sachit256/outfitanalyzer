@@ -13,6 +13,7 @@ import {
   TrendingUp,
 } from "lucide-react-native";
 import colors from "@/constants/colors";
+import { interstitialAdService } from "@/lib/ads/InterstitialAdService";
 
 const { width: SW, height: SH } = Dimensions.get("window");
 const ND = Platform.OS !== "web";
@@ -362,6 +363,11 @@ export default function OnboardingScreen() {
   const textFade        = useRef(new Animated.Value(1)).current;
   const textY           = useRef(new Animated.Value(0)).current;
   const swipeAnim       = useRef(new Animated.Value(0)).current;
+
+  React.useEffect(() => {
+    interstitialAdService.setBlocked("onboarding", true);
+    return () => interstitialAdService.setBlocked("onboarding", false);
+  }, []);
 
   React.useEffect(() => {
     const loop = Animated.loop(Animated.sequence([

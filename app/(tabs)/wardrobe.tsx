@@ -58,7 +58,11 @@ import { WardrobeIntelligenceCard } from "@/components/WardrobeIntelligence";
 import { useProfile } from "@/context/ProfileContext";
 import colors from "@/constants/colors";
 import PremiumPaywallModal from "@/components/PremiumPaywallModal";
+import NativeAdCard from "@/components/ads/NativeAdCard";
 import { usePremium } from "@/context/PremiumContext";
+import { chunkWithNativeAds } from "@/lib/ads/nativeAds";
+import { useNativeAdsEnabled } from "@/lib/ads/useNativeAdsEnabled";
+import { interstitialAdService } from "@/lib/ads/InterstitialAdService";
 import {
   supabase,
   uploadWardrobeImage,
@@ -290,6 +294,7 @@ export default function WardrobeScreen() {
   const insets = useSafeAreaInsets();
   const { profilePhoto, refreshProfile, user } = useProfile();
   const { isPremium } = usePremium();
+  const showNativeAds = useNativeAdsEnabled();
   const [showPaywall, setShowPaywall] = useState(false);
   const modalSheetPad = modalSheetBottomPad(insets);
   const tabSheetPad = tabScreenSheetBottomPad(insets);
@@ -819,11 +824,16 @@ export default function WardrobeScreen() {
   const pickFromCamera = () => {
     schedulePickerAfterSheetClose(async () => {
       if (!(await ensureCameraPermission())) return;
-      const result = await ImagePicker.launchCameraAsync({
-        quality: 0.7,
-        mediaTypes: ["images"],
-      });
-      if (!result.canceled) doScan(result.assets[0].uri);
+      interstitialAdService.setBlocked("camera", true);
+      try {
+        const result = await ImagePicker.launchCameraAsync({
+          quality: 0.7,
+          mediaTypes: ["images"],
+        });
+        if (!result.canceled) doScan(result.assets[0].uri);
+      } finally {
+        interstitialAdService.setBlocked("camera", false);
+      }
     });
   };
 
@@ -965,6 +975,36 @@ export default function WardrobeScreen() {
     flushSolos();
     return rows;
   }, [scanGroups]);
+
+  /** Flattened piece cards for native-ad spacing (solo tiles + cluster cards). */
+  type PieceCard =
+    | { kind: "solo"; item: WardrobeItem; key: string }
+    | { kind: "cluster"; group: WardrobeItem[]; key: string };
+
+  const pieceCards = useMemo<PieceCard[]>(() => {
+    const cards: PieceCard[] = [];
+    for (const row of piecesRows) {
+      if (row.kind === "solos") {
+        for (const item of row.items) {
+          cards.push({ kind: "solo", item, key: `solo-${item.id}` });
+        }
+      } else {
+        const gk = wardrobeGroupKey(row.group[0]);
+        cards.push({ kind: "cluster", group: row.group, key: `cluster-${gk}` });
+      }
+    }
+    return cards;
+  }, [piecesRows]);
+
+  const photoAdChunks = useMemo(
+    () => chunkWithNativeAds(scanGroups, showNativeAds),
+    [scanGroups, showNativeAds],
+  );
+
+  const pieceAdChunks = useMemo(
+    () => chunkWithNativeAds(pieceCards, showNativeAds),
+    [pieceCards, showNativeAds],
+  );
 
   const cloudCount  = items.filter(i => !!i.storagePath).length;
   const scanLineY   = scanLine.interpolate({ inputRange: [0, 1], outputRange: [0, 260] });
@@ -1886,25 +1926,48 @@ export default function WardrobeScreen() {
               </Text>
             </View>
           ) : viewMode === "photos" ? (
-            <View style={styles.gridRow}>
-              {scanGroups.map((group, i) => {
-                const fadeOpacity = i < 4 ? gridFade : 1;
-                return group.length === 1
-                  ? renderSoloTile(group[0], fadeOpacity)
-                  : renderStackTile(group, fadeOpacity);
-              })}
-            </View>
+            photoAdChunks.map((chunk) => (
+              <View key={chunk.key}>
+                <View style={styles.gridRow}>
+                  {chunk.items.map((group, i) => {
+                    const fadeOpacity = i < 4 ? gridFade : 1;
+                    return group.length === 1
+                      ? renderSoloTile(group[0], fadeOpacity)
+                      : renderStackTile(group, fadeOpacity);
+                  })}
+                </View>
+                {chunk.showAdAfter ? (
+                  <NativeAdCard placement={`wardrobe-photos-${chunk.key}`} />
+                ) : null}
+              </View>
+            ))
           ) : (
             <View style={styles.piecesList}>
-              {piecesRows.map((row, ri) =>
-                row.kind === "solos" ? (
-                  <View key={`solos-${ri}`} style={styles.gridRow}>
-                    {row.items.map((item) => renderSoloTile(item, 1))}
+              {pieceAdChunks.map((chunk) => {
+                const solos = chunk.items.filter(
+                  (c): c is Extract<PieceCard, { kind: "solo" }> => c.kind === "solo",
+                );
+                const clusters = chunk.items.filter(
+                  (c): c is Extract<PieceCard, { kind: "cluster" }> => c.kind === "cluster",
+                );
+                return (
+                  <View key={chunk.key}>
+                    {solos.length > 0 ? (
+                      <View style={styles.gridRow}>
+                        {solos.map(({ item }) => renderSoloTile(item, 1))}
+                      </View>
+                    ) : null}
+                    {clusters.map(({ group, key }) => (
+                      <React.Fragment key={key}>
+                        {renderClusterCard(group)}
+                      </React.Fragment>
+                    ))}
+                    {chunk.showAdAfter ? (
+                      <NativeAdCard placement={`wardrobe-pieces-${chunk.key}`} />
+                    ) : null}
                   </View>
-                ) : (
-                  renderClusterCard(row.group)
-                ),
-              )}
+                );
+              })}
             </View>
           )}
           <View style={{ height: 20 }} />

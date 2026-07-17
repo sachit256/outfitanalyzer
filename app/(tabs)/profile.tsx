@@ -36,6 +36,7 @@ import FeedbackModal from "@/components/FeedbackModal";
 import SavedAnalysisViewerModal from "@/components/SavedAnalysisViewerModal";
 import PremiumPaywallModal from "@/components/PremiumPaywallModal";
 import NotificationBadge, { NotificationIconBadge } from "@/components/notifications/NotificationBadge";
+import BannerAdSlot from "@/components/ads/BannerAdSlot";
 import { usePremium } from "@/context/PremiumContext";
 import { useNotifications } from "@/context/NotificationsContext";
 import { useProfile, AUTH_USER_KEY, type ProfileUser } from "@/context/ProfileContext";
@@ -620,6 +621,8 @@ export default function ProfileScreen() {
 
         <Text style={s.versionTxt}>StyleSense AI · v1.0.0</Text>
       </ScrollView>
+
+      <BannerAdSlot placement="profile" />
 
       <StylePreferencesModal
         visible={showPrefsModal}

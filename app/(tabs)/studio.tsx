@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useMemo } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, SafeAreaView, Image,
 } from "react-native";
@@ -7,9 +7,12 @@ import {
   Scissors, Crown, Shirt, ScanFace, Droplets, Palette, ImagePlus, ChevronRight,
 } from "lucide-react-native";
 import ActionBar from "@/components/ActionBar";
+import NativeAdCard from "@/components/ads/NativeAdCard";
 import colors from "@/constants/colors";
 import { useProfile } from "@/context/ProfileContext";
 import { usePremium } from "@/context/PremiumContext";
+import { chunkWithNativeAds } from "@/lib/ads/nativeAds";
+import { useNativeAdsEnabled } from "@/lib/ads/useNativeAdsEnabled";
 
 type Tool = {
   id: string;
@@ -24,8 +27,8 @@ type Tool = {
 
 const TOOLS: Tool[] = [
   { id: "hair", title: "Hair Try-On", sub: "New cuts & styles on you", Icon: Scissors, route: "/studio/hair", freeTrial: true },
-  { id: "outfit", title: "Outfit on You", sub: "Paste a link, see it on you", Icon: Shirt, route: "/studio/outfit" },
-  { id: "celeb", title: "Celebrity Look", sub: "Red carpet dupes", Icon: Crown, route: "/celebrity" },
+  { id: "outfit", title: "Outfit on You", sub: "Paste a link, see it on you", Icon: Shirt, route: "/studio/outfit", freeTrial: true },
+  { id: "celeb", title: "Celebrity Look", sub: "Red carpet dupes", Icon: Crown, route: "/celebrity", freeTrial: true },
   { id: "facial", title: "Facial Report", sub: "Aesthetics breakdown", Icon: ScanFace, route: "/facial-report" },
   { id: "skin", title: "Skin Analysis", sub: "Texture & routine tips", Icon: Droplets, route: "/skin-analysis" },
   { id: "color", title: "Hair Color", sub: "Try new shades on you", Icon: Palette, route: "/studio/hair-color", freeTrial: true },
@@ -34,15 +37,58 @@ const TOOLS: Tool[] = [
 export default function StudioScreen() {
   const { referencePhoto } = useProfile();
   const { isPremium } = usePremium();
+  const showNativeAds = useNativeAdsEnabled();
+  const toolChunks = useMemo(
+    () => chunkWithNativeAds(TOOLS, showNativeAds),
+    [showNativeAds],
+  );
 
   const openTool = (tool: Tool) => {
     if (tool.locked) return;
     if (!tool.route) return;
-    if (!isPremium && tool.id !== "hair" && tool.id !== "color") {
+    // Facial + Skin stay Premium; credit-gated tools are open to free users.
+    const creditsTools = new Set(["hair", "color", "outfit", "celeb"]);
+    if (!isPremium && !creditsTools.has(tool.id)) {
       router.push("/premium" as never);
       return;
     }
     router.push(tool.route as never);
+  };
+
+  const renderTool = (tool: Tool) => {
+    const Ico = tool.Icon;
+    return (
+      <TouchableOpacity
+        key={tool.id}
+        style={[s.tile, tool.locked && s.tileLocked]}
+        onPress={() => openTool(tool)}
+        activeOpacity={tool.locked ? 1 : 0.85}
+      >
+        {!isPremium && !tool.locked && (
+          tool.freeTrial ? (
+            <View style={s.trialPill}>
+              <Text style={s.trialTxt}>AI CREDITS</Text>
+            </View>
+          ) : (
+            <View style={s.proPill}>
+              <Text style={s.proTxt}>PRO</Text>
+            </View>
+          )
+        )}
+        <View style={s.tileIcon}>
+          <Ico size={22} color={tool.locked ? colors.textMuted : colors.primary} strokeWidth={1.8} />
+        </View>
+        <Text style={s.tileTitle}>{tool.title}</Text>
+        <Text style={s.tileSub} numberOfLines={2}>{tool.sub}</Text>
+        {tool.locked ? (
+          <View style={s.lockPill}>
+            <Text style={s.lockTxt}>Soon</Text>
+          </View>
+        ) : (
+          <ChevronRight size={14} color={colors.textMuted} style={s.tileChev} />
+        )}
+      </TouchableOpacity>
+    );
   };
 
   return (
@@ -70,43 +116,16 @@ export default function StudioScreen() {
         </TouchableOpacity>
 
         <Text style={s.sectionLabel}>TOOLS</Text>
-        <View style={s.grid}>
-          {TOOLS.map((tool) => {
-            const Ico = tool.Icon;
-            return (
-              <TouchableOpacity
-                key={tool.id}
-                style={[s.tile, tool.locked && s.tileLocked]}
-                onPress={() => openTool(tool)}
-                activeOpacity={tool.locked ? 1 : 0.85}
-              >
-                {!isPremium && !tool.locked && (
-                  tool.freeTrial ? (
-                    <View style={s.trialPill}>
-                      <Text style={s.trialTxt}>1 FREE TRY</Text>
-                    </View>
-                  ) : (
-                    <View style={s.proPill}>
-                      <Text style={s.proTxt}>PRO</Text>
-                    </View>
-                  )
-                )}
-                <View style={s.tileIcon}>
-                  <Ico size={22} color={tool.locked ? colors.textMuted : colors.primary} strokeWidth={1.8} />
-                </View>
-                <Text style={s.tileTitle}>{tool.title}</Text>
-                <Text style={s.tileSub} numberOfLines={2}>{tool.sub}</Text>
-                {tool.locked ? (
-                  <View style={s.lockPill}>
-                    <Text style={s.lockTxt}>Soon</Text>
-                  </View>
-                ) : (
-                  <ChevronRight size={14} color={colors.textMuted} style={s.tileChev} />
-                )}
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+        {toolChunks.map((chunk) => (
+          <View key={chunk.key}>
+            <View style={s.grid}>
+              {chunk.items.map(renderTool)}
+            </View>
+            {chunk.showAdAfter ? (
+              <NativeAdCard placement={`studio-${chunk.key}`} />
+            ) : null}
+          </View>
+        ))}
       </ScrollView>
     </SafeAreaView>
   );

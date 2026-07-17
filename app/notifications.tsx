@@ -12,6 +12,7 @@ import type { SmartNotification } from "@/lib/notifications/types";
 import ScreenHeader from "@/components/ScreenHeader";
 import NotificationCard from "@/components/notifications/NotificationCard";
 import NotificationEmpty from "@/components/notifications/NotificationEmpty";
+import BannerAdSlot from "@/components/ads/BannerAdSlot";
 import colors from "@/constants/colors";
 
 function SectionHeader({ label }: { label: string }) {
@@ -114,6 +115,7 @@ export default function NotificationsScreen() {
           }}
         />
       )}
+      <BannerAdSlot placement="notifications" />
     </SafeAreaView>
   );
 }

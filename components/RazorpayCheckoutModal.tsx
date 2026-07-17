@@ -1,9 +1,10 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo } from "react";
 import { Modal, View, StyleSheet, ActivityIndicator, TouchableOpacity, Text } from "react-native";
 import { WebView } from "react-native-webview";
 import { X } from "lucide-react-native";
 import colors from "@/constants/colors";
 import type { RazorpayOpenOptions, RazorpaySuccessPayload } from "@/lib/razorpay";
+import { interstitialAdService } from "@/lib/ads/InterstitialAdService";
 
 type Props = {
   visible: boolean;
@@ -67,6 +68,11 @@ export default function RazorpayCheckoutModal({
     () => (options ? buildCheckoutHtml(options) : null),
     [options],
   );
+
+  useEffect(() => {
+    interstitialAdService.setBlocked("checkout", visible);
+    return () => interstitialAdService.setBlocked("checkout", false);
+  }, [visible]);
 
   if (!visible || !html) return null;
 

@@ -1,16 +1,15 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback } from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Crown, Scissors } from "lucide-react-native";
+import { Crown, Scissors, Sparkles } from "lucide-react-native";
 import colors from "@/constants/colors";
 import { useProfile } from "@/context/ProfileContext";
-import { usePremium } from "@/context/PremiumContext";
+import { useAiCredits } from "@/context/CreditsContext";
+import { useMaybeShowInterstitial } from "@/lib/ads/useMaybeShowInterstitial";
 import ScreenHeader from "@/components/ScreenHeader";
 import HairTryOnCarousel from "@/components/HairTryOnCarousel";
-import PremiumPaywallModal from "@/components/PremiumPaywallModal";
-import { hasUsedFreeTrial, markFreeTrialUsed } from "@/lib/freeTrials";
 import {
   HAIR_GENDER_KEY,
   stylesForGender,
@@ -19,18 +18,20 @@ import {
 
 export default function HairTryOnScreen() {
   const { referencePhoto } = useProfile();
-  const { isPremium } = usePremium();
-  const [hairGender, setHairGender] = useState<HairGender>("female");
-  const [trialUsed, setTrialUsed] = useState(false);
-  const [showPaywall, setShowPaywall] = useState(false);
-  const trialUsedRef = React.useRef(trialUsed);
-  trialUsedRef.current = trialUsed;
+  const {
+    balance,
+    unlimited,
+    ensureCreditsForGeneration,
+    commitGenerationCredit,
+    refundGenerationCredit,
+  } = useAiCredits();
+  const maybeShowInterstitial = useMaybeShowInterstitial();
+  const [hairGender, setHairGender] = React.useState<HairGender>("female");
 
-  useEffect(() => {
+  React.useEffect(() => {
     void AsyncStorage.getItem(HAIR_GENDER_KEY).then((g) => {
       if (g === "male" || g === "female") setHairGender(g);
     });
-    void hasUsedFreeTrial("hair-tryon").then(setTrialUsed);
   }, []);
 
   const setGender = async (g: HairGender) => {
@@ -39,19 +40,17 @@ export default function HairTryOnScreen() {
   };
 
   const guardGenerate = useCallback(async () => {
-    if (isPremium) return true;
-    if (trialUsedRef.current || (await hasUsedFreeTrial("hair-tryon"))) {
-      setShowPaywall(true);
-      return false;
-    }
-    return true;
-  }, [isPremium]);
+    return ensureCreditsForGeneration();
+  }, [ensureCreditsForGeneration]);
 
   const onGenerated = useCallback(() => {
-    if (isPremium) return;
-    setTrialUsed(true);
-    void markFreeTrialUsed("hair-tryon");
-  }, [isPremium]);
+    commitGenerationCredit();
+    void maybeShowInterstitial("ai_image_generation");
+  }, [commitGenerationCredit, maybeShowInterstitial]);
+
+  const onGenerateFailed = useCallback(() => {
+    void refundGenerationCredit();
+  }, [refundGenerationCredit]);
 
   const activeStyles = stylesForGender(hairGender);
 
@@ -64,15 +63,19 @@ export default function HairTryOnScreen() {
         dense
       />
 
-      {!isPremium && (
-        <TouchableOpacity style={s.trialBanner} onPress={() => setShowPaywall(true)} activeOpacity={0.8}>
-          <Crown size={13} color={colors.primary} strokeWidth={2} />
+      {!unlimited && (
+        <View style={s.trialBanner}>
+          <Sparkles size={13} color={colors.primary} strokeWidth={2} />
           <Text style={s.trialBannerTxt}>
-            {trialUsed
-              ? "Free try used — go Premium for unlimited styles"
-              : "1 free try included · Premium unlocks unlimited"}
+            {balance} AI credit{balance === 1 ? "" : "s"} left today
           </Text>
-        </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => router.push("/premium" as never)}
+            hitSlop={8}
+          >
+            <Crown size={13} color={colors.primary} strokeWidth={2} />
+          </TouchableOpacity>
+        </View>
       )}
 
       <View style={s.body}>
@@ -95,15 +98,10 @@ export default function HairTryOnScreen() {
             onGenderChange={setGender}
             onBeforeGenerate={guardGenerate}
             onGenerated={onGenerated}
+            onGenerateFailed={onGenerateFailed}
           />
         )}
       </View>
-
-      <PremiumPaywallModal
-        visible={showPaywall}
-        onClose={() => setShowPaywall(false)}
-        onSuccess={() => setShowPaywall(false)}
-      />
     </SafeAreaView>
   );
 }
@@ -118,28 +116,46 @@ const s = StyleSheet.create({
     marginHorizontal: 16,
     marginBottom: 10,
     paddingHorizontal: 12,
-    paddingVertical: 9,
+    paddingVertical: 10,
     borderRadius: 12,
-    backgroundColor: colors.primary + "12",
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.primary + "33",
+    borderColor: colors.cardBorder,
   },
-  trialBannerTxt: { fontSize: 12, fontWeight: "600", color: colors.primary, flex: 1 },
+  trialBannerTxt: {
+    flex: 1,
+    color: colors.textSecondary,
+    fontSize: 12,
+    fontWeight: "500",
+  },
   emptyCard: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    gap: 12,
-    padding: 24,
+    gap: 10,
+    paddingHorizontal: 24,
   },
-  emptyTitle: { fontSize: 17, fontWeight: "800", color: colors.textPrimary },
-  emptySub: { fontSize: 13, color: colors.textMuted, textAlign: "center" },
+  emptyTitle: {
+    color: colors.textPrimary,
+    fontSize: 16,
+    fontWeight: "600",
+    textAlign: "center",
+  },
+  emptySub: {
+    color: colors.textSecondary,
+    fontSize: 13,
+    textAlign: "center",
+  },
   emptyBtn: {
     marginTop: 8,
     backgroundColor: colors.primary,
-    paddingHorizontal: 20,
-    paddingVertical: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
     borderRadius: 12,
   },
-  emptyBtnTxt: { fontSize: 14, fontWeight: "800", color: colors.bg },
+  emptyBtnTxt: {
+    color: colors.black,
+    fontWeight: "700",
+    fontSize: 13,
+  },
 });

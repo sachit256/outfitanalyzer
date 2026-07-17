@@ -6,13 +6,13 @@ import {
 import * as ImagePicker from "expo-image-picker";
 import * as MediaLibrary from "expo-media-library";
 import * as FileSystem from "expo-file-system";
-import { router, useFocusEffect } from "expo-router";
+import { useFocusEffect } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   Crown, Image as ImageIcon, Camera, ExternalLink,
   Tag, RotateCcw, ShoppingBag, Star, User, CheckCircle2,
   AlertCircle, ChevronDown, ChevronUp, Palette, Ruler, Download,
-  ClipboardList, Layers, Shirt, ScanFace, Loader2, Lightbulb, TrendingUp,
+  ClipboardList, Layers, Shirt, ScanFace, Loader2, Lightbulb, TrendingUp, Sparkles,
 } from "lucide-react-native";
 import { useMutation } from "@tanstack/react-query";
 import { generateObject } from "@rork-ai/toolkit-sdk";
@@ -22,7 +22,9 @@ import { z } from "zod";
 import ScreenHeader from "@/components/ScreenHeader";
 import MagicalLoader from "@/components/MagicalLoader";
 import PremiumPaywallModal from "@/components/PremiumPaywallModal";
-import { usePremium } from "@/context/PremiumContext";
+import { useAiCredits } from "@/context/CreditsContext";
+import { useMaybeShowInterstitial } from "@/lib/ads/useMaybeShowInterstitial";
+import { interstitialAdService } from "@/lib/ads/InterstitialAdService";
 import colors from "@/constants/colors";
 import { loadStylePreferences, buildPrefsPromptSnippet, StylePreferences, DEFAULT_PREFS } from "@/lib/stylePreferences";
 import {
@@ -385,13 +387,15 @@ export default function CelebrityScreen() {
   const [tryOnResult, setTryOnResult] = useState<TryOnResult | null>(null);
   const [tryOnImage, setTryOnImage] = useState<string | null>(null);
   const [showAfter, setShowAfter] = useState(true);
-  const { isPremium, loading: premiumLoading } = usePremium();
+  const {
+    balance,
+    unlimited,
+    ensureCreditsForGeneration,
+    commitGenerationCredit,
+    refundGenerationCredit,
+  } = useAiCredits();
+  const maybeShowInterstitial = useMaybeShowInterstitial();
   const [showPaywall, setShowPaywall] = useState(false);
-
-  // In-screen guard — the Studio router also gates this, but deep links land here directly.
-  useEffect(() => {
-    if (!premiumLoading && !isPremium) setShowPaywall(true);
-  }, [premiumLoading, isPremium]);
 
   const camScale = useRef(new Animated.Value(1)).current;
   const galScale = useRef(new Animated.Value(1)).current;
@@ -480,6 +484,7 @@ export default function CelebrityScreen() {
   // ── Try-on (image generation + text analysis in parallel)
   const tryOnMutation = useMutation({
     mutationFn: async ({ celebBase64, myBase64 }: { celebBase64: string; myBase64: string }) => {
+      interstitialAdService.beginGeneration();
       const outfitItems = result?.items ?? [];
       const outfitDesc = outfitItems.map(it => `${it.name} (${it.color}): ${it.description}`).join("; ");
 
@@ -511,6 +516,15 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
       setTryOnImage(imageUri);
       setTryOnResult(analysis);
       animateScore(analysis.compatibility_score);
+      interstitialAdService.endGeneration();
+      commitGenerationCredit();
+      void maybeShowInterstitial("celebrity_look");
+    },
+    onError: () => {
+      void refundGenerationCredit();
+    },
+    onSettled: () => {
+      interstitialAdService.endGeneration();
     },
   });
 
@@ -520,13 +534,18 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
       ? await ensureCameraPermission()
       : await ensureMediaLibraryPermission();
     if (!ok) return;
-    const picked = useCamera
-      ? await ImagePicker.launchCameraAsync({ quality: 0.8, base64: true })
-      : await ImagePicker.launchImageLibraryAsync({ quality: 0.8, base64: true });
-    if (!picked.canceled) {
-      const asset = picked.assets[0];
-      setPhoto(asset.uri); setResult(null); setTryOnResult(null);
-      mutation.mutate({ uri: asset.uri, base64Raw: asset.base64 });
+    if (useCamera) interstitialAdService.setBlocked("camera", true);
+    try {
+      const picked = useCamera
+        ? await ImagePicker.launchCameraAsync({ quality: 0.8, base64: true })
+        : await ImagePicker.launchImageLibraryAsync({ quality: 0.8, base64: true });
+      if (!picked.canceled) {
+        const asset = picked.assets[0];
+        setPhoto(asset.uri); setResult(null); setTryOnResult(null);
+        mutation.mutate({ uri: asset.uri, base64Raw: asset.base64 });
+      }
+    } finally {
+      if (useCamera) interstitialAdService.setBlocked("camera", false);
     }
   };
 
@@ -535,21 +554,27 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
       ? await ensureCameraPermission()
       : await ensureMediaLibraryPermission();
     if (!ok) return;
-    const picked = useCamera
-      ? await ImagePicker.launchCameraAsync({ quality: 0.8, base64: true })
-      : await ImagePicker.launchImageLibraryAsync({ quality: 0.8, base64: true });
-    if (!picked.canceled) {
-      const uri = picked.assets[0].uri;
-      setMyPhoto(uri);
-      setTryOnResult(null);
-      setTryOnImage(null);
-      tryOnMutation.reset();
-      const { saveProfilePhoto: savePhoto } = await import("@/supabase/photoStorage");
-      await savePhoto(uri);
+    if (useCamera) interstitialAdService.setBlocked("camera", true);
+    try {
+      const picked = useCamera
+        ? await ImagePicker.launchCameraAsync({ quality: 0.8, base64: true })
+        : await ImagePicker.launchImageLibraryAsync({ quality: 0.8, base64: true });
+      if (!picked.canceled) {
+        const uri = picked.assets[0].uri;
+        setMyPhoto(uri);
+        setTryOnResult(null);
+        setTryOnImage(null);
+        tryOnMutation.reset();
+        const { saveProfilePhoto: savePhoto } = await import("@/supabase/photoStorage");
+        await savePhoto(uri);
+      }
+    } finally {
+      if (useCamera) interstitialAdService.setBlocked("camera", false);
     }
   };
 
   const runTryOn = async (myUri: string, celebUri: string) => {
+    if (!(await ensureCreditsForGeneration())) return;
     setTryOnResult(null);
     const [celebBase64, myBase64] = await Promise.all([toBase64(celebUri), toBase64(myUri)]);
     tryOnMutation.mutate({ celebBase64, myBase64 });
@@ -599,6 +624,18 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
           ) : null
         }
       />
+
+      {!unlimited && (
+        <View style={s.creditBanner}>
+          <Sparkles size={13} color={colors.primary} strokeWidth={2} />
+          <Text style={s.creditBannerTxt}>
+            {balance} AI credit{balance === 1 ? "" : "s"} left · try-on uses 1
+          </Text>
+          <TouchableOpacity onPress={() => setShowPaywall(true)} hitSlop={8}>
+            <Crown size={13} color={colors.primary} strokeWidth={2} />
+          </TouchableOpacity>
+        </View>
+      )}
 
       {/* ── EMPTY STATE ───────────────────────────────── */}
       {!photo && !mutation.isPending && (
@@ -945,10 +982,7 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
 
       <PremiumPaywallModal
         visible={showPaywall}
-        onClose={() => {
-          setShowPaywall(false);
-          if (!isPremium) router.back();
-        }}
+        onClose={() => setShowPaywall(false)}
         onSuccess={() => setShowPaywall(false)}
       />
 
@@ -965,6 +999,25 @@ const COMP_H = Math.round(width * 0.72);
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   resetBtn: { width: 34, height: 34, borderRadius: 10, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, alignItems: "center", justifyContent: "center" },
+  creditBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginHorizontal: 16,
+    marginBottom: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: colors.primary + "12",
+    borderWidth: 1,
+    borderColor: colors.primary + "28",
+  },
+  creditBannerTxt: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: "600" as const,
+    color: colors.textSecondary,
+  },
 
   // Empty
   emptyWrap: { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 40, gap: 20 },

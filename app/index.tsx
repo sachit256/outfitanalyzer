@@ -16,6 +16,8 @@ import colors from "@/constants/colors";
 import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/mediaPermissions";
 import { saveAnalysisToCloud } from "@/supabase";
 import { appendStyleDnaEntry } from "@/lib/styleDna";
+import { useMaybeShowInterstitial } from "@/lib/ads/useMaybeShowInterstitial";
+import { interstitialAdService } from "@/lib/ads/InterstitialAdService";
 
 const ND = Platform.OS !== "web";
 
@@ -45,6 +47,7 @@ const STATS = [
 
 export default function LandingScreen() {
   const router = useRouter();
+  const maybeShowInterstitial = useMaybeShowInterstitial();
 
   const badgeFade  = useRef(new Animated.Value(0)).current;
   const badgeY     = useRef(new Animated.Value(18)).current;
@@ -140,6 +143,7 @@ export default function LandingScreen() {
 
   const analysisMutation = useMutation({
     mutationFn: async (imageUri: string) => {
+      interstitialAdService.beginGeneration();
       const response = await fetch(imageUri);
       const blob = await response.blob();
       const base64 = await new Promise<string>((resolve) => {
@@ -169,10 +173,15 @@ export default function LandingScreen() {
       if (data.base64) {
         saveAnalysisToCloud(data.base64, data.analysis as Record<string, unknown>).catch(() => {});
       }
+      interstitialAdService.endGeneration();
       router.push({
         pathname: "/results" as any,
         params: { imageUri: data.base64, imageBase64: data.base64, analysis: JSON.stringify(data.analysis) },
       } as any);
+      void maybeShowInterstitial("outfit_analysis");
+    },
+    onSettled: () => {
+      interstitialAdService.endGeneration();
     },
   });
 
@@ -181,10 +190,15 @@ export default function LandingScreen() {
       ? await ensureCameraPermission()
       : await ensureMediaLibraryPermission();
     if (!ok) return;
-    const result = useCamera
-      ? await ImagePicker.launchCameraAsync({ quality: 0.8 })
-      : await ImagePicker.launchImageLibraryAsync({ quality: 0.8 });
-    if (!result.canceled) analysisMutation.mutate(result.assets[0].uri);
+    if (useCamera) interstitialAdService.setBlocked("camera", true);
+    try {
+      const result = useCamera
+        ? await ImagePicker.launchCameraAsync({ quality: 0.8 })
+        : await ImagePicker.launchImageLibraryAsync({ quality: 0.8 });
+      if (!result.canceled) analysisMutation.mutate(result.assets[0].uri);
+    } finally {
+      if (useCamera) interstitialAdService.setBlocked("camera", false);
+    }
   };
 
   const pressIn  = (a: Animated.Value) => Animated.spring(a, { toValue: 0.94, useNativeDriver: ND, speed: 40, bounciness: 4  }).start();

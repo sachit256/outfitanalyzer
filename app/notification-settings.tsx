@@ -8,6 +8,7 @@ import { Bell, BellOff, ChevronRight, Inbox } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import ScreenHeader from "@/components/ScreenHeader";
 import NotificationBadge from "@/components/notifications/NotificationBadge";
+import BannerAdSlot from "@/components/ads/BannerAdSlot";
 import colors from "@/constants/colors";
 import { useNotificationPreferences } from "@/hooks/useNotificationPreferences";
 import { useNotifications } from "@/context/NotificationsContext";
@@ -75,6 +76,7 @@ export default function NotificationSettingsScreen() {
         <View style={s.center}>
           <ActivityIndicator color={colors.primary} />
         </View>
+        <BannerAdSlot placement="notification_settings" />
       </SafeAreaView>
     );
   }
@@ -211,6 +213,7 @@ export default function NotificationSettingsScreen() {
           ))}
         </View>
       </ScrollView>
+      <BannerAdSlot placement="notification_settings" />
     </SafeAreaView>
   );
 }

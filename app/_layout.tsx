@@ -12,6 +12,8 @@ import { MuseProvider } from "@/context/MuseContext";
 import NotificationTapHandler from "@/components/NotificationTapHandler";
 import { PremiumProvider } from "@/context/PremiumContext";
 import { ProfileProvider } from "@/context/ProfileContext";
+import { CreditsProvider } from "@/context/CreditsContext";
+import { AdProvider } from "@/context/AdProvider";
 import { hideSplashScreen, keepSplashVisible } from "@/lib/splashScreen";
 
 void keepSplashVisible();
@@ -138,7 +140,11 @@ export default function RootLayout() {
             <NotificationTapHandler />
             <ProfileProvider>
               <PremiumProvider>
-                <RootLayoutNav />
+                <AdProvider>
+                  <CreditsProvider>
+                    <RootLayoutNav />
+                  </CreditsProvider>
+                </AdProvider>
               </PremiumProvider>
             </ProfileProvider>
             </MuseProvider>

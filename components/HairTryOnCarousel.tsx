@@ -31,6 +31,7 @@ import {
   type HairStyle,
   type HairTryOnResultCache,
 } from "@/lib/hairTryOn";
+import { interstitialAdService } from "@/lib/ads/InterstitialAdService";
 
 const { width: SCREEN_W } = Dimensions.get("window");
 const HERO_INNER_R = 12;
@@ -42,10 +43,12 @@ type Props = {
   gender: HairGender;
   styles: HairStyle[];
   onGenderChange: (g: HairGender) => void;
-  /** Return false to block a new AI generation (e.g. free trial used → paywall). Cached results are unaffected. */
+  /** Return false to block a new AI generation. Cached results are unaffected. */
   onBeforeGenerate?: () => Promise<boolean>;
-  /** Called after a successful AI generation (used to consume the free trial). */
+  /** Called after a successful AI generation (commit credits). */
   onGenerated?: () => void;
+  /** Called when generation fails or is abandoned after credits were taken. */
+  onGenerateFailed?: () => void;
 };
 
 export default function HairTryOnCarousel({
@@ -55,6 +58,7 @@ export default function HairTryOnCarousel({
   onGenderChange,
   onBeforeGenerate,
   onGenerated,
+  onGenerateFailed,
 }: Props) {
   const stripRef = useRef<ScrollView>(null);
 
@@ -87,21 +91,28 @@ export default function HairTryOnCarousel({
     const reqId = ++requestRef.current;
     setLoading(true);
     setCustomResult(null);
+    interstitialAdService.beginGeneration();
     try {
       const uri = await generateHairTryOn(referencePhoto, style.desc, gender);
-      if (reqId !== requestRef.current) return;
+      if (reqId !== requestRef.current) {
+        onGenerateFailed?.();
+        return;
+      }
       setCache(prev => ({ ...prev, [key]: uri }));
+      interstitialAdService.endGeneration();
       onGenerated?.();
       successHaptic();
     } catch (err) {
       if (reqId !== requestRef.current) return;
+      onGenerateFailed?.();
       errorHaptic();
       const msg = err instanceof Error ? err.message : "Generation failed";
       Alert.alert("Hair Try-On", msg.length > 120 ? "Generation failed — try again." : msg);
     } finally {
+      interstitialAdService.endGeneration();
       if (reqId === requestRef.current) setLoading(false);
     }
-  }, [gender, referencePhoto, onBeforeGenerate, onGenerated]);
+  }, [gender, referencePhoto, onBeforeGenerate, onGenerated, onGenerateFailed]);
 
   const goToIndex = (index: number) => {
     const next = Math.max(0, Math.min(styles.length - 1, index));
@@ -133,17 +144,24 @@ export default function HairTryOnCarousel({
     const reqId = ++requestRef.current;
     setLoading(true);
     setCustomResult(null);
+    interstitialAdService.beginGeneration();
     try {
       const uri = await generateHairTryOn(referencePhoto, desc, gender);
-      if (reqId !== requestRef.current) return;
+      if (reqId !== requestRef.current) {
+        onGenerateFailed?.();
+        return;
+      }
       setCustomResult(uri);
+      interstitialAdService.endGeneration();
       onGenerated?.();
       successHaptic();
     } catch {
       if (reqId !== requestRef.current) return;
+      onGenerateFailed?.();
       errorHaptic();
       Alert.alert("Hair Try-On", "Custom style failed — try again.");
     } finally {
+      interstitialAdService.endGeneration();
       if (reqId === requestRef.current) setLoading(false);
     }
   };

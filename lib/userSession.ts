@@ -4,6 +4,7 @@ import { Platform } from "react-native";
 import { supabase } from "@/supabase";
 import { HAIR_GENDER_KEY } from "@/lib/hairTryOn";
 import { STYLE_PREFS_KEY } from "@/lib/stylePreferences";
+import { clearCreditsCache } from "@/lib/aiCredits";
 
 /** Cached wardrobe JSON — must match {@link WARDROBE_OWNER_KEY} for the signed-in user. */
 export const WARDROBE_KEY = "wardrobe_items";
@@ -88,5 +89,6 @@ async function clearProfilePhotoFiles(): Promise<void> {
  */
 export async function clearUserSessionData(): Promise<void> {
   await AsyncStorage.multiRemove([...USER_ASYNC_KEYS]);
+  await clearCreditsCache();
   await clearProfilePhotoFiles();
 }

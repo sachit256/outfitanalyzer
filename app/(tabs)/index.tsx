@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, SafeAreaView,
-  Animated, StatusBar, Platform, Image,
+  Animated, StatusBar, Platform, Image, ScrollView,
 } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useFocusEffect } from "@react-navigation/native";
@@ -20,6 +20,8 @@ import { useProfile } from "@/context/ProfileContext";
 import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/mediaPermissions";
 import { saveAnalysisToCloud } from "@/supabase";
 import { appendStyleDnaEntry } from "@/lib/styleDna";
+import { useMaybeShowInterstitial } from "@/lib/ads/useMaybeShowInterstitial";
+import { interstitialAdService } from "@/lib/ads/InterstitialAdService";
 
 const ND = Platform.OS !== "web";
 
@@ -51,6 +53,7 @@ export default function AnalyzeTab() {
   const router = useRouter();
   const { action } = useLocalSearchParams<{ action?: string }>();
   const actionHandled = useRef(false);
+  const maybeShowInterstitial = useMaybeShowInterstitial();
 
   const { avatarPhoto, referencePhoto, initials: profileInitials } = useProfile();
   const headerAvatarUri = avatarPhoto ?? referencePhoto;
@@ -172,6 +175,7 @@ export default function AnalyzeTab() {
 
   const analysisMutation = useMutation({
     mutationFn: async ({ uri, base64Raw }: { uri: string; base64Raw?: string | null }) => {
+      interstitialAdService.beginGeneration();
       const base64 = base64Raw
         ? `data:image/jpeg;base64,${base64Raw}`
         : await toBase64(uri);
@@ -203,10 +207,15 @@ export default function AnalyzeTab() {
         });
       } catch (_) {}
       saveAnalysisToCloud(data.base64, data.analysis as Record<string, unknown>).catch(() => {});
+      interstitialAdService.endGeneration();
       router.push({
         pathname: "/results" as any,
         params: { imageUri: data.base64, imageBase64: data.base64, analysis: JSON.stringify(data.analysis) },
       } as any);
+      void maybeShowInterstitial("outfit_analysis");
+    },
+    onSettled: () => {
+      interstitialAdService.endGeneration();
     },
   });
 
@@ -215,10 +224,15 @@ export default function AnalyzeTab() {
       ? await ensureCameraPermission()
       : await ensureMediaLibraryPermission();
     if (!ok) return;
-    const result = useCamera
-      ? await ImagePicker.launchCameraAsync({ quality: 0.8, base64: true })
-      : await ImagePicker.launchImageLibraryAsync({ quality: 0.8, base64: true });
-    if (!result.canceled) analysisMutation.mutate({ uri: result.assets[0].uri, base64Raw: result.assets[0].base64 });
+    if (useCamera) interstitialAdService.setBlocked("camera", true);
+    try {
+      const result = useCamera
+        ? await ImagePicker.launchCameraAsync({ quality: 0.8, base64: true })
+        : await ImagePicker.launchImageLibraryAsync({ quality: 0.8, base64: true });
+      if (!result.canceled) analysisMutation.mutate({ uri: result.assets[0].uri, base64Raw: result.assets[0].base64 });
+    } finally {
+      if (useCamera) interstitialAdService.setBlocked("camera", false);
+    }
   };
 
   // Auto-trigger picker if navigated here with an action param
@@ -262,7 +276,12 @@ export default function AnalyzeTab() {
         }
       />
 
-      <View style={styles.content}>
+      <ScrollView
+        style={styles.content}
+        contentContainerStyle={styles.contentInner}
+        showsVerticalScrollIndicator={false}
+        bounces={false}
+      >
 
         <Animated.View style={[styles.hero, { opacity: logoFade, transform: [{ translateY: logoY }] }]}>
           <Animated.View style={{ transform: [{ translateY: floatY }, { scale: logoScale }] }}>
@@ -340,7 +359,7 @@ export default function AnalyzeTab() {
           )}
           <Text style={styles.privacyNote}>✦ Your photos are never stored</Text>
         </Animated.View>
-      </View>
+      </ScrollView>
 
       <OutfitAnalysisLoader
         visible={analysisMutation.isPending}
@@ -355,7 +374,8 @@ const styles = StyleSheet.create({
   orb1:            { position: "absolute", width: 380, height: 380, borderRadius: 190, backgroundColor: colors.primary, opacity: 0.05, top: -120, left: -100 },
   orb2:            { position: "absolute", width: 300, height: 300, borderRadius: 150, backgroundColor: colors.accent,  opacity: 0.04, bottom: 80,  right: -80 },
   orb3:            { position: "absolute", width: 200, height: 200, borderRadius: 100, backgroundColor: colors.primary, opacity: 0.03, bottom: 200, left: 60 },
-  content:         { flex: 1, paddingHorizontal: 22, paddingTop: Platform.OS === "ios" ? 50 : 40, paddingBottom: 5, justifyContent: "space-between" },
+  content:         { flex: 1, paddingHorizontal: 22 },
+  contentInner:    { paddingTop: Platform.OS === "ios" ? 12 : 8, paddingBottom: 24, gap: 16 },
   badgeWrap:       { alignItems: "center", paddingTop: 4 },
   topBadge:        { flexDirection: "row", alignItems: "center", backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 7, gap: 8 },
   liveDot:         { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.success },

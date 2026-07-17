@@ -5,7 +5,7 @@ import colors from "@/constants/colors";
 
 export default function TermsOfUseScreen() {
   return (
-    <StackDocsScreen title="Terms of Use" subtitle="Licence · acceptable use · limitations">
+    <StackDocsScreen title="Terms of Use" subtitle="Licence · acceptable use · limitations" bannerPlacement="terms_of_use">
       <Text style={{ fontSize: 12, color: colors.textMuted, marginBottom: 20, lineHeight: 18 }}>
         Effective January 2026. These Terms govern your use of StyleSense AI. Your app store licence may add further rules.
       </Text>

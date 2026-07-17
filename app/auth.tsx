@@ -12,6 +12,7 @@ import { supabase } from "@/supabase";
 import { clearUserSessionData, AUTH_USER_KEY } from "@/lib/userSession";
 import { queryClient } from "@/lib/queryClient";
 import { FadeSlideIn, HeroSwap, PressScale, ButtonShimmer, selectionHaptic } from "@/components/StudioMotion";
+import { interstitialAdService } from "@/lib/ads/InterstitialAdService";
 
 export { AUTH_USER_KEY };
 
@@ -47,6 +48,11 @@ export default function AuthScreen() {
   const [error, setError]         = useState("");
 
   const passwordRef = useRef<TextInput>(null);
+
+  React.useEffect(() => {
+    interstitialAdService.setBlocked("login", true);
+    return () => interstitialAdService.setBlocked("login", false);
+  }, []);
 
   const step = SIGNUP_STEPS[stepIdx];
 

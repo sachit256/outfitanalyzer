@@ -4,17 +4,21 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ArrowLeft } from "lucide-react-native";
 import { router } from "expo-router";
 import colors from "@/constants/colors";
+import BannerAdSlot from "@/components/ads/BannerAdSlot";
+import type { BannerPlacement } from "@/lib/ads/config";
 
 type Props = {
   title: string;
   subtitle?: string;
   children: React.ReactNode;
+  /** Low-engagement docs only — omit to skip ads. */
+  bannerPlacement?: BannerPlacement;
 };
 
 /**
  * Shared chrome for stack-mounted info screens (legal, FAQ) — matches notifications header pattern.
  */
-export default function StackDocsScreen({ title, subtitle, children }: Props) {
+export default function StackDocsScreen({ title, subtitle, children, bannerPlacement }: Props) {
   return (
     <SafeAreaView style={s.container} edges={["top", "bottom"]}>
       <View style={s.header}>
@@ -38,6 +42,7 @@ export default function StackDocsScreen({ title, subtitle, children }: Props) {
       >
         {children}
       </ScrollView>
+      {bannerPlacement ? <BannerAdSlot placement={bannerPlacement} /> : null}
     </SafeAreaView>
   );
 }

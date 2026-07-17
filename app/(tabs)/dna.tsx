@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback } from "react";
+import React, { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import {
   View, Text, StyleSheet, ScrollView, SafeAreaView,
   StatusBar, TouchableOpacity, Animated, Platform,
@@ -6,9 +6,12 @@ import {
 import { useFocusEffect, useRouter } from "expo-router";
 import { ScanLine, Star, Shirt, TrendingUp, Lock, ChevronRight, Fingerprint, Info, Tag, Palette, BarChart2 } from "lucide-react-native";
 import ActionBar from "@/components/ActionBar";
+import NativeAdCard from "@/components/ads/NativeAdCard";
 import colors from "@/constants/colors";
 import { loadStylePreferences, StylePreferences, DEFAULT_PREFS, hasPreferences, COLOUR_OPTIONS } from "@/lib/stylePreferences";
 import { loadStyleDnaHistory, discardStaleDnaCache, type StyleDnaEntry } from "@/lib/styleDna";
+import { interleaveNativeAdSlots } from "@/lib/ads/nativeAds";
+import { useNativeAdsEnabled } from "@/lib/ads/useNativeAdsEnabled";
 
 const ND = Platform.OS !== "web";
 
@@ -72,6 +75,7 @@ export default function DNAScreen() {
   const [analyses, setAnalyses] = useState<StoredAnalysis[]>([]);
   const [loading, setLoading]   = useState(true);
   const [prefs,   setPrefs]     = useState<StylePreferences>({ ...DEFAULT_PREFS });
+  const showNativeAds = useNativeAdsEnabled();
 
   const shimmer     = useRef(new Animated.Value(0)).current;
   const floatAnim   = useRef(new Animated.Value(0)).current;
@@ -140,6 +144,15 @@ export default function DNAScreen() {
   const floatY     = floatAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -10] });
   const emptyGlow  = emptyPulse.interpolate({ inputRange: [0, 1], outputRange: [0.05, 0.18] });
   const rotateDeg  = rotateAnim.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
+
+  const historyFeed = useMemo(
+    () =>
+      interleaveNativeAdSlots(
+        [...analyses].reverse().slice(0, 12),
+        showNativeAds,
+      ),
+    [analyses, showNativeAds],
+  );
 
   if (loading) return (
     <SafeAreaView style={styles.container}>
@@ -467,22 +480,33 @@ export default function DNAScreen() {
           </Animated.View>
         )}
 
+        {/* Mid-feed native ad (after core DNA cards) */}
+        {showNativeAds ? (
+          <NativeAdCard placement="dna-mid" />
+        ) : null}
+
         {/* HISTORY */}
         <Animated.View style={{ opacity: contentFade }}>
           <View style={styles.sectionRow}><View style={styles.dot} /><Text style={styles.sectionTitle}>ANALYSIS HISTORY</Text></View>
-          {[...analyses].reverse().slice(0, 6).map((a, i) => (
-            <View key={i} style={styles.historyRow}>
-              <View style={styles.historyLine} />
-              <View style={styles.historyDot} />
-              <View style={styles.historyBody}>
-                <Text style={styles.historyCat}>{a.category}</Text>
-                <Text style={styles.historyDate}>{new Date(a.date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</Text>
+          {historyFeed.map((entry) => {
+            if (entry.type === "ad") {
+              return <NativeAdCard key={entry.key} placement={`dna-history-${entry.key}`} />;
+            }
+            const a = entry.data;
+            return (
+              <View key={`hist-${entry.index}-${a.date}`} style={styles.historyRow}>
+                <View style={styles.historyLine} />
+                <View style={styles.historyDot} />
+                <View style={styles.historyBody}>
+                  <Text style={styles.historyCat}>{a.category}</Text>
+                  <Text style={styles.historyDate}>{new Date(a.date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</Text>
+                </View>
+                <View style={styles.historyScore}>
+                  <Text style={styles.historyScoreTxt}>{a.rating}/10</Text>
+                </View>
               </View>
-              <View style={styles.historyScore}>
-                <Text style={styles.historyScoreTxt}>{a.rating}/10</Text>
-              </View>
-            </View>
-          ))}
+            );
+          })}
         </Animated.View>
 
         {/* Analyze more CTA */}

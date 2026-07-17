@@ -5,7 +5,7 @@ import colors from "@/constants/colors";
 
 export default function HelpFAQScreen() {
   return (
-    <StackDocsScreen title="Help & FAQ" subtitle="Quick answers about StyleSense AI">
+    <StackDocsScreen title="Help & FAQ" subtitle="Quick answers about StyleSense AI" bannerPlacement="help_faq">
       <Text style={{ fontSize: 12, color: colors.textMuted, marginBottom: 20, lineHeight: 18 }}>
         Last updated January 2026. For anything not listed here, use Send Feedback in Profile we read every note.
       </Text>

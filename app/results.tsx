@@ -44,7 +44,9 @@ import * as MediaLibrary from "expo-media-library";
 import * as FileSystem from "expo-file-system";
 import MagicalLoader from "@/components/MagicalLoader";
 import PremiumPaywallModal from "@/components/PremiumPaywallModal";
-import { usePremium } from "@/context/PremiumContext";
+import { useAiCredits } from "@/context/CreditsContext";
+import { useMaybeShowInterstitial } from "@/lib/ads/useMaybeShowInterstitial";
+import { interstitialAdService } from "@/lib/ads/InterstitialAdService";
 import colors from "@/constants/colors";
 import { stashEnhancementsPayload } from "@/lib/enhancementsHandoff";
 import { ensureSaveToGalleryPermission } from "@/lib/mediaPermissions";
@@ -105,7 +107,8 @@ export default function ResultsScreen() {
   const [selectedLook, setSelectedLook] = useState<GeneratedLook | null>(null);
   const [heroIntrinsic, setHeroIntrinsic] = useState<{ w: number; h: number } | null>(null);
   const [showPaywall, setShowPaywall] = useState(false);
-  const { isPremium } = usePremium();
+  const { balance, unlimited, ensureCreditsForGeneration, commitGenerationCredit, refundGenerationCredit } = useAiCredits();
+  const maybeShowInterstitial = useMaybeShowInterstitial();
   const scrollRef = useRef<ScrollView>(null);
 
   const analysis = useMemo(() => {
@@ -140,6 +143,7 @@ export default function ResultsScreen() {
 
   const promptMutation = useMutation({
     mutationFn: async ({ userPrompt, imageBase64 }: { userPrompt: string; imageBase64: string }) => {
+      interstitialAdService.beginGeneration();
       const prompt = `ABSOLUTE PRIORITY: The person's face must remain 100% IDENTICAL. DO NOT change facial features, skin tone, or face structure in ANY way.
 
 User request: "${userPrompt}"
@@ -170,7 +174,14 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
       setActiveImage(cleanUri);
       setPromptText("");
       setSelectedLook(look);
+      interstitialAdService.endGeneration();
+      commitGenerationCredit();
+      void maybeShowInterstitial("ai_image_generation");
     },
+    onError: () => {
+      void refundGenerationCredit();
+    },
+    onSettled: () => interstitialAdService.endGeneration(),
   });
 
   const handleShare = async (uri: string) => {
@@ -230,12 +241,9 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
   const scoreColor = ratingColor(analysis.overall_rating);
   const isLoading = promptMutation.isPending;
 
-  const submitPrompt = () => {
+  const submitPrompt = async () => {
     if (!promptText.trim() || !cachedBase64) return;
-    if (!isPremium) {
-      setShowPaywall(true);
-      return;
-    }
+    if (!(await ensureCreditsForGeneration())) return;
     promptMutation.mutate({ userPrompt: promptText.trim(), imageBase64: cachedBase64 });
   };
 
@@ -348,9 +356,9 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
                 <View style={styles.promptHeader}>
                   <MessageSquare size={16} color={colors.primary} strokeWidth={1.5} />
                   <Text style={styles.promptTitle}>Restyle with AI</Text>
-                  {!isPremium && (
-                    <View style={styles.proPill}>
-                      <Text style={styles.proPillTxt}>PRO</Text>
+                  {!unlimited && (
+                    <View style={styles.creditsPill}>
+                      <Text style={styles.creditsPillTxt}>{balance} left</Text>
                     </View>
                   )}
                 </View>
@@ -671,11 +679,12 @@ const styles = StyleSheet.create({
   },
   promptHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
   promptTitle: { fontSize: 14, fontWeight: "700" as const, color: colors.textPrimary },
-  proPill: {
+  creditsPill: {
+    marginLeft: "auto" as const,
     backgroundColor: colors.primary + "1A", borderWidth: 1, borderColor: colors.primary + "44",
     borderRadius: 7, paddingHorizontal: 7, paddingVertical: 2,
   },
-  proPillTxt: { fontSize: 9, fontWeight: "800" as const, color: colors.primary, letterSpacing: 0.8 },
+  creditsPillTxt: { fontSize: 9, fontWeight: "800" as const, color: colors.primary, letterSpacing: 0.4 },
   promptInputRow: { flexDirection: "row", gap: 8, alignItems: "center" },
   promptInput: {
     flex: 1, backgroundColor: colors.surface, borderWidth: 1,

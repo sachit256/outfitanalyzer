@@ -1,35 +1,23 @@
-import { supabase } from "@/supabase/client";
-import { getPremiumPlan, type PremiumPlanId } from "@/lib/premiumPlans";
+import { supabase } from "@/supabase";
 
-type PaidOrder = {
-  paid_at: string | null;
-  plan: string;
-};
-
-/** Authoritative premium check — paid row in DB, not user_metadata alone. */
-export async function fetchPremiumActive(userId: string): Promise<boolean> {
-  const { data: orders, error } = await supabase
-    .from("premium_orders")
-    .select("paid_at, plan")
-    .eq("user_id", userId)
-    .eq("status", "paid")
-    .order("paid_at", { ascending: false });
-
-  if (error || !orders?.length) return false;
-
-  const now = Date.now();
-  for (const order of orders as PaidOrder[]) {
-    if (!order.paid_at) continue;
-    let planId: PremiumPlanId;
+/**
+ * Authoritative premium check via Postgres SECURITY DEFINER RPC.
+ * Client never decides expiry from local date math on orders alone.
+ */
+export async function fetchPremiumActive(_userId?: string): Promise<boolean> {
+  try {
+    const { data, error } = await supabase.rpc("get_entitlement_snapshot");
+    if (error) throw error;
+    const payload = data as { ok?: boolean; is_premium?: boolean } | null;
+    return Boolean(payload?.ok && payload.is_premium);
+  } catch {
+    // Fallback: is_premium_active only (no credits side effects needed)
     try {
-      planId = order.plan as PremiumPlanId;
-      getPremiumPlan(planId);
+      const { data, error } = await supabase.rpc("is_premium_active");
+      if (error) throw error;
+      return Boolean(data);
     } catch {
-      continue;
+      return false;
     }
-    const until = new Date(order.paid_at);
-    until.setDate(until.getDate() + getPremiumPlan(planId).durationDays);
-    if (until.getTime() > now) return true;
   }
-  return false;
 }

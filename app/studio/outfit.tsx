@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput,
   Image, Platform, KeyboardAvoidingView,
@@ -9,21 +9,22 @@ import { useMutation } from "@tanstack/react-query";
 import { generateObject } from "@rork-ai/toolkit-sdk";
 import { z } from "zod";
 import {
-  Link2, Shirt, ImageOff, RotateCcw, Sparkles, Wand2,
+  Link2, Shirt, ImageOff, RotateCcw, Sparkles, Wand2, Crown,
 } from "lucide-react-native";
 import colors from "@/constants/colors";
 import { useProfile } from "@/context/ProfileContext";
-import { usePremium } from "@/context/PremiumContext";
+import { useAiCredits } from "@/context/CreditsContext";
 import ScreenHeader from "@/components/ScreenHeader";
 import OutfitApplyTransition from "@/components/OutfitApplyTransition";
 import AiLookResultCard from "@/components/AiLookResultCard";
-import PremiumLockedScreen, { PremiumLoadingScreen } from "@/components/PremiumLockedScreen";
 import PremiumPaywallModal from "@/components/PremiumPaywallModal";
 import { resolveOutfitImageUrl } from "@/lib/outfitUrlImage";
 import { uriToDataUrl } from "@/lib/imageBase64";
 import { requestImageEdit } from "@/lib/imageEdit";
 import { loadStylePreferences, buildPrefsPromptSnippet, type StylePreferences } from "@/lib/stylePreferences";
 import { loadStyleDnaHistory, type StyleDnaEntry } from "@/lib/styleDna";
+import { useMaybeShowInterstitial } from "@/lib/ads/useMaybeShowInterstitial";
+import { interstitialAdService } from "@/lib/ads/InterstitialAdService";
 
 const FACE_LOCK =
   `ABSOLUTE PRIORITY: The person's face must remain 100% IDENTICAL. ` +
@@ -121,7 +122,14 @@ async function describeStyleFit(
 
 export default function OutfitFromUrlScreen() {
   const { referencePhoto } = useProfile();
-  const { isPremium, loading: premiumLoading } = usePremium();
+  const {
+    balance,
+    unlimited,
+    ensureCreditsForGeneration,
+    commitGenerationCredit,
+    refundGenerationCredit,
+  } = useAiCredits();
+  const maybeShowInterstitial = useMaybeShowInterstitial();
 
   const [url, setUrl] = useState("");
   const [outfitImageUri, setOutfitImageUri] = useState<string | null>(null);
@@ -131,13 +139,12 @@ export default function OutfitFromUrlScreen() {
   const [styleFit, setStyleFit] = useState<StyleFit | null>(null);
   const [showPaywall, setShowPaywall] = useState(false);
 
-  useEffect(() => {
-    if (!premiumLoading && !isPremium) setShowPaywall(true);
-  }, [premiumLoading, isPremium]);
-
   const onLookSuccess = ({ resultImg, fit }: { resultImg: string; fit: StyleFit }) => {
     setResultUri(resultImg);
     setStyleFit(fit);
+    interstitialAdService.endGeneration();
+    commitGenerationCredit();
+    void maybeShowInterstitial("ai_image_generation");
   };
 
   // Single-step pipeline: resolve the link, then generate the look + the
@@ -145,6 +152,7 @@ export default function OutfitFromUrlScreen() {
   // the transition animation never has to hand off between separate steps.
   const pipelineMutation = useMutation({
     mutationFn: async (rawUrl: string) => {
+      interstitialAdService.beginGeneration();
       const resolved = await resolveOutfitImageUrl(rawUrl);
       setOutfitImageUri(resolved);
 
@@ -163,12 +171,17 @@ export default function OutfitFromUrlScreen() {
       return { resultImg, fit };
     },
     onSuccess: onLookSuccess,
+    onError: () => {
+      void refundGenerationCredit();
+    },
+    onSettled: () => interstitialAdService.endGeneration(),
   });
 
   // Regenerate reuses the already-resolved outfit + reference photo — no
   // need to re-fetch the link or re-download images.
   const regenerateMutation = useMutation({
     mutationFn: async () => {
+      interstitialAdService.beginGeneration();
       const [prefs, dna] = await Promise.all([loadStylePreferences(), loadStyleDnaHistory()]);
       const [resultImg, fit] = await Promise.all([
         generateOutfitOnYouFromBase64(outfitBase64!, myBase64!),
@@ -177,12 +190,17 @@ export default function OutfitFromUrlScreen() {
       return { resultImg, fit };
     },
     onSuccess: onLookSuccess,
+    onError: () => {
+      void refundGenerationCredit();
+    },
+    onSettled: () => interstitialAdService.endGeneration(),
   });
 
   const isBusy = pipelineMutation.isPending || regenerateMutation.isPending;
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (!url.trim() || isBusy) return;
+    if (!(await ensureCreditsForGeneration())) return;
     setOutfitImageUri(null);
     setOutfitBase64(null);
     setMyBase64(null);
@@ -203,11 +221,18 @@ export default function OutfitFromUrlScreen() {
     regenerateMutation.reset();
   };
 
-  if (premiumLoading) {
+  if (!referencePhoto) {
     return (
       <SafeAreaView style={s.container}>
         <ScreenHeader kicker="STUDIO" title="Outfit on You" dense />
-        <PremiumLoadingScreen />
+        <View style={s.emptyCard}>
+          <Shirt size={28} color={colors.primary} strokeWidth={1.5} />
+          <Text style={s.emptyTitle}>Add your AI Reference photo</Text>
+          <Text style={s.emptySub}>Profile → My Photos → AI Reference</Text>
+          <TouchableOpacity style={s.emptyBtn} onPress={() => router.push("/(tabs)/profile" as never)}>
+            <Text style={s.emptyBtnTxt}>Go to Profile</Text>
+          </TouchableOpacity>
+        </View>
       </SafeAreaView>
     );
   }
@@ -228,25 +253,22 @@ export default function OutfitFromUrlScreen() {
         }
       />
 
-      {!isPremium ? (
-        <PremiumLockedScreen
-          subtitle="Unlock AI outfit try-on from any link with a Premium subscription."
-          onUnlock={() => setShowPaywall(true)}
-        />
-      ) : !referencePhoto ? (
-        <View style={s.emptyCard}>
-          <Shirt size={28} color={colors.primary} strokeWidth={1.5} />
-          <Text style={s.emptyTitle}>Add your AI Reference photo</Text>
-          <Text style={s.emptySub}>Profile → My Photos → AI Reference</Text>
-          <TouchableOpacity style={s.emptyBtn} onPress={() => router.push("/(tabs)/profile" as never)}>
-            <Text style={s.emptyBtnTxt}>Go to Profile</Text>
+      {!unlimited && (
+        <View style={s.creditBanner}>
+          <Sparkles size={13} color={colors.primary} strokeWidth={2} />
+          <Text style={s.creditBannerTxt}>
+            {balance} AI credit{balance === 1 ? "" : "s"} left today
+          </Text>
+          <TouchableOpacity onPress={() => setShowPaywall(true)} hitSlop={8}>
+            <Crown size={13} color={colors.primary} strokeWidth={2} />
           </TouchableOpacity>
         </View>
-      ) : (
-        <KeyboardAvoidingView
-          style={{ flex: 1 }}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-        >
+      )}
+
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
           <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             {!resultUri ? (
               <>
@@ -310,7 +332,10 @@ export default function OutfitFromUrlScreen() {
                 <AiLookResultCard
                   beforeUri={referencePhoto}
                   afterUri={resultUri}
-                  onRegenerate={() => regenerateMutation.mutate()}
+                  onRegenerate={async () => {
+                    if (!(await ensureCreditsForGeneration())) return;
+                    regenerateMutation.mutate();
+                  }}
                   regenerating={regenerateMutation.isPending}
                 />
 
@@ -352,7 +377,6 @@ export default function OutfitFromUrlScreen() {
             )}
           </ScrollView>
         </KeyboardAvoidingView>
-      )}
 
       <OutfitApplyTransition
         visible={isBusy && !resultUri}
@@ -362,10 +386,7 @@ export default function OutfitFromUrlScreen() {
 
       <PremiumPaywallModal
         visible={showPaywall}
-        onClose={() => {
-          setShowPaywall(false);
-          if (!isPremium) router.back();
-        }}
+        onClose={() => setShowPaywall(false)}
         onSuccess={() => setShowPaywall(false)}
       />
     </SafeAreaView>
@@ -386,6 +407,26 @@ const s = StyleSheet.create({
   emptySub: { fontSize: 13, color: colors.textMuted, textAlign: "center" },
   emptyBtn: { marginTop: 8, backgroundColor: colors.primary, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 12 },
   emptyBtnTxt: { fontSize: 14, fontWeight: "800" as const, color: colors.bg },
+
+  creditBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginHorizontal: 16,
+    marginBottom: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: colors.primary + "12",
+    borderWidth: 1,
+    borderColor: colors.primary + "28",
+  },
+  creditBannerTxt: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: "600" as const,
+    color: colors.textSecondary,
+  },
 
   urlCard: {
     backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, borderColor: colors.cardBorder,

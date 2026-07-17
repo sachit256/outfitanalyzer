@@ -5,7 +5,7 @@ import colors from "@/constants/colors";
 
 export default function PrivacyPolicyScreen() {
   return (
-    <StackDocsScreen title="Privacy Policy" subtitle="How we handle your information">
+    <StackDocsScreen title="Privacy Policy" subtitle="How we handle your information" bannerPlacement="privacy_policy">
       <Text style={{ fontSize: 12, color: colors.textMuted, marginBottom: 20, lineHeight: 18 }}>
         Effective January 2026 · StyleSense AI (&quot;we&quot;, &quot;us&quot;, &quot;the App&quot;) — This policy supplements any in‑app disclosures and storefront terms you agreed to when installing the App.
       </Text>

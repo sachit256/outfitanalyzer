@@ -1,16 +1,15 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Crown, Palette } from "lucide-react-native";
+import { Crown, Palette, Sparkles } from "lucide-react-native";
 import colors from "@/constants/colors";
 import { useProfile } from "@/context/ProfileContext";
-import { usePremium } from "@/context/PremiumContext";
+import { useAiCredits } from "@/context/CreditsContext";
+import { useMaybeShowInterstitial } from "@/lib/ads/useMaybeShowInterstitial";
 import ScreenHeader from "@/components/ScreenHeader";
 import HairColorCarousel from "@/components/HairColorCarousel";
-import PremiumPaywallModal from "@/components/PremiumPaywallModal";
-import { hasUsedFreeTrial, markFreeTrialUsed } from "@/lib/freeTrials";
 import {
   HAIR_COLOR_FAMILY_KEY,
   colorsForFamily,
@@ -19,18 +18,20 @@ import {
 
 export default function HairColorScreen() {
   const { referencePhoto } = useProfile();
-  const { isPremium } = usePremium();
+  const {
+    balance,
+    unlimited,
+    ensureCreditsForGeneration,
+    commitGenerationCredit,
+    refundGenerationCredit,
+  } = useAiCredits();
+  const maybeShowInterstitial = useMaybeShowInterstitial();
   const [family, setFamilyState] = useState<HairColorFamily>("natural");
-  const [trialUsed, setTrialUsed] = useState(false);
-  const [showPaywall, setShowPaywall] = useState(false);
-  const trialUsedRef = useRef(trialUsed);
-  trialUsedRef.current = trialUsed;
 
   useEffect(() => {
     void AsyncStorage.getItem(HAIR_COLOR_FAMILY_KEY).then((f) => {
       if (f === "natural" || f === "fashion") setFamilyState(f);
     });
-    void hasUsedFreeTrial("hair-color").then(setTrialUsed);
   }, []);
 
   const setFamily = async (f: HairColorFamily) => {
@@ -39,19 +40,17 @@ export default function HairColorScreen() {
   };
 
   const guardGenerate = useCallback(async () => {
-    if (isPremium) return true;
-    if (trialUsedRef.current || (await hasUsedFreeTrial("hair-color"))) {
-      setShowPaywall(true);
-      return false;
-    }
-    return true;
-  }, [isPremium]);
+    return ensureCreditsForGeneration();
+  }, [ensureCreditsForGeneration]);
 
   const onGenerated = useCallback(() => {
-    if (isPremium) return;
-    setTrialUsed(true);
-    void markFreeTrialUsed("hair-color");
-  }, [isPremium]);
+    commitGenerationCredit();
+    void maybeShowInterstitial("ai_image_generation");
+  }, [commitGenerationCredit, maybeShowInterstitial]);
+
+  const onGenerateFailed = useCallback(() => {
+    void refundGenerationCredit();
+  }, [refundGenerationCredit]);
 
   const activeColors = useMemo(() => colorsForFamily(family), [family]);
 
@@ -64,15 +63,19 @@ export default function HairColorScreen() {
         dense
       />
 
-      {!isPremium && (
-        <TouchableOpacity style={s.trialBanner} onPress={() => setShowPaywall(true)} activeOpacity={0.8}>
-          <Crown size={13} color={colors.primary} strokeWidth={2} />
+      {!unlimited && (
+        <View style={s.trialBanner}>
+          <Sparkles size={13} color={colors.primary} strokeWidth={2} />
           <Text style={s.trialBannerTxt}>
-            {trialUsed
-              ? "Free try used — go Premium for unlimited shades"
-              : "1 free try included · Premium unlocks unlimited"}
+            {balance} AI credit{balance === 1 ? "" : "s"} left today
           </Text>
-        </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => router.push("/premium" as never)}
+            hitSlop={8}
+          >
+            <Crown size={13} color={colors.primary} strokeWidth={2} />
+          </TouchableOpacity>
+        </View>
       )}
 
       <View style={s.body}>
@@ -93,15 +96,10 @@ export default function HairColorScreen() {
             onFamilyChange={setFamily}
             onBeforeGenerate={guardGenerate}
             onGenerated={onGenerated}
+            onGenerateFailed={onGenerateFailed}
           />
         )}
       </View>
-
-      <PremiumPaywallModal
-        visible={showPaywall}
-        onClose={() => setShowPaywall(false)}
-        onSuccess={() => setShowPaywall(false)}
-      />
     </SafeAreaView>
   );
 }
@@ -116,28 +114,46 @@ const s = StyleSheet.create({
     marginHorizontal: 16,
     marginBottom: 10,
     paddingHorizontal: 12,
-    paddingVertical: 9,
+    paddingVertical: 10,
     borderRadius: 12,
-    backgroundColor: colors.primary + "12",
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.primary + "33",
+    borderColor: colors.cardBorder,
   },
-  trialBannerTxt: { fontSize: 12, fontWeight: "600", color: colors.primary, flex: 1 },
+  trialBannerTxt: {
+    flex: 1,
+    color: colors.textSecondary,
+    fontSize: 12,
+    fontWeight: "500",
+  },
   emptyCard: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    gap: 12,
-    padding: 24,
+    gap: 10,
+    paddingHorizontal: 24,
   },
-  emptyTitle: { fontSize: 17, fontWeight: "800", color: colors.textPrimary },
-  emptySub: { fontSize: 13, color: colors.textMuted, textAlign: "center" },
+  emptyTitle: {
+    color: colors.textPrimary,
+    fontSize: 16,
+    fontWeight: "600",
+    textAlign: "center",
+  },
+  emptySub: {
+    color: colors.textSecondary,
+    fontSize: 13,
+    textAlign: "center",
+  },
   emptyBtn: {
     marginTop: 8,
     backgroundColor: colors.primary,
-    paddingHorizontal: 20,
-    paddingVertical: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
     borderRadius: 12,
   },
-  emptyBtnTxt: { fontSize: 14, fontWeight: "800", color: colors.bg },
+  emptyBtnTxt: {
+    color: colors.black,
+    fontWeight: "700",
+    fontSize: 13,
+  },
 });

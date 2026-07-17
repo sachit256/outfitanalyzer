@@ -29,6 +29,8 @@ import {
   Loader2,
   X,
   Star,
+  Sparkles,
+  Crown,
 } from "lucide-react-native";
 import { useMutation } from "@tanstack/react-query";
 import * as Sharing from "expo-sharing";
@@ -36,7 +38,9 @@ import * as MediaLibrary from "expo-media-library";
 import { File, Paths } from "expo-file-system";
 import MagicalLoader from "@/components/MagicalLoader";
 import PremiumPaywallModal from "@/components/PremiumPaywallModal";
-import { usePremium } from "@/context/PremiumContext";
+import { useAiCredits } from "@/context/CreditsContext";
+import { useMaybeShowInterstitial } from "@/lib/ads/useMaybeShowInterstitial";
+import { interstitialAdService } from "@/lib/ads/InterstitialAdService";
 import colors from "@/constants/colors";
 import { peekEnhancementsPayload } from "@/lib/enhancementsHandoff";
 import { ensureSaveToGalleryPermission } from "@/lib/mediaPermissions";
@@ -78,7 +82,8 @@ export default function EnhancementsScreen() {
   const [selectedLook, setSelectedLook] = useState<GeneratedLook | null>(null);
   const [mergeResult, setMergeResult] = useState<GeneratedLook | null>(null);
   const [showPaywall, setShowPaywall] = useState(false);
-  const { isPremium } = usePremium();
+  const { balance, unlimited, ensureCreditsForGeneration, commitGenerationCredit, refundGenerationCredit } = useAiCredits();
+  const maybeShowInterstitial = useMaybeShowInterstitial();
 
   const analysis = useMemo((): EnhancementAnalysis | null => {
     let raw: unknown = null;
@@ -97,6 +102,7 @@ export default function EnhancementsScreen() {
 
   const generateMutation = useMutation({
     mutationFn: async ({ enhancement, index }: { enhancement: Enhancement; index: number }) => {
+      interstitialAdService.beginGeneration();
       setPendingIndex(index);
       const prompt = `ABSOLUTE PRIORITY: DO NOT MODIFY THE PERSON'S FACE IN ANY WAY. Face must remain 100% identical.
 
@@ -128,13 +134,21 @@ STRICT RULES: Zero face modifications. Only add/change outfit and accessories.`;
       });
       setSelectedLook(data);
       setPendingIndex(null);
+      interstitialAdService.endGeneration();
+      commitGenerationCredit();
+      void maybeShowInterstitial("ai_image_generation");
     },
-    onError: () => setPendingIndex(null),
+    onError: () => {
+      setPendingIndex(null);
+      void refundGenerationCredit();
+    },
+    onSettled: () => interstitialAdService.endGeneration(),
   });
 
   const mergeMutation = useMutation({
     mutationFn: async () => {
       if (!analysis) throw new Error("No analysis");
+      interstitialAdService.beginGeneration();
       const allItems = analysis.style_enhancements.map((e: Enhancement) => e.items.join(", ")).join(", ");
       const prompt = `ABSOLUTE PRIORITY: The person's FACE must remain 100% IDENTICAL. Zero face changes.
 
@@ -161,7 +175,14 @@ Combine all accessories and styling changes harmoniously into one complete look.
     onSuccess: (data) => {
       setMergeResult(data);
       setSelectedLook(data);
+      interstitialAdService.endGeneration();
+      commitGenerationCredit();
+      void maybeShowInterstitial("ai_image_generation");
     },
+    onError: () => {
+      void refundGenerationCredit();
+    },
+    onSettled: () => interstitialAdService.endGeneration(),
   });
 
   const handleShare = async (uri: string) => {
@@ -225,14 +246,26 @@ Combine all accessories and styling changes harmoniously into one complete look.
         </View>
       </View>
 
+      {!unlimited && (
+        <View style={styles.creditBanner}>
+          <Sparkles size={13} color={colors.primary} strokeWidth={2} />
+          <Text style={styles.creditBannerTxt}>
+            {balance} AI credit{balance === 1 ? "" : "s"} left today
+          </Text>
+          <TouchableOpacity onPress={() => setShowPaywall(true)} hitSlop={8}>
+            <Crown size={13} color={colors.primary} strokeWidth={2} />
+          </TouchableOpacity>
+        </View>
+      )}
+
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
 
         {/* Merge All Banner */}
         <TouchableOpacity
           style={[styles.mergeBanner, mergeMutation.isPending && styles.merging]}
-          onPress={() => {
-            if (!imageBase64) return;
-            if (!isPremium) { setShowPaywall(true); return; }
+          onPress={async () => {
+            if (!imageBase64 || isGenerating) return;
+            if (!(await ensureCreditsForGeneration())) return;
             mergeMutation.mutate();
           }}
           disabled={isGenerating}
@@ -362,9 +395,9 @@ Combine all accessories and styling changes harmoniously into one complete look.
                   {/* Generate Button */}
                   <TouchableOpacity
                     style={[styles.generateBtn, { borderColor: accentColor + "66", backgroundColor: accentColor + "14" }, isGenerating && styles.disabled]}
-                    onPress={() => {
-                      if (!imageBase64) return;
-                      if (!isPremium) { setShowPaywall(true); return; }
+                    onPress={async () => {
+                      if (!imageBase64 || isGenerating) return;
+                      if (!(await ensureCreditsForGeneration())) return;
                       generateMutation.mutate({ enhancement: enh, index: i });
                     }}
                     disabled={isGenerating}
@@ -526,6 +559,27 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: colors.primary + "33",
   },
   headerBadgeText: { fontSize: 13, fontWeight: "800" as const, color: colors.primary },
+
+  creditBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginHorizontal: 16,
+    marginBottom: 4,
+    marginTop: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: colors.primary + "12",
+    borderWidth: 1,
+    borderColor: colors.primary + "28",
+  },
+  creditBannerTxt: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: "600" as const,
+    color: colors.textSecondary,
+  },
 
   scrollContent: { paddingBottom: 48, gap: 0 },
 
