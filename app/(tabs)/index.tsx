@@ -6,13 +6,14 @@ import {
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useFocusEffect } from "@react-navigation/native";
 import * as ImagePicker from "expo-image-picker";
-import { Camera, Image as ImageIcon, Shirt, Clock, Star, TrendingUp, User } from "lucide-react-native";
+import { Camera, Image as ImageIcon, Clock, Star, TrendingUp, User } from "lucide-react-native";
 import { useMutation } from "@tanstack/react-query";
 import { generateObject } from "@rork-ai/toolkit-sdk";
 import { z } from "zod";
 import OutfitAnalysisLoader from "@/components/OutfitAnalysisLoader";
 import ActionBar from "@/components/ActionBar";
 import ProfileAvatar from "@/components/ProfileAvatar";
+import AppIcon from "@/components/AppIcon";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import colors from "@/constants/colors";
 import { loadStylePreferences, buildPrefsPromptSnippet, StylePreferences, DEFAULT_PREFS } from "@/lib/stylePreferences";
@@ -288,9 +289,7 @@ export default function AnalyzeTab() {
             <Animated.View style={[styles.iconGlow,  { opacity: glowOpacity }]} />
             <Animated.View style={[styles.pulseRing, { transform: [{ scale: pulseScale }], opacity: pulseOp }]} />
             <Animated.View style={[styles.iconRing,  { opacity: ringOpacity }]}>
-              <View style={styles.iconInner}>
-                <Shirt size={40} color={colors.primary} strokeWidth={1.4} />
-              </View>
+              <AppIcon size={58} borderRadius={18} />
             </Animated.View>
           </Animated.View>
           <View style={styles.titleBlock}>
@@ -388,7 +387,7 @@ const styles = StyleSheet.create({
   titleBlock:      { alignItems: "center", marginTop: 22 },
   title:           { fontSize: 46, fontWeight: "800" as const, color: colors.textPrimary, letterSpacing: -2, lineHeight: 50 },
   titleAccent:     { fontSize: 46, fontWeight: "800" as const, color: colors.primary, letterSpacing: -2, lineHeight: 46, marginTop: -4 },
-  subtitle:        { fontSize: Platform.OS === "ios" ? 13 : 12, color: colors.textSecondary, textAlign: "center", lineHeight: 18 },
+  subtitle:        { fontSize: Platform.OS === "ios" ? 13 : 12, color: colors.textSecondary, textAlign: "center", lineHeight: 18, marginBottom: -10 },
   statsRow:        { flexDirection: "row", alignItems: "center", backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.cardBorder, paddingVertical: Platform.OS === "ios" ? 14 : 8, paddingHorizontal: 8 },
   statItem:        { flex: 1, alignItems: "center", gap: 2 },
   statValue:       { fontSize: 15, fontWeight: "800" as const, color: colors.textPrimary },

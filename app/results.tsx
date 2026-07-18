@@ -15,7 +15,7 @@ import {
   Modal,
   useWindowDimensions,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import {
   ArrowLeft,
@@ -51,6 +51,7 @@ import colors from "@/constants/colors";
 import { stashEnhancementsPayload } from "@/lib/enhancementsHandoff";
 import { ensureSaveToGalleryPermission } from "@/lib/mediaPermissions";
 import { RETAILERS, googleShoppingUrl } from "@/lib/retailers";
+import { IDENTITY_LOCK_RULES, WEAR_RULES } from "@/lib/imageEdit";
 import { stripRorkWatermark } from "@/lib/rorkWatermark";
 
 const { width: SCREEN_W } = Dimensions.get("window");
@@ -99,6 +100,7 @@ const STYLE_TABS = [
 export default function ResultsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
+  const insets = useSafeAreaInsets();
   const { width: winW, height: winH } = useWindowDimensions();
   const [activeTab, setActiveTab] = useState("strengths");
   const [promptText, setPromptText] = useState("");
@@ -144,13 +146,13 @@ export default function ResultsScreen() {
   const promptMutation = useMutation({
     mutationFn: async ({ userPrompt, imageBase64 }: { userPrompt: string; imageBase64: string }) => {
       interstitialAdService.beginGeneration();
-      const prompt = `ABSOLUTE PRIORITY: The person's face must remain 100% IDENTICAL. DO NOT change facial features, skin tone, or face structure in ANY way.
+      const prompt = `${IDENTITY_LOCK_RULES}
 
 User request: "${userPrompt}"
 
-Apply ONLY the outfit/clothing/accessory changes the user asked for. Do not alter face, hair (unless asked), or body proportions. Person must look exactly the same, just with clothing changes.
+Apply ONLY the outfit/clothing/accessory changes the user asked for. Do not alter hair unless asked. The person must look exactly the same, just wearing the requested changes.
 
-RULES: Zero face modifications. Only change what was explicitly requested.`;
+${WEAR_RULES}`;
 
       const response = await fetch("https://toolkit.rork.com/images/edit/", {
         method: "POST",
@@ -312,7 +314,7 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
       </View>
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <ScrollView ref={scrollRef} style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <ScrollView ref={scrollRef} style={styles.scroll} contentContainerStyle={[styles.scrollContent, { paddingBottom: 48 + insets.bottom }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
 
           {/* Hero: sharp contain + blurred cover fill (no crop on main image; less harsh than black bars) */}
           <View style={[styles.heroPhotoWrap, { width: winW, height: heroDisplayHeight }]}>
@@ -504,7 +506,7 @@ RULES: Zero face modifications. Only change what was explicitly requested.`;
       {/* Pinterest Look Modal */}
       <Modal visible={!!selectedLook} transparent animationType="slide" onRequestClose={() => setSelectedLook(null)}>
         <View style={styles.modalOverlay}>
-          <View style={styles.modalSheet}>
+          <View style={[styles.modalSheet, { paddingBottom: insets.bottom }]}>
             <View style={styles.modalHandle} />
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>{selectedLook?.prompt || selectedLook?.title}</Text>

@@ -5,12 +5,13 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
-import { Camera, Image as ImageIcon, Shirt, Clock, Star, TrendingUp } from "lucide-react-native";
+import { Camera, Image as ImageIcon, Clock, Star, TrendingUp } from "lucide-react-native";
 import { useMutation } from "@tanstack/react-query";
 import { generateObject } from "@rork-ai/toolkit-sdk";
 import { z } from "zod";
 import OutfitAnalysisLoader from "@/components/OutfitAnalysisLoader";
 import BottomNav from "@/components/BottomNav";
+import AppIcon from "@/components/AppIcon";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import colors from "@/constants/colors";
 import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/mediaPermissions";
@@ -225,9 +226,7 @@ export default function LandingScreen() {
             <Animated.View style={[styles.iconGlow,  { opacity: glowOpacity }]} />
             <Animated.View style={[styles.pulseRing, { transform: [{ scale: pulseScale }], opacity: pulseOp }]} />
             <Animated.View style={[styles.iconRing,  { opacity: ringOpacity }]}>
-              <View style={styles.iconInner}>
-                <Shirt size={40} color={colors.primary} strokeWidth={1.4} />
-              </View>
+              <AppIcon size={78} borderRadius={24} />
             </Animated.View>
           </Animated.View>
           <View style={styles.titleBlock}>

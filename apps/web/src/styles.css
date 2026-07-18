@@ -70,12 +70,12 @@ body {
   gap: 8px;
 }
 
-.brandDot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #c9a84c;
-  box-shadow: 0 0 0 4px rgba(201, 168, 76, 0.2);
+.brandIcon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid rgba(201, 168, 76, 0.35);
 }
 
 .navLinks {

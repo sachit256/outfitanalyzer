@@ -96,7 +96,10 @@ function NativeAdCard({ placement, style }: Props) {
         ad = loaded;
         setNativeAd(loaded);
       })
-      .catch(() => {
+      .catch((error: unknown) => {
+        if (__DEV__) {
+          console.warn(`[NativeAdCard] load failed (${placement ?? "unknown"}):`, error);
+        }
         if (alive) setFailed(true);
       });
 

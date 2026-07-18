@@ -637,7 +637,7 @@ const styles = StyleSheet.create({
   // History
   historyRow:    { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, paddingHorizontal: 4, position: "relative" },
   historyLine:   { position: "absolute", left: 7, top: 0, bottom: 0, width: 1, backgroundColor: colors.separator },
-  historyDot:    { width: 15, height: 15, borderRadius: 8, backgroundColor: colors.primary + "22", borderWidth: 1.5, borderColor: colors.primary, flexShrink: 0 },
+  historyDot:    { width: 15, height: 15, borderRadius: 8, backgroundColor: colors.primary + "22", borderWidth: 1.5, borderColor: colors.primary, flexShrink: 0, marginLeft: -4 },
   historyBody:   { flex: 1, gap: 2 },
   historyCat:    { fontSize: 14, fontWeight: "700" as const, color: colors.textPrimary },
   historyDate:   { fontSize: 11, color: colors.textMuted },

@@ -1,7 +1,7 @@
 import React from "react";
 import { View, Text, StyleSheet, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Shirt } from "lucide-react-native";
+import AppIcon from "@/components/AppIcon";
 import colors from "@/constants/colors";
 
 interface ActionBarProps {
@@ -22,9 +22,7 @@ export default function ActionBar({ title, subtitle, rightContent, dense }: Acti
       <View style={[styles.accentLine, dense && styles.accentLineDense]} />
       <View style={styles.row}>
         <View style={styles.left}>
-          <View style={styles.logoMark}>
-            <Shirt size={13} color={colors.primary} strokeWidth={2} />
-          </View>
+          <AppIcon size={32} borderRadius={10} style={styles.logoMark} />
           <View style={styles.textBlock}>
             <Text style={styles.appName}>StyleSense AI</Text>
             <Text style={styles.title}>{title}</Text>
@@ -74,14 +72,8 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   logoMark: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: colors.primary + "18",
     borderWidth: 1,
     borderColor: colors.primary + "33",
-    alignItems: "center",
-    justifyContent: "center",
   },
   textBlock: {
     gap: 1,

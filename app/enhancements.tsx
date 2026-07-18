@@ -12,7 +12,7 @@ import {
   Platform,
   Modal,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import {
   ArrowLeft,
@@ -45,6 +45,7 @@ import colors from "@/constants/colors";
 import { peekEnhancementsPayload } from "@/lib/enhancementsHandoff";
 import { ensureSaveToGalleryPermission } from "@/lib/mediaPermissions";
 import { RETAILERS, googleShoppingUrl } from "@/lib/retailers";
+import { IDENTITY_LOCK_RULES, WEAR_RULES } from "@/lib/imageEdit";
 
 const { width } = Dimensions.get("window");
 
@@ -73,6 +74,7 @@ type GeneratedLook = {
 export default function EnhancementsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
+  const insets = useSafeAreaInsets();
   const hidRaw = params.hid;
   const hid = typeof hidRaw === "string" ? hidRaw : Array.isArray(hidRaw) ? hidRaw[0] ?? "" : "";
   const stashed = hid ? peekEnhancementsPayload(hid) : null;
@@ -104,12 +106,12 @@ export default function EnhancementsScreen() {
     mutationFn: async ({ enhancement, index }: { enhancement: Enhancement; index: number }) => {
       interstitialAdService.beginGeneration();
       setPendingIndex(index);
-      const prompt = `ABSOLUTE PRIORITY: DO NOT MODIFY THE PERSON'S FACE IN ANY WAY. Face must remain 100% identical.
+      const prompt = `${IDENTITY_LOCK_RULES}
 
 Apply this style enhancement: ${enhancement.title}. ${enhancement.description}
-Add these specific items: ${enhancement.items.join(", ")}.
+Dress the person in these specific items: ${enhancement.items.join(", ")}.
 
-STRICT RULES: Zero face modifications. Only add/change outfit and accessories.`;
+${WEAR_RULES}`;
 
       const response = await fetch("https://toolkit.rork.com/images/edit/", {
         method: "POST",
@@ -150,11 +152,13 @@ STRICT RULES: Zero face modifications. Only add/change outfit and accessories.`;
       if (!analysis) throw new Error("No analysis");
       interstitialAdService.beginGeneration();
       const allItems = analysis.style_enhancements.map((e: Enhancement) => e.items.join(", ")).join(", ");
-      const prompt = `ABSOLUTE PRIORITY: The person's FACE must remain 100% IDENTICAL. Zero face changes.
+      const prompt = `${IDENTITY_LOCK_RULES}
 
-Apply ALL these enhancements together: ${allItems}.
+Dress the person in ALL of these together, as ONE cohesive outfit they are wearing: ${allItems}.
 
-Combine all accessories and styling changes harmoniously into one complete look.`;
+Blend the pieces into a single stylish look — layer garments sensibly, keep only one of each item type (one pair of shoes, one watch, etc.), and drop anything that clashes rather than duplicating it.
+
+${WEAR_RULES}`;
 
       const response = await fetch("https://toolkit.rork.com/images/edit/", {
         method: "POST",
@@ -258,7 +262,7 @@ Combine all accessories and styling changes harmoniously into one complete look.
         </View>
       )}
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: 48 + insets.bottom }]} showsVerticalScrollIndicator={false}>
 
         {/* Merge All Banner */}
         <TouchableOpacity
@@ -423,7 +427,7 @@ Combine all accessories and styling changes harmoniously into one complete look.
       {/* Pinterest Look Modal */}
       <Modal visible={!!selectedLook} transparent animationType="slide" onRequestClose={() => setSelectedLook(null)}>
         <View style={styles.modalOverlay}>
-          <View style={styles.modalSheet}>
+          <View style={[styles.modalSheet, { paddingBottom: insets.bottom }]}>
             <View style={styles.modalHandle} />
             <View style={styles.modalHeaderRow}>
               <Text style={styles.modalTitle}>{selectedLook?.title}</Text>
@@ -566,7 +570,7 @@ const styles = StyleSheet.create({
     gap: 8,
     marginHorizontal: 16,
     marginBottom: 4,
-    marginTop: 8,
+    marginTop: 5,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 12,

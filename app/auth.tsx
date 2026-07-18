@@ -6,13 +6,14 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Shirt, Mail, Lock, User, Eye, EyeOff, ChevronLeft } from "lucide-react-native";
+import { Mail, Lock, User, Eye, EyeOff, ChevronLeft } from "lucide-react-native";
 import colors from "@/constants/colors";
 import { supabase } from "@/supabase";
 import { clearUserSessionData, AUTH_USER_KEY } from "@/lib/userSession";
 import { queryClient } from "@/lib/queryClient";
 import { FadeSlideIn, HeroSwap, PressScale, ButtonShimmer, selectionHaptic } from "@/components/StudioMotion";
 import { interstitialAdService } from "@/lib/ads/InterstitialAdService";
+import AppIcon from "@/components/AppIcon";
 
 export { AUTH_USER_KEY };
 
@@ -167,7 +168,7 @@ export default function AuthScreen() {
           <FadeSlideIn style={s.brand}>
             <View style={s.logoWrap}>
               <View style={s.logoGlow} />
-              <Shirt size={26} color={colors.bg} strokeWidth={1.8} />
+              <AppIcon size={64} borderRadius={20} />
             </View>
             <Text style={s.brandName}>StyleSense AI</Text>
             <Text style={s.brandTag}>Your AI-powered personal stylist</Text>
@@ -380,7 +381,7 @@ const s = StyleSheet.create({
   scroll:    { flexGrow: 1, paddingHorizontal: 28, paddingTop: 24, paddingBottom: 40, justifyContent: "center" },
 
   brand:     { alignItems: "center", gap: 10, marginBottom: 28 },
-  logoWrap:  { width: 64, height: 64, borderRadius: 20, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center"},
+  logoWrap:  { width: 64, height: 64, borderRadius: 20, alignItems: "center", justifyContent: "center"},
   logoGlow:  { position: "absolute", width: 64, height: 64, borderRadius: 32, backgroundColor: colors.primary, opacity: 0.22, transform: [{ scale: 1.6 }]},
   brandName: { fontSize: 24, fontWeight: "800" as const, color: colors.textPrimary, letterSpacing: -0.5, marginTop: 20 },
   brandTag:  { fontSize: 13, color: colors.textSecondary, marginTop: -4 },

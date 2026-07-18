@@ -2331,6 +2331,7 @@ const styles = StyleSheet.create({
   clusterCard: {
     backgroundColor: colors.card,
     borderRadius: 18,
+    marginTop: 10,
     overflow: "hidden",
     borderWidth: 1,
     borderColor: colors.cardBorder,

@@ -5,8 +5,9 @@ import React, {
 import {
   View, Text, StyleSheet, TouchableOpacity, Modal, KeyboardAvoidingView,
   Platform, TextInput, ScrollView, Animated, ActivityIndicator,
-  SafeAreaView, Dimensions, Pressable,
+  Dimensions, Pressable,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   GestureHandlerRootView,
   PanGestureHandler,
@@ -195,6 +196,7 @@ function TypingDots() {
 
 const StyleMuse = forwardRef<StyleMuseRef, {}>((_, ref) => {
   const { registerOpener, clearInitialMessage } = useMuse();
+  const insets = useSafeAreaInsets();
   const [open,      setOpen]      = useState(false);
   const [expanded,  setExpanded]  = useState(false);
   const [messages,  setMessages]  = useState<Message[]>([]);
@@ -344,7 +346,7 @@ const StyleMuse = forwardRef<StyleMuseRef, {}>((_, ref) => {
             pointerEvents="box-none"
           >
             <Animated.View style={[cs.sheet, { height: sheetHeight }]}>
-            <SafeAreaView style={{ flex: 1 }}>
+            <View style={{ flex: 1, paddingBottom: Math.max(insets.bottom, 8) }}>
               {/* Drag zone — swipe up for full screen; tap handle to toggle */}
               <PanGestureHandler
                 onGestureEvent={onSheetPanGesture}
@@ -449,7 +451,7 @@ const StyleMuse = forwardRef<StyleMuseRef, {}>((_, ref) => {
                     : <Send size={15} color={colors.bg} strokeWidth={2.5} />}
                 </TouchableOpacity>
               </View>
-            </SafeAreaView>
+            </View>
             </Animated.View>
           </KeyboardAvoidingView>
         </GestureHandlerRootView>

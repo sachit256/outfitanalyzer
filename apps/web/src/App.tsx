@@ -89,7 +89,7 @@ export default function App() {
       <header className="navWrap">
         <div className="nav section">
           <a href="#top" className="brand" onClick={closeMenu}>
-            <span className="brandDot" />
+            <img className="brandIcon" src="/app-icon.png" alt="" width={28} height={28} />
             {APP_BRAND.name}
           </a>
 

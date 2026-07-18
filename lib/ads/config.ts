@@ -55,9 +55,10 @@ export const ADS_ENABLED = true;
 
 /**
  * When true (and ADS_ENABLED), resolve production unit IDs from env.
- * Currently forced off so the app always uses Google test unit IDs.
+ * Dev builds ALWAYS use Google test unit IDs: test ads fill reliably and
+ * requesting production ads from dev builds violates AdMob policy.
  */
-export const USE_PRODUCTION_AD_IDS = true;
+export const USE_PRODUCTION_AD_IDS = !__DEV__;
 
 export function getAdUnitId(type: AdUnitType): string {
   if (USE_PRODUCTION_AD_IDS) {
