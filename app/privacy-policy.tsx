@@ -1,11 +1,17 @@
 import React from "react";
-import { Text } from "react-native";
+import { Linking, Text, TouchableOpacity } from "react-native";
 import StackDocsScreen, { DocBullet, DocSection } from "@/components/StackDocsScreen";
+import LegalWebLinks, {
+  LegalInlineLink,
+  TERMS_URL,
+} from "@/components/LegalWebLinks";
 import colors from "@/constants/colors";
 
 export default function PrivacyPolicyScreen() {
   return (
     <StackDocsScreen title="Privacy Policy" subtitle="How we handle your information" bannerPlacement="privacy_policy">
+      {/* <LegalWebLinks current="privacy" /> */}
+
       <Text style={{ fontSize: 12, color: colors.textMuted, marginBottom: 20, lineHeight: 18 }}>
         Effective January 2026 · StyleSense AI (&quot;we&quot;, &quot;us&quot;, &quot;the App&quot;) — This policy supplements any in‑app disclosures and storefront terms you agreed to when installing the App.
       </Text>
@@ -56,8 +62,17 @@ export default function PrivacyPolicyScreen() {
       </DocSection>
 
       <Text style={{ fontSize: 12, color: colors.textMuted, marginTop: 8, lineHeight: 18 }}>
-        Plain-language summary — not a waiver of storefront EULA/terms; read Terms of Use for license and liability clauses.
+        Plain-language summary — not a waiver of storefront EULA/terms; read{" "}
+        <LegalInlineLink href={TERMS_URL}>Terms of Use</LegalInlineLink>
+        {" "}
+        for license and liability clauses.
       </Text>
+
+      <TouchableOpacity onPress={() => Linking.openURL(TERMS_URL)} style={{ marginTop: 12 }} hitSlop={8}>
+        <Text style={{ fontSize: 12, color: colors.primary, lineHeight: 18 }}>
+          {TERMS_URL}
+        </Text>
+      </TouchableOpacity>
     </StackDocsScreen>
   );
 }

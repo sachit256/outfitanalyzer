@@ -25,6 +25,8 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
   const router   = useRouter();
   const segments = useSegments();
   const [session, setSession] = useState<Session | null | undefined>(undefined);
+  /** Dedupes AuthGuard → tabs while still on /auth during the same sign-in. */
+  const navigatingToTabsRef = React.useRef(false);
 
   // Bootstrap Supabase session
   useEffect(() => {
@@ -42,6 +44,10 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
   // Route guard — wait until session is resolved (undefined = loading)
   useEffect(() => {
     if (session === undefined) return;
+
+    if (!session) {
+      navigatingToTabsRef.current = false;
+    }
 
     let cancelled = false;
     AsyncStorage.getItem(ONBOARDING_KEY).then((seen) => {
@@ -69,8 +75,15 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
       const inStackFlow = segments[0] != null && stackOutsideTabs.has(String(segments[0]));
 
       if (session) {
-        if (inAuth) router.replace("/(tabs)");
-        else if (!inTabs && !inOnboarding && !inStackFlow) router.replace("/(tabs)");
+        if (inTabs) {
+          navigatingToTabsRef.current = false;
+          return;
+        }
+        if (inAuth || (!inOnboarding && !inStackFlow)) {
+          if (navigatingToTabsRef.current) return;
+          navigatingToTabsRef.current = true;
+          router.replace("/(tabs)");
+        }
       } else {
         if (inTabs || (!inAuth && !inOnboarding)) {
           router.replace(seen ? "/auth" : "/onboarding");
@@ -88,7 +101,8 @@ function RootLayoutNav() {
     <AuthGuard>
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(tabs)"      />
-        <Stack.Screen name="auth"        />
+        <Stack.Screen name="auth/index"  />
+        <Stack.Screen name="auth/callback" />
         <Stack.Screen name="onboarding"  />
         <Stack.Screen name="analyze"     />
         <Stack.Screen name="results"     />

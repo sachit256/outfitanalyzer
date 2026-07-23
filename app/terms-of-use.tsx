@@ -1,18 +1,36 @@
 import React from "react";
-import { Text } from "react-native";
+import { Linking, Text, TouchableOpacity, View } from "react-native";
 import StackDocsScreen, { DocBullet, DocSection } from "@/components/StackDocsScreen";
+import {
+  LegalInlineLink,
+  PRIVACY_URL,
+  TERMS_URL,
+} from "@/components/LegalWebLinks";
 import colors from "@/constants/colors";
 
 export default function TermsOfUseScreen() {
   return (
     <StackDocsScreen title="Terms of Use" subtitle="Licence · acceptable use · limitations" bannerPlacement="terms_of_use">
-      <Text style={{ fontSize: 12, color: colors.textMuted, marginBottom: 20, lineHeight: 18 }}>
+      <Text style={{ fontSize: 12, color: colors.textMuted, marginBottom: 8, lineHeight: 18 }}>
         Effective January 2026. These Terms govern your use of StyleSense AI. Your app store licence may add further rules.
       </Text>
 
-      <DocSection heading="Acceptance">
-        By installing or using the App (including signing in), you agree to these Terms and our Privacy Policy. If you disagree, stop using the App.
-      </DocSection>
+      <TouchableOpacity onPress={() => Linking.openURL(TERMS_URL)} style={{ marginBottom: 20 }} hitSlop={8}>
+        <Text style={{ fontSize: 12, color: colors.primary, lineHeight: 18, textDecorationLine: "underline" }}>
+          {TERMS_URL}
+        </Text>
+      </TouchableOpacity>
+
+      <View style={{ marginBottom: 22 }}>
+        <Text style={{ fontSize: 14, fontWeight: "800", color: colors.textPrimary, marginBottom: 10, letterSpacing: -0.2 }}>
+          Acceptance
+        </Text>
+        <Text style={{ fontSize: 14, color: colors.textSecondary, lineHeight: 22 }}>
+          By installing or using the App (including signing in), you agree to these Terms and our{" "}
+          <LegalInlineLink href={PRIVACY_URL}>Privacy Policy</LegalInlineLink>
+          . If you disagree, stop using the App.
+        </Text>
+      </View>
 
       <DocSection heading="Licence">
         We grant you a personal, non-exclusive, non-transferable, revocable licence to install and run the officially distributed build on devices you own or control, for lawful personal styling and wardrobe-related use only.
@@ -63,8 +81,16 @@ export default function TermsOfUseScreen() {
       </DocSection>
 
       <Text style={{ fontSize: 12, color: colors.textMuted, marginTop: 8, lineHeight: 18 }}>
-        Headings summarise topics only no independent legal effect vs body text beyond clarity. Questions? Profile → Send Feedback.
+        Headings summarise topics only no independent legal effect vs body text beyond clarity. Also see our{" "}
+        <LegalInlineLink href={PRIVACY_URL}>Privacy Policy</LegalInlineLink>
+        . Questions? Profile → Send Feedback.
       </Text>
+
+      <TouchableOpacity onPress={() => Linking.openURL(TERMS_URL)} style={{ marginTop: 12 }} hitSlop={8}>
+        <Text style={{ fontSize: 12, color: colors.primary, lineHeight: 18, textDecorationLine: "underline" }}>
+          {TERMS_URL}
+        </Text>
+      </TouchableOpacity>
     </StackDocsScreen>
   );
 }
