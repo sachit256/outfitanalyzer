@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import colors from "@/constants/colors";
 import { getAdUnitId } from "@/lib/ads/config";
+import { getGoogleMobileAdsModule } from "@/lib/ads/nativeModule";
 
 type NativeAdInstance = {
   headline: string;
@@ -51,11 +52,7 @@ type NativeAdsModule = {
 
 function getNativeAdsModule(): NativeAdsModule | null {
   if (Platform.OS !== "ios" && Platform.OS !== "android") return null;
-  try {
-    return require("react-native-google-mobile-ads") as NativeAdsModule;
-  } catch {
-    return null;
-  }
+  return getGoogleMobileAdsModule() as NativeAdsModule | null;
 }
 
 /** Reserved height keeps ScrollView from jumping while the ad loads. */

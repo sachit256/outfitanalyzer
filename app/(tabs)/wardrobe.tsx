@@ -58,6 +58,7 @@ import { WardrobeIntelligenceCard } from "@/components/WardrobeIntelligence";
 import { useProfile } from "@/context/ProfileContext";
 import colors from "@/constants/colors";
 import PremiumPaywallModal from "@/components/PremiumPaywallModal";
+import ReferencePhotoGuide from "@/components/ReferencePhotoGuide";
 import NativeAdCard from "@/components/ads/NativeAdCard";
 import { usePremium } from "@/context/PremiumContext";
 import { chunkWithNativeAds } from "@/lib/ads/nativeAds";
@@ -1566,15 +1567,7 @@ export default function WardrobeScreen() {
                       </Text>
 
                       {!profilePhoto ? (
-                        <TouchableOpacity
-                          style={styles.detailLookOnYouCta}
-                          onPress={() => router.navigate("/(tabs)/profile" as never)}
-                          activeOpacity={0.85}
-                        >
-                          <Text style={styles.detailLookOnYouCtaTxt}>
-                            Add My Photo in Profile to see yourself wearing this item
-                          </Text>
-                        </TouchableOpacity>
+                        <ReferencePhotoGuide feature="Wardrobe previews" compact />
                       ) : null}
 
                       {profilePhoto && !isPremium && !activeLookPreview ? (
@@ -1876,14 +1869,14 @@ export default function WardrobeScreen() {
           <View style={styles.emptyText}>
             <Text style={styles.emptyTitle}>Your Digital Wardrobe</Text>
             <Text style={styles.emptySub}>
-              Photograph one item or a whole pile — AI identifies every piece and saves everything to your private cloud wardrobe.
+              Photograph one item or a whole pile. AI identifies every piece and saves everything to your private cloud wardrobe.
             </Text>
           </View>
           <View style={styles.howCard}>
             {[
-              { icon: <Camera   size={14} color={colors.primary} strokeWidth={2} />, text: "Take a photo or pick from your gallery — pile or single item" },
+              { icon: <Camera   size={14} color={colors.primary} strokeWidth={2} />, text: "Take a photo or pick from your gallery pile or single item" },
               { icon: <ScanSearch size={14} color={colors.primary} strokeWidth={2} />, text: "AI scans and identifies every clothing item it can see" },
-              { icon: <Cloud    size={14} color={colors.primary} strokeWidth={1.5} />, text: "Items are saved to your private cloud — available on any device" },
+              { icon: <Cloud    size={14} color={colors.primary} strokeWidth={1.5} />, text: "Items are saved to your private cloud available on any device" },
             ].map((step, i) => (
               <View key={i} style={[styles.howRow, i < 2 && { borderBottomWidth: 1, borderBottomColor: colors.separator }]}>
                 <View style={styles.howIcon}>{step.icon}</View>

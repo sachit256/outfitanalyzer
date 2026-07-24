@@ -1,8 +1,9 @@
 import React, { useRef, useState, useCallback, useEffect } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  SafeAreaView, Image, Dimensions, Platform, Linking, Animated, Alert,
+  Image, Dimensions, Platform, Linking, Animated, Alert,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import * as MediaLibrary from "expo-media-library";
 import * as FileSystem from "expo-file-system";
@@ -20,6 +21,7 @@ import { requestImageEdit } from "@/lib/imageEdit";
 import { stripRorkWatermark } from "@/lib/rorkWatermark";
 import { z } from "zod";
 import ScreenHeader from "@/components/ScreenHeader";
+import ReferencePhotoGuide from "@/components/ReferencePhotoGuide";
 import MagicalLoader from "@/components/MagicalLoader";
 import PremiumPaywallModal from "@/components/PremiumPaywallModal";
 import { useAiCredits } from "@/context/CreditsContext";
@@ -612,10 +614,12 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
   // ── Render ──────────────────────────────────────────────────────────────────
 
   return (
-    <SafeAreaView style={s.container}>
+    <SafeAreaView style={s.container} edges={["bottom"]}>
       <ScreenHeader
+        kicker="STUDIO"
         title="Celebrity Match"
         subtitle="Dupes + see how it looks on you"
+        dense
         rightContent={
           result ? (
             <TouchableOpacity style={s.resetBtn} onPress={reset}>
@@ -839,7 +843,7 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
                 <View style={s.ctaSection}>
                   {!myPhoto ? (
                     <>
-                      <Text style={s.ctaHint}>Upload YOUR photo to see exactly how this outfit looks on you</Text>
+                      <ReferencePhotoGuide feature="Celebrity try-on" compact />
                       <View style={s.tilesRow}>
                         <Animated.View style={[{ flex: 1.5 }, { transform: [{ scale: camScale }] }]}>
                           <TouchableOpacity style={s.cameraTile} onPress={() => pickMyPhoto(true)}

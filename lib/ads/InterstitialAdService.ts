@@ -11,6 +11,7 @@ import {
   isAdFormatEnabled,
   recordInterstitialShown,
 } from "@/lib/ads/monetizationPolicy";
+import { getGoogleMobileAdsModule } from "@/lib/ads/nativeModule";
 
 type NativeInterstitialAd = {
   load: () => void;
@@ -289,11 +290,7 @@ class InterstitialAdService {
   }
 
   private getNativeModule(): NativeAdsModule | null {
-    try {
-      return require("react-native-google-mobile-ads") as NativeAdsModule;
-    } catch {
-      return null;
-    }
+    return getGoogleMobileAdsModule() as NativeAdsModule | null;
   }
 }
 

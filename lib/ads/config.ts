@@ -1,9 +1,9 @@
 /**
  * Centralized AdMob configuration for StyleSense AI.
  *
- * Runtime unit IDs always resolve to Google's official test IDs for now.
- * Production App / unit IDs are read from env vars and reserved for a later
- * release when ads are enabled for display.
+ * - Dev / Expo Go: Google test App + unit IDs
+ * - Production release (`!__DEV__` or EXPO_PUBLIC_USE_PRODUCTION_ADS=true):
+ *   unit IDs from EXPO_PUBLIC_ADMOB_* env (baked by EAS)
  */
 
 export type AdUnitType =
@@ -30,13 +30,13 @@ export const ADMOB_TEST_UNIT_IDS: Record<AdUnitType, string> = {
   appOpen: "ca-app-pub-3940256099942544/9257395921",
 };
 
-/** Production App IDs from environment (unused until ads ship) */
+/** Production App IDs from environment */
 export const ADMOB_PRODUCTION_APP_IDS = {
   android: process.env.EXPO_PUBLIC_ADMOB_ANDROID_APP_ID ?? "",
   ios: process.env.EXPO_PUBLIC_ADMOB_IOS_APP_ID ?? "",
 } as const;
 
-/** Production unit IDs from environment (unused until ads ship) */
+/** Production unit IDs from environment */
 export const ADMOB_PRODUCTION_UNIT_IDS: Record<AdUnitType, string> = {
   banner: process.env.EXPO_PUBLIC_ADMOB_BANNER_UNIT_ID ?? "",
   interstitial: process.env.EXPO_PUBLIC_ADMOB_INTERSTITIAL_UNIT_ID ?? "",
@@ -54,16 +54,22 @@ export const ADMOB_PRODUCTION_UNIT_IDS: Record<AdUnitType, string> = {
 export const ADS_ENABLED = true;
 
 /**
- * When true (and ADS_ENABLED), resolve production unit IDs from env.
- * Dev builds ALWAYS use Google test unit IDs: test ads fill reliably and
- * requesting production ads from dev builds violates AdMob policy.
+ * Production ads ON for release builds and when EAS sets the explicit flag.
+ * Dev clients keep Google test unit IDs (!__DEV__).
  */
-export const USE_PRODUCTION_AD_IDS = !__DEV__;
+export const USE_PRODUCTION_AD_IDS =
+  process.env.EXPO_PUBLIC_USE_PRODUCTION_ADS === "true" || !__DEV__;
 
 export function getAdUnitId(type: AdUnitType): string {
   if (USE_PRODUCTION_AD_IDS) {
     const productionId = ADMOB_PRODUCTION_UNIT_IDS[type];
     if (productionId) return productionId;
+    // Critical units must be configured for store builds.
+    if (type === "banner" || type === "interstitial" || type === "rewarded" || type === "native") {
+      console.error(
+        `[AdMob] Missing EXPO_PUBLIC_ADMOB_${type.toUpperCase()}_UNIT_ID in production build`,
+      );
+    }
   }
   return ADMOB_TEST_UNIT_IDS[type];
 }

@@ -39,8 +39,8 @@ export default function ScreenHeader({
   dense,
 }: ScreenHeaderProps) {
   const insets = useSafeAreaInsets();
-  // On Android SafeAreaView does not inset the top; pad manually.
-  const topPad = Platform.OS === "android" ? Math.max(insets.top, 8) : 0;
+  // Own the status-bar inset so stack screens can use SafeAreaView edges={["bottom"]} only.
+  const topPad = Math.max(insets.top, Platform.OS === "android" ? 8 : 0);
 
   const handleBack = onBack ?? (() => router.back());
 

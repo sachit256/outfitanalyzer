@@ -169,7 +169,7 @@ export default function HairResult3DViewerModal({ visible, imageUri, onClose }: 
   return (
     <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
       <GestureHandlerRootView style={styles.flex}>
-        <SafeAreaView style={styles.backdrop} edges={["top", "bottom"]}>
+        <SafeAreaView style={styles.backdrop} edges={["bottom"]}>
           <ScreenHeader
             kicker="STUDIO"
             title="3D Hair Look"

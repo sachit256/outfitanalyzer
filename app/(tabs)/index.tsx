@@ -1,12 +1,13 @@
-import React, { useEffect, useRef, useState, useCallback } from "react";
+import React, { useEffect, useRef, useCallback } from "react";
 import {
-  View, Text, StyleSheet, TouchableOpacity, SafeAreaView,
-  Animated, StatusBar, Platform, Image, ScrollView,
+  View, Text, StyleSheet, TouchableOpacity,
+  Animated, StatusBar, Platform,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useFocusEffect } from "@react-navigation/native";
 import * as ImagePicker from "expo-image-picker";
-import { Camera, Image as ImageIcon, Clock, Star, TrendingUp, User } from "lucide-react-native";
+import { Camera, Image as ImageIcon, Clock, Star, TrendingUp } from "lucide-react-native";
 import { useMutation } from "@tanstack/react-query";
 import { generateObject } from "@rork-ai/toolkit-sdk";
 import { z } from "zod";
@@ -14,7 +15,6 @@ import OutfitAnalysisLoader from "@/components/OutfitAnalysisLoader";
 import ActionBar from "@/components/ActionBar";
 import ProfileAvatar from "@/components/ProfileAvatar";
 import AppIcon from "@/components/AppIcon";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import colors from "@/constants/colors";
 import { loadStylePreferences, buildPrefsPromptSnippet, StylePreferences, DEFAULT_PREFS } from "@/lib/stylePreferences";
 import { useProfile } from "@/context/ProfileContext";
@@ -50,6 +50,11 @@ const STATS = [
   { icon: TrendingUp, value: "2025",    label: "Trend-Ready"  },
 ];
 
+/** Room reserved for icon + pulse/glow so animation never clips. */
+const ICON_STAGE = 112;
+const ICON_RING = 64;
+const ICON_SIZE = 52;
+
 export default function AnalyzeTab() {
   const router = useRouter();
   const { action } = useLocalSearchParams<{ action?: string }>();
@@ -64,8 +69,6 @@ export default function AnalyzeTab() {
     loadStylePreferences().then((p) => { prefsRef.current = p; });
   }, []));
 
-  const badgeFade  = useRef(new Animated.Value(0)).current;
-  const badgeY     = useRef(new Animated.Value(18)).current;
   const logoFade   = useRef(new Animated.Value(0)).current;
   const logoY      = useRef(new Animated.Value(24)).current;
   const tagsFade   = useRef(new Animated.Value(0)).current;
@@ -92,8 +95,7 @@ export default function AnalyzeTab() {
       ]);
 
     Animated.sequence([
-      stagger(badgeFade, badgeY,   100),
-      stagger(logoFade,  logoY,    0),
+      stagger(logoFade,  logoY,    100),
       stagger(tagsFade,  tagsY,    0),
       stagger(actionFade,actionY,  0),
     ]).start();
@@ -112,7 +114,7 @@ export default function AnalyzeTab() {
     ])).start();
     Animated.loop(Animated.sequence([
       Animated.parallel([
-        Animated.timing(pulseScale, { toValue: 1.55, duration: 1600, useNativeDriver: ND }),
+        Animated.timing(pulseScale, { toValue: 1.35, duration: 1600, useNativeDriver: ND }),
         Animated.timing(pulseOp,    { toValue: 0,    duration: 1600, useNativeDriver: ND }),
       ]),
       Animated.parallel([
@@ -248,8 +250,8 @@ export default function AnalyzeTab() {
     }
   }, [action]);
 
-  const floatY      = floatAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -10] });
-  const logoScale   = breathAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 1.04] });
+  const floatY      = floatAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -6] });
+  const logoScale   = breathAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 1.03] });
   const ringOpacity = shimmer.interpolate({ inputRange: [0, 1], outputRange: [0.45, 1] });
   const glowOpacity = breathAnim.interpolate({ inputRange: [0, 1], outputRange: [0.12, 0.28] });
 
@@ -258,7 +260,7 @@ export default function AnalyzeTab() {
   const disabled = analysisMutation.isPending;
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={Platform.OS === "ios" ? ["top"] : []}>
       <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
       <Animated.View style={[styles.orb1, { transform: [{ translateX: orb1X }, { translateY: orb1Y }] }]} />
       <Animated.View style={[styles.orb2, { transform: [{ translateX: orb2X }, { translateY: orb2Y }] }]} />
@@ -277,26 +279,25 @@ export default function AnalyzeTab() {
         }
       />
 
-      <ScrollView
-        style={styles.content}
-        contentContainerStyle={styles.contentInner}
-        showsVerticalScrollIndicator={false}
-        bounces={false}
-      >
-
+      <View style={styles.content}>
         <Animated.View style={[styles.hero, { opacity: logoFade, transform: [{ translateY: logoY }] }]}>
-          <Animated.View style={{ transform: [{ translateY: floatY }, { scale: logoScale }] }}>
+          <Animated.View
+            style={[
+              styles.iconStage,
+              { transform: [{ translateY: floatY }, { scale: logoScale }] },
+            ]}
+          >
             <Animated.View style={[styles.iconGlow,  { opacity: glowOpacity }]} />
             <Animated.View style={[styles.pulseRing, { transform: [{ scale: pulseScale }], opacity: pulseOp }]} />
             <Animated.View style={[styles.iconRing,  { opacity: ringOpacity }]}>
-              <AppIcon size={58} borderRadius={18} />
+              <AppIcon size={ICON_SIZE} borderRadius={16} />
             </Animated.View>
           </Animated.View>
           <View style={styles.titleBlock}>
             <Text style={styles.title}>StyleSense</Text>
             <Text style={styles.titleAccent}>AI</Text>
           </View>
-          <Text style={styles.subtitle}>Upload your outfit. Get expert AI analysis{"\n"}and on-trend style recommendations.</Text>
+          <Text style={styles.subtitle}>Upload your outfit. Get expert AI analysis.</Text>
         </Animated.View>
 
         <Animated.View style={[styles.statsRow, { opacity: tagsFade, transform: [{ translateY: tagsY }] }]}>
@@ -328,7 +329,7 @@ export default function AnalyzeTab() {
               >
                 <View style={styles.cameraTileGlow} />
                 <View style={styles.cameraIconWrap}>
-                  <Camera size={32} color={colors.bg} strokeWidth={1.8} />
+                  <Camera size={28} color={colors.bg} strokeWidth={1.8} />
                 </View>
                 <Text style={styles.cameraTileTitle}>Take Photo</Text>
                 <Text style={styles.cameraTileSub}>Shoot your look</Text>
@@ -344,7 +345,7 @@ export default function AnalyzeTab() {
                 disabled={disabled} activeOpacity={1}
               >
                 <View style={styles.galleryIconWrap}>
-                  <ImageIcon size={28} color={colors.primary} strokeWidth={1.8} />
+                  <ImageIcon size={24} color={colors.primary} strokeWidth={1.8} />
                 </View>
                 <Text style={styles.galleryTileTitle}>Gallery</Text>
                 <Text style={styles.galleryTileSub}>Pick a photo</Text>
@@ -358,7 +359,7 @@ export default function AnalyzeTab() {
           )}
           <Text style={styles.privacyNote}>✦ Your photos are never stored</Text>
         </Animated.View>
-      </ScrollView>
+      </View>
 
       <OutfitAnalysisLoader
         visible={analysisMutation.isPending}
@@ -373,45 +374,68 @@ const styles = StyleSheet.create({
   orb1:            { position: "absolute", width: 380, height: 380, borderRadius: 190, backgroundColor: colors.primary, opacity: 0.05, top: -120, left: -100 },
   orb2:            { position: "absolute", width: 300, height: 300, borderRadius: 150, backgroundColor: colors.accent,  opacity: 0.04, bottom: 80,  right: -80 },
   orb3:            { position: "absolute", width: 200, height: 200, borderRadius: 100, backgroundColor: colors.primary, opacity: 0.03, bottom: 200, left: 60 },
-  content:         { flex: 1, paddingHorizontal: 22 },
-  contentInner:    { paddingTop: Platform.OS === "ios" ? 12 : 8, paddingBottom: 24, gap: 16 },
-  badgeWrap:       { alignItems: "center", paddingTop: 4 },
-  topBadge:        { flexDirection: "row", alignItems: "center", backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 7, gap: 8 },
-  liveDot:         { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.success },
-  topBadgeText:    { fontSize: 11, fontWeight: "700" as const, color: colors.textSecondary, letterSpacing: 1.8 },
-  hero:            { alignItems: "center", gap: 14, marginBottom: Platform.OS === "ios" ? -20 : 10},
-  iconGlow:        { position: "absolute", width: 120, height: 120, borderRadius: 75,  backgroundColor: colors.primary, top: -25, left: -25, zIndex: 0 },
-  pulseRing:       { position: "absolute", width: 70, height: 70, borderRadius: 50,  borderWidth: 1.5, borderColor: colors.primary, top: 0, left: 0, zIndex: 1 },
-  iconRing:        { width: 70, height: 70, borderRadius: 50, borderWidth: 1.5, borderColor: colors.primary, alignItems: "center", justifyContent: "center", zIndex: 2 },
-  iconInner:       { width: 78,  height: 78,  borderRadius: 39, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, alignItems: "center", justifyContent: "center" },
-  titleBlock:      { alignItems: "center", marginTop: 22 },
-  title:           { fontSize: 46, fontWeight: "800" as const, color: colors.textPrimary, letterSpacing: -2, lineHeight: 50 },
-  titleAccent:     { fontSize: 46, fontWeight: "800" as const, color: colors.primary, letterSpacing: -2, lineHeight: 46, marginTop: -4 },
-  subtitle:        { fontSize: Platform.OS === "ios" ? 13 : 12, color: colors.textSecondary, textAlign: "center", lineHeight: 18, marginBottom: -10 },
-  statsRow:        { flexDirection: "row", alignItems: "center", backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.cardBorder, paddingVertical: Platform.OS === "ios" ? 14 : 8, paddingHorizontal: 8 },
+  content:         { flex: 1, paddingHorizontal: 22, paddingTop: 8, paddingBottom: 12, justifyContent: "space-between", marginBottom: 30 },
+  hero:            { alignItems: "center", gap: 10 },
+  iconStage:       {
+    width: ICON_STAGE,
+    height: ICON_STAGE,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  iconGlow:        {
+    position: "absolute",
+    width: ICON_RING + 36,
+    height: ICON_RING + 36,
+    borderRadius: (ICON_RING + 36) / 2,
+    backgroundColor: colors.primary,
+    zIndex: 0,
+  },
+  pulseRing:       {
+    position: "absolute",
+    width: ICON_RING,
+    height: ICON_RING,
+    borderRadius: ICON_RING / 2,
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+    zIndex: 1,
+  },
+  iconRing:        {
+    width: ICON_RING,
+    height: ICON_RING,
+    borderRadius: ICON_RING / 2,
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 2,
+  },
+  titleBlock:      { alignItems: "center", marginTop: 4 },
+  title:           { fontSize: 40, fontWeight: "800" as const, color: colors.textPrimary, letterSpacing: -2, lineHeight: 44 },
+  titleAccent:     { fontSize: 40, fontWeight: "800" as const, color: colors.primary, letterSpacing: -2, lineHeight: 40, marginTop: -4 },
+  subtitle:        { fontSize: 13, color: colors.textSecondary, textAlign: "center", lineHeight: 18 },
+  statsRow:        { flexDirection: "row", alignItems: "center", backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.cardBorder, paddingVertical: 12, paddingHorizontal: 8 },
   statItem:        { flex: 1, alignItems: "center", gap: 2 },
   statValue:       { fontSize: 15, fontWeight: "800" as const, color: colors.textPrimary },
   statLabel:       { fontSize: 10, fontWeight: "500" as const, color: colors.textMuted, letterSpacing: 0.3 },
   statDivider:     { width: 1, height: 32, backgroundColor: colors.separator },
-  actionSection:   { gap: 14,  marginTop: Platform.OS === "ios" ? 0 : 10 },
+  actionSection:   { gap: 12 },
   actionLabel:     { fontSize: 11, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2, textAlign: "center" },
   tilesRow:        { flexDirection: "row", gap: 12 },
   cameraTileWrap:  { flex: 1.5 },
-  cameraTile:      { backgroundColor: colors.primary, borderRadius: 22, padding: 22, overflow: "hidden", position: "relative", minHeight: 168, justifyContent: "flex-end", gap: 4 },
+  cameraTile:      { backgroundColor: colors.primary, borderRadius: 22, padding: 18, overflow: "hidden", position: "relative", minHeight: 148, justifyContent: "flex-end", gap: 4 },
   cameraTileGlow:  { position: "absolute", top: 0, left: 0, right: 0, height: "45%", backgroundColor: "rgba(255,255,255,0.12)", borderTopLeftRadius: 22, borderTopRightRadius: 22 },
-  cameraIconWrap:  { width: 54, height: 54, borderRadius: 16, backgroundColor: "rgba(0,0,0,0.18)", alignItems: "center", justifyContent: "center", marginBottom: 8 },
-  cameraTileTitle: { fontSize: 18, fontWeight: "800" as const, color: colors.bg, letterSpacing: -0.3 },
+  cameraIconWrap:  { width: 48, height: 48, borderRadius: 14, backgroundColor: "rgba(0,0,0,0.18)", alignItems: "center", justifyContent: "center", marginBottom: 6 },
+  cameraTileTitle: { fontSize: 17, fontWeight: "800" as const, color: colors.bg, letterSpacing: -0.3 },
   cameraTileSub:   { fontSize: 12, fontWeight: "500" as const, color: "rgba(8,8,8,0.55)" },
-  cameraArrow:     { position: "absolute", top: 16, right: 16, width: 30, height: 30, borderRadius: 15, backgroundColor: "rgba(0,0,0,0.14)", alignItems: "center", justifyContent: "center" },
-  cameraArrowText: { fontSize: 16, color: colors.bg, fontWeight: "700" as const },
+  cameraArrow:     { position: "absolute", top: 14, right: 14, width: 28, height: 28, borderRadius: 14, backgroundColor: "rgba(0,0,0,0.14)", alignItems: "center", justifyContent: "center" },
+  cameraArrowText: { fontSize: 15, color: colors.bg, fontWeight: "700" as const },
   galleryTileWrap: { flex: 1 },
-  galleryTile:     { backgroundColor: colors.card, borderRadius: 22, padding: 18, borderWidth: 1.5, borderColor: colors.primary + "44", minHeight: 168, justifyContent: "flex-end", gap: 4 },
-  galleryIconWrap: { width: 50, height: 50, borderRadius: 14, backgroundColor: colors.primary + "15", borderWidth: 1, borderColor: colors.primary + "30", alignItems: "center", justifyContent: "center", marginBottom: 8 },
-  galleryTileTitle:{ fontSize: 16, fontWeight: "800" as const, color: colors.textPrimary, letterSpacing: -0.2 },
+  galleryTile:     { backgroundColor: colors.card, borderRadius: 22, padding: 16, borderWidth: 1.5, borderColor: colors.primary + "44", minHeight: 148, justifyContent: "flex-end", gap: 4 },
+  galleryIconWrap: { width: 46, height: 46, borderRadius: 13, backgroundColor: colors.primary + "15", borderWidth: 1, borderColor: colors.primary + "30", alignItems: "center", justifyContent: "center", marginBottom: 6 },
+  galleryTileTitle:{ fontSize: 15, fontWeight: "800" as const, color: colors.textPrimary, letterSpacing: -0.2 },
   galleryTileSub:  { fontSize: 11, fontWeight: "500" as const, color: colors.textMuted },
   tileDisabled:    { opacity: 0.38 },
   privacyNote:     { fontSize: 12, color: colors.textMuted, textAlign: "center", letterSpacing: 0.5 },
   errorBox:        { backgroundColor: "#2A0A0A", borderRadius: 12, padding: 14, borderWidth: 1, borderColor: "#5C1A1A" },
   errorText:       { fontSize: 14, color: colors.accent, textAlign: "center" },
-
 });

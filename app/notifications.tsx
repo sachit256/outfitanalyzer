@@ -67,7 +67,7 @@ export default function NotificationsScreen() {
   const isNew = (n: SmartNotification) => !n.is_read && new Date(n.created_at) > lastSeenAt;
 
   return (
-    <SafeAreaView style={s.container} edges={["top", "bottom"]}>
+    <SafeAreaView style={s.container} edges={["bottom"]}>
       <ScreenHeader
         title="Notifications"
         subtitle={unreadCount > 0 ? `${unreadCount} new` : "You're all caught up"}

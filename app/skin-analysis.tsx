@@ -1,8 +1,9 @@
 import React, { useState, useRef } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  SafeAreaView, Image, Platform, Animated, Dimensions,
+  Image, Platform, Animated, Dimensions,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import {
@@ -671,23 +672,19 @@ export default function SkinAnalysisScreen() {
 
   if (premiumLoading) {
     return (
-      <SafeAreaView style={s.container}>
+      <SafeAreaView style={s.container} edges={["top", "bottom"]}>
         <PremiumLoadingScreen />
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView style={s.container}>
+    <SafeAreaView style={s.container} edges={["bottom"]}>
       <ScreenHeader
+        kicker="STUDIO"
         title="Skin Analysis"
-        subtitle="Texture, hydration & routine tips"
-        rightContent={
-          <View style={s.premiumBadge}>
-            <Crown size={9} color={colors.primary} strokeWidth={2.5} />
-            <Text style={s.premiumBadgeTxt}>PREMIUM</Text>
-          </View>
-        }
+        subtitle="Texture & routine tips"
+        dense
       />
 
       {!isPremium ? (
@@ -715,9 +712,6 @@ export default function SkinAnalysisScreen() {
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
-
-  premiumBadge: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.primary + "15", borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6, borderWidth: 1, borderColor: colors.primary + "33" },
-  premiumBadgeTxt: { fontSize: 9, fontWeight: "800" as const, color: colors.primary, letterSpacing: 0.8 },
 
   // Upload state
   uploadScroll: { paddingHorizontal: PAD, paddingTop: 20, paddingBottom: 40, gap: 16 },

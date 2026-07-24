@@ -71,7 +71,7 @@ export default function NotificationSettingsScreen() {
 
   if (loading || !preferences) {
     return (
-      <SafeAreaView style={s.container} edges={["top", "bottom"]}>
+      <SafeAreaView style={s.container} edges={["bottom"]}>
         <ScreenHeader title="Notification Settings" onBack={() => router.back()} />
         <View style={s.center}>
           <ActivityIndicator color={colors.primary} />
@@ -86,7 +86,7 @@ export default function NotificationSettingsScreen() {
     : "You're all caught up";
 
   return (
-    <SafeAreaView style={s.container} edges={["top", "bottom"]}>
+    <SafeAreaView style={s.container} edges={["bottom"]}>
       <ScreenHeader title="Notification Settings" subtitle="Your personal stylist alerts" onBack={() => router.back()} />
 
       <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>

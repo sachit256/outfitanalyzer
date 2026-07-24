@@ -44,6 +44,7 @@ import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/medi
 import { clearUserSessionData, WARDROBE_KEY } from "@/lib/userSession";
 import { loadStyleDnaHistory } from "@/lib/styleDna";
 import { queryClient } from "@/lib/queryClient";
+import { rateTheApp } from "@/lib/rateApp";
 
 export default function ProfileScreen() {
   const {
@@ -346,7 +347,12 @@ export default function ProfileScreen() {
   const SUPPORT = [
     { Icon: HelpCircle,     label: "Help & FAQ",       hint: "Quick answers about the app",   onPress: () => router.push("/help-faq") },
     { Icon: MessageSquare,  label: "Send Feedback",    hint: "Suggestions & feature requests", onPress: () => setShowFeedbackModal(true)               },
-    { Icon: Star,           label: "Rate the App",     hint: "Share your experience",          onPress: undefined                                      },
+    {
+      Icon: Star,
+      label: "Rate the App",
+      hint: Platform.OS === "ios" ? "Rate us on the App Store" : "Rate us on Google Play",
+      onPress: () => { void rateTheApp(); },
+    },
     { Icon: PlayCircle,     label: "Show Walkthrough", hint: "Replay the onboarding tour",     onPress: () => router.push("/onboarding" as any)        },
   ];
 

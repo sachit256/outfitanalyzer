@@ -8,6 +8,7 @@ import {
 } from "lucide-react-native";
 import ActionBar from "@/components/ActionBar";
 import NativeAdCard from "@/components/ads/NativeAdCard";
+import ReferencePhotoGuide from "@/components/ReferencePhotoGuide";
 import colors from "@/constants/colors";
 import { useProfile } from "@/context/ProfileContext";
 import { usePremium } from "@/context/PremiumContext";
@@ -114,6 +115,10 @@ export default function StudioScreen() {
           </View>
           <ChevronRight size={16} color={colors.textMuted} />
         </TouchableOpacity>
+
+        {!referencePhoto ? (
+          <ReferencePhotoGuide compact />
+        ) : null}
 
         <Text style={s.sectionLabel}>TOOLS</Text>
         {toolChunks.map((chunk) => (

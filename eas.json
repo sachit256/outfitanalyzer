@@ -19,15 +19,33 @@
       "env": {
         "EXPO_PUBLIC_SUPABASE_URL": "https://gqvlhvwmtkngxfcscrsg.supabase.co",
         "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdxdmxodndtdGtuZ3hmY3NjcnNnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg0MzU5NTksImV4cCI6MjA5NDAxMTk1OX0.pblJTcxP05SwUi3wEGAZ4N9vjcB_ebLy_DwGnIWoM7c",
-        "EXPO_PUBLIC_APP_SALT": "ss-photo-salt-k9x2mw7p"
+        "EXPO_PUBLIC_APP_SALT": "ss-photo-salt-k9x2mw7p",
+        "EXPO_PUBLIC_SITE_URL": "https://stylesenseaii.netlify.app",
+        "EXPO_PUBLIC_USE_PRODUCTION_ADS": "false"
       }
     },
     "production": {
       "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      },
       "env": {
         "EXPO_PUBLIC_SUPABASE_URL": "https://gqvlhvwmtkngxfcscrsg.supabase.co",
         "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdxdmxodndtdGtuZ3hmY3NjcnNnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg0MzU5NTksImV4cCI6MjA5NDAxMTk1OX0.pblJTcxP05SwUi3wEGAZ4N9vjcB_ebLy_DwGnIWoM7c",
-        "EXPO_PUBLIC_APP_SALT": "ss-photo-salt-k9x2mw7p"
+        "EXPO_PUBLIC_APP_SALT": "ss-photo-salt-k9x2mw7p",
+        "EXPO_PUBLIC_SITE_URL": "https://stylesenseaii.netlify.app",
+        "EXPO_PUBLIC_USE_PRODUCTION_ADS": "true",
+        "EXPO_PUBLIC_ADMOB_ANDROID_APP_ID": "ca-app-pub-4670339562200173~6544622382",
+        "EXPO_PUBLIC_ADMOB_BANNER_UNIT_ID": "ca-app-pub-4670339562200173/3315823812",
+        "EXPO_PUBLIC_ADMOB_INTERSTITIAL_UNIT_ID": "ca-app-pub-4670339562200173/2194313835",
+        "EXPO_PUBLIC_ADMOB_REWARDED_UNIT_ID": "ca-app-pub-4670339562200173/4800295875",
+        "EXPO_PUBLIC_ADMOB_NATIVE_UNIT_ID": "ca-app-pub-4670339562200173/1982560849"
+      }
+    },
+    "production-apk": {
+      "extends": "production",
+      "android": {
+        "buildType": "apk"
       }
     }
   },

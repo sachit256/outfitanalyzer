@@ -1,6 +1,7 @@
 const PLANS: Record<string, { amountPaise: number; durationDays: number }> = {
-  monthly: { amountPaise: 49900, durationDays: 30 },
-  annual: { amountPaise: 299900, durationDays: 365 },
+  // Keep in sync with lib/premiumPlans.ts — monthly ₹199, annual ₹1,099
+  monthly: { amountPaise: 19900, durationDays: 30 },
+  annual: { amountPaise: 109900, durationDays: 365 },
 };
 
 export function getPlanConfig(plan: string) {

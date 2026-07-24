@@ -5,7 +5,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import {
-  Crown, ChevronRight, ChevronLeft,
+  Crown, ChevronRight,
   Droplets, Palette, Ruler, Shirt, CalendarDays, Scissors, ScanFace,
   Wand2, Sparkles, User, Layers,
 } from "lucide-react-native";
@@ -13,6 +13,7 @@ import colors from "@/constants/colors";
 import { usePremium } from "@/context/PremiumContext";
 import PremiumPaywallModal from "@/components/PremiumPaywallModal";
 import { getPremiumPlan } from "@/lib/premiumPlans";
+import ScreenHeader from "@/components/ScreenHeader";
 
 const PREMIUM_FEATURES = [
   {
@@ -141,25 +142,20 @@ export default function PremiumScreen() {
   const [showPaywall, setShowPaywall] = useState(false);
 
   return (
-    <SafeAreaView style={s.container} edges={["top", "bottom"]}>
-      {/* Header */}
-      <View style={s.header}>
-        <TouchableOpacity style={s.backBtn} onPress={() => router.back()} activeOpacity={0.7}>
-          <ChevronLeft size={20} color={colors.textPrimary} strokeWidth={2.2} />
-        </TouchableOpacity>
-        <View style={s.headerCenter}>
-          <Text style={s.headerTitle}>StyleSense Premium</Text>
-          <Text style={s.headerSub}>AI-powered beauty & style tools</Text>
-        </View>
-        {isPremium ? (
-          <View style={s.activePill}>
-            <Crown size={10} color={colors.primary} strokeWidth={2.5} />
-            <Text style={s.activePillTxt}>ACTIVE</Text>
-          </View>
-        ) : (
-          <View style={{ width: 36 }} />
-        )}
-      </View>
+    <SafeAreaView style={s.container} edges={["bottom"]}>
+      <ScreenHeader
+        title="StyleSense Premium"
+        subtitle="AI-powered beauty & style tools"
+        dense
+        rightContent={
+          isPremium ? (
+            <View style={s.activePill}>
+              <Crown size={10} color={colors.primary} strokeWidth={2.5} />
+              <Text style={s.activePillTxt}>ACTIVE</Text>
+            </View>
+          ) : null
+        }
+      />
 
       <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
 

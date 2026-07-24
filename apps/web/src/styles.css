@@ -1,5 +1,18 @@
 :root {
   color-scheme: dark;
+  /* Matches React Native system UI stack used in the mobile app */
+  --font-ui:
+    -apple-system,
+    BlinkMacSystemFont,
+    "SF Pro Text",
+    "SF Pro Display",
+    "Segoe UI",
+    Roboto,
+    Helvetica,
+    Arial,
+    sans-serif;
+  --gold: #c9a84c;
+  --ink: #080808;
 }
 
 * {
@@ -8,17 +21,10 @@
 
 body {
   margin: 0;
-  font-family:
-    Inter,
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    Segoe UI,
-    Roboto,
-    Helvetica,
-    Arial;
+  font-family: var(--font-ui);
   background: #080808;
   color: #f2f2f2;
+  -webkit-font-smoothing: antialiased;
 }
 
 .centerText {
@@ -39,9 +45,9 @@ body {
   overflow: hidden;
   min-height: 100vh;
   background:
-    radial-gradient(circle at 20% -10%, rgba(201, 168, 76, 0.15), transparent 36%),
-    radial-gradient(circle at 90% 20%, rgba(191, 90, 242, 0.08), transparent 34%),
-    #080808;
+    radial-gradient(circle at 18% -8%, rgba(201, 168, 76, 0.18), transparent 38%),
+    radial-gradient(circle at 92% 18%, rgba(160, 120, 48, 0.1), transparent 36%),
+    linear-gradient(180deg, #0c0c0c 0%, #080808 40%, #0a0908 100%);
 }
 
 .navWrap {
@@ -64,10 +70,15 @@ body {
   color: #f2f2f2;
   text-decoration: none;
   font-weight: 800;
-  letter-spacing: -0.01em;
+  font-size: 1.05rem;
+  letter-spacing: -0.02em;
   display: inline-flex;
   align-items: center;
   gap: 8px;
+}
+
+.navLinks a.active {
+  color: #c9a84c;
 }
 
 .brandIcon {
@@ -127,7 +138,7 @@ body {
 .bg-orb-b {
   width: 260px;
   height: 260px;
-  background: rgba(191, 90, 242, 0.11);
+  background: rgba(201, 168, 76, 0.08);
   left: -90px;
   bottom: 80px;
 }
@@ -185,20 +196,23 @@ body {
 h1 {
   margin: 0;
   line-height: 1.04;
+  font-weight: 800;
   font-size: clamp(36px, 6vw, 66px);
+  letter-spacing: -0.03em;
 }
 
 .heroTitle {
-  font-size: clamp(42px, 6.2vw, 94px);
-  line-height: 0.92;
-  letter-spacing: -0.03em;
-  max-width: 11ch;
+  font-size: clamp(38px, 5.4vw, 72px);
+  line-height: 0.96;
+  letter-spacing: -0.04em;
+  max-width: 12ch;
 }
 
 h2 {
   margin: 0 0 10px;
-  font-size: clamp(24px, 3.6vw, 42px);
-  letter-spacing: -0.02em;
+  font-weight: 800;
+  font-size: clamp(24px, 3.2vw, 36px);
+  letter-spacing: -0.03em;
 }
 
 h3 {
@@ -303,17 +317,17 @@ h3 {
 
 .heroVisualStage {
   position: relative;
-  width: min(590px, 100%);
-  height: 670px;
+  width: min(420px, 100%);
+  height: 480px;
 }
 
 .phone {
   position: absolute;
-  border-radius: 38px;
+  border-radius: 28px;
   background: #0f0f0f;
   border: 1px solid #2d2d2d;
   overflow: hidden;
-  box-shadow: 0 28px 52px rgba(0, 0, 0, 0.58);
+  box-shadow: 0 18px 36px rgba(0, 0, 0, 0.5);
 }
 
 .phone img {
@@ -321,30 +335,31 @@ h3 {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: top center;
 }
 
 .phoneMain {
-  width: min(380px, 68%);
+  width: min(220px, 52%);
   aspect-ratio: 9 / 19;
-  right: 17%;
-  top: 4%;
+  right: 22%;
+  top: 6%;
   z-index: 3;
 }
 
 .phoneBack {
-  width: min(330px, 59%);
+  width: min(190px, 45%);
   aspect-ratio: 9 / 19;
-  right: 1%;
+  right: 4%;
   top: 18%;
   opacity: 0.9;
   z-index: 2;
 }
 
 .phoneMini {
-  width: min(250px, 45%);
+  width: min(150px, 36%);
   aspect-ratio: 9 / 19;
-  left: 0;
-  top: 34%;
+  left: 2%;
+  top: 28%;
   opacity: 0.88;
   z-index: 1;
 }
@@ -357,16 +372,149 @@ h3 {
 }
 
 .feature-card {
-  background: #181818;
+  background: #181818 !important;
+  background-color: #181818 !important;
+  color: #f2f2f2;
   border: 1px solid #272727;
   border-radius: 16px;
-  padding: 18px;
+  padding: 16px;
+  overflow: hidden;
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.feature-card:hover {
+  border-color: rgba(201, 168, 76, 0.55);
+}
+
+.feature-card h3 {
+  margin-top: 12px;
+  color: #f2f2f2;
 }
 
 .feature-card p {
   margin: 0;
   color: #888888;
   line-height: 1.55;
+}
+
+.featureVisual {
+  position: relative;
+  height: 88px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid #2a2a2a;
+  background: #101010 !important;
+  background-color: #101010 !important;
+}
+
+.wardrobeVisual {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 12px;
+}
+
+.wardrobeTile {
+  display: block;
+  border-radius: 8px;
+  background: linear-gradient(145deg, rgba(201, 168, 76, 0.35), rgba(201, 168, 76, 0.08));
+  border: 1px solid rgba(201, 168, 76, 0.25);
+  min-height: 28px;
+}
+
+.hairVisual {
+  background:
+    radial-gradient(circle at 50% 40%, #2a2218 0%, #101010 70%);
+}
+
+.hairFace {
+  position: absolute;
+  left: 50%;
+  top: 54%;
+  width: 42px;
+  height: 52px;
+  transform: translate(-50%, -50%);
+  border-radius: 40% 40% 46% 46%;
+  background: linear-gradient(180deg, #c4a574, #8a6a42);
+  box-shadow: inset 0 -8px 12px rgba(0, 0, 0, 0.25);
+}
+
+.hairWipe {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 28%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(201, 168, 76, 0.35),
+    transparent
+  );
+}
+
+.hairBadge {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #080808;
+  background: #c9a84c;
+  border-radius: 999px;
+  padding: 3px 8px;
+}
+
+.analysisVisual {
+  background:
+    linear-gradient(180deg, #161616, #0d0d0d);
+}
+
+.scanLine {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #c9a84c, transparent);
+  box-shadow: 0 0 12px rgba(201, 168, 76, 0.55);
+}
+
+.scoreChip {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  font-size: 18px;
+  font-weight: 800;
+  color: #c9a84c;
+  letter-spacing: -0.03em;
+}
+
+.editsVisual {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.editHalf {
+  height: 100%;
+}
+
+.editBefore {
+  background: linear-gradient(160deg, #3a3a3a, #1a1a1a);
+}
+
+.editAfter {
+  background: linear-gradient(160deg, #c9a84c55, #1f1a10);
+}
+
+.editDivider {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 50%;
+  width: 2px;
+  margin-left: -1px;
+  background: #c9a84c;
+  box-shadow: 0 0 10px rgba(201, 168, 76, 0.5);
 }
 
 .faqGrid {
@@ -377,7 +525,9 @@ h3 {
 
 .faqCard {
   border: 1px solid #272727;
-  background: #151515;
+  background: #151515 !important;
+  background-color: #151515 !important;
+  color: #f2f2f2;
   border-radius: 14px;
   padding: 16px;
 }
@@ -415,7 +565,9 @@ h3 {
 .liveCard {
   border: 1px solid #2b2f2d;
   border-radius: 14px;
-  background: rgba(24, 24, 24, 0.88);
+  background: #181818 !important;
+  background-color: #181818 !important;
+  color: #f2f2f2;
   padding: 12px;
 }
 
@@ -561,7 +713,9 @@ h3 {
   text-align: center;
   border: 1px solid #272727;
   border-radius: 16px;
-  background: #151515;
+  background: #151515 !important;
+  background-color: #151515 !important;
+  color: #f2f2f2;
   padding: 28px 20px;
 }
 
@@ -574,20 +728,266 @@ h3 {
   font-size: 12px;
   display: flex;
   justify-content: space-between;
-  gap: 8px;
+  align-items: flex-start;
+  gap: 16px;
   flex-wrap: wrap;
 }
 
-@media (max-width: 1200px) {
-  .heroTitle {
-    font-size: clamp(40px, 6vw, 76px);
-    max-width: 13ch;
-  }
+.footerBrand {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
 
-  .heroVisualStage {
-    width: min(500px, 100%);
-    height: 560px;
-  }
+.footerBrand > span:first-child {
+  color: #888888;
+  font-weight: 800;
+  font-size: 14px;
+  letter-spacing: -0.02em;
+}
+
+.footerMuted {
+  color: #555555;
+}
+
+.footerLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.footerLinks a {
+  color: #888888;
+  text-decoration: none;
+}
+
+.footerLinks a:hover {
+  color: #c9a84c;
+}
+
+.docsPage {
+  padding: 48px 0 24px;
+  max-width: 720px;
+}
+
+.docsTitle {
+  font-size: clamp(36px, 5vw, 52px);
+  margin-bottom: 8px;
+}
+
+.docsSubtitle {
+  margin: 0 0 12px;
+  color: #9a9a9a;
+  font-size: 18px;
+  line-height: 1.5;
+}
+
+.docsMeta {
+  margin: 0 0 28px;
+  color: #555555;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.docsSection {
+  margin-bottom: 28px;
+}
+
+.docsSection h2 {
+  font-size: 1.45rem;
+  margin-bottom: 10px;
+}
+
+.docsSection p,
+.docsSection li {
+  color: #b0b0b0;
+  line-height: 1.7;
+  font-size: 15px;
+}
+
+.docsSection p {
+  margin: 0 0 12px;
+}
+
+.docsSection ul {
+  margin: 0 0 12px;
+  padding-left: 1.2rem;
+}
+
+.docsSection li + li {
+  margin-top: 8px;
+}
+
+.docsAllCaps {
+  font-size: 13px !important;
+  letter-spacing: 0.02em;
+}
+
+.deleteFormSection {
+  border: 1px solid #272727;
+  border-radius: 16px;
+  background: #111111;
+  padding: 22px;
+}
+
+.deleteForm {
+  display: grid;
+  gap: 16px;
+  margin-top: 8px;
+}
+
+.honeypot {
+  position: absolute;
+  left: -9999px;
+  height: 0;
+  overflow: hidden;
+}
+
+.formField {
+  display: grid;
+  gap: 6px;
+}
+
+.formField span {
+  font-size: 13px;
+  color: #9a9a9a;
+  font-weight: 600;
+}
+
+.formField input,
+.formField textarea {
+  width: 100%;
+  border: 1px solid #2a2a2a;
+  background: #0c0c0c;
+  color: #f2f2f2;
+  border-radius: 12px;
+  padding: 12px 14px;
+  font: inherit;
+  font-size: 15px;
+}
+
+.formField input:focus,
+.formField textarea:focus {
+  outline: none;
+  border-color: #c9a84c;
+}
+
+.formCheck {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 14px;
+  color: #b0b0b0;
+  line-height: 1.5;
+}
+
+.formCheck input {
+  margin-top: 3px;
+  accent-color: #c9a84c;
+}
+
+.formSubmit {
+  justify-self: start;
+  border: none;
+  cursor: pointer;
+}
+
+.formSubmit:disabled {
+  opacity: 0.65;
+  cursor: wait;
+  transform: none;
+}
+
+.formError {
+  margin: 0;
+  color: #ff8a9a;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.formSuccess {
+  border: 1px solid rgba(201, 168, 76, 0.35);
+  background: rgba(201, 168, 76, 0.08);
+  border-radius: 14px;
+  padding: 18px;
+  margin-top: 8px;
+}
+
+.formSuccess h3 {
+  margin: 0 0 8px;
+  color: #e8cb7a;
+}
+
+.formSuccess p {
+  margin: 0;
+  color: #b0b0b0;
+  line-height: 1.6;
+}
+
+.confirmPage .confirmCard {
+  border-radius: 14px;
+  padding: 18px 20px;
+  margin-top: 20px;
+}
+
+.confirmCard h2 {
+  margin: 0 0 12px;
+  font-size: 1.05rem;
+  color: #f2f2f2;
+}
+
+.confirmCard p,
+.confirmCard li {
+  color: #b0b0b0;
+  line-height: 1.65;
+}
+
+.confirmCardNeutral {
+  border: 1px solid #272727;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.confirmCardSuccess {
+  border: 1px solid rgba(61, 220, 132, 0.35);
+  background: rgba(61, 220, 132, 0.08);
+}
+
+.confirmCardSuccess h2 {
+  color: #9cf0c0;
+}
+
+.confirmCardError {
+  border: 1px solid rgba(255, 58, 92, 0.35);
+  background: rgba(255, 58, 92, 0.08);
+}
+
+.confirmCardError h2 {
+  color: #ff8a9a;
+}
+
+.confirmSteps {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.confirmSteps li + li {
+  margin-top: 10px;
+}
+
+.confirmHint {
+  margin: 16px 0 0;
+  font-size: 14px;
+  color: #888;
+}
+
+.confirmCtas {
+  margin-top: 24px;
+}
+
+.confirmFootnote {
+  margin-top: 16px;
+  font-size: 14px;
+  text-align: center;
 }
 
 @media (min-width: 1500px) {
@@ -598,39 +998,23 @@ h3 {
   .hero {
     gap: 44px;
     padding-top: 58px;
-    grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
-  }
-
-  .heroTitle {
-    font-size: clamp(56px, 5.8vw, 110px);
-    max-width: 10.5ch;
-  }
-
-  .heroSub {
-    max-width: 700px;
-    font-size: 20px;
   }
 
   .heroVisualStage {
-    width: min(670px, 100%);
-    height: 760px;
+    width: min(480px, 100%);
+    height: 540px;
   }
 
   .phoneMain {
-    width: min(430px, 68%);
-    right: 16%;
-    top: 3%;
+    width: min(250px, 52%);
   }
 
   .phoneBack {
-    width: min(370px, 60%);
-    right: 0;
-    top: 17%;
+    width: min(210px, 45%);
   }
 
   .phoneMini {
-    width: min(275px, 46%);
-    top: 33%;
+    width: min(165px, 36%);
   }
 }
 
@@ -638,7 +1022,7 @@ h3 {
   .hero {
     grid-template-columns: 1fr;
     padding-top: 44px;
-    gap: 20px;
+    gap: 24px;
   }
 
   .heroCopy {
@@ -646,7 +1030,7 @@ h3 {
   }
 
   .heroTitle {
-    font-size: clamp(40px, 10vw, 70px);
+    font-size: clamp(36px, 9vw, 56px);
     max-width: 14ch;
   }
 
@@ -655,8 +1039,8 @@ h3 {
   }
 
   .heroVisualStage {
-    width: min(430px, 100%);
-    height: 500px;
+    width: min(360px, 100%);
+    height: 420px;
   }
 
   .liveMetricStrip {
@@ -696,32 +1080,22 @@ h3 {
     width: 100%;
   }
 
-  .heroTitle {
-    font-size: clamp(38px, 13vw, 62px);
-    max-width: 12ch;
-  }
-
   .heroVisualStage {
-    width: min(390px, 100%);
-    height: 470px;
+    width: min(320px, 100%);
+    height: 380px;
   }
 
   .phoneMain {
-    width: min(285px, 73%);
-    right: 15%;
-    top: 4%;
+    width: min(190px, 56%);
+    right: 18%;
   }
 
   .phoneBack {
-    width: min(220px, 56%);
-    right: 1%;
-    top: 18%;
+    width: min(160px, 48%);
   }
 
   .phoneMini {
-    width: min(175px, 44%);
-    left: 0;
-    top: 34%;
+    width: min(130px, 40%);
   }
 
   .liveCards {
@@ -739,18 +1113,17 @@ h3 {
   }
 
   .heroVisualStage {
-    width: min(350px, 100%);
-    height: 430px;
+    width: min(280px, 100%);
+    height: 340px;
   }
 
   .phoneMain {
-    width: min(255px, 75%);
-    right: 12%;
+    width: min(170px, 58%);
+    right: 16%;
   }
 
   .phoneBack {
-    width: min(200px, 58%);
-    top: 20%;
+    width: min(140px, 48%);
   }
 
   .phoneMini {

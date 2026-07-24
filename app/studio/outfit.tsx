@@ -15,6 +15,7 @@ import colors from "@/constants/colors";
 import { useProfile } from "@/context/ProfileContext";
 import { useAiCredits } from "@/context/CreditsContext";
 import ScreenHeader from "@/components/ScreenHeader";
+import ReferencePhotoGuide from "@/components/ReferencePhotoGuide";
 import OutfitApplyTransition from "@/components/OutfitApplyTransition";
 import AiLookResultCard from "@/components/AiLookResultCard";
 import PremiumPaywallModal from "@/components/PremiumPaywallModal";
@@ -223,22 +224,17 @@ export default function OutfitFromUrlScreen() {
 
   if (!referencePhoto) {
     return (
-      <SafeAreaView style={s.container}>
+      <SafeAreaView style={s.container} edges={["bottom"]}>
         <ScreenHeader kicker="STUDIO" title="Outfit on You" dense />
-        <View style={s.emptyCard}>
-          <Shirt size={28} color={colors.primary} strokeWidth={1.5} />
-          <Text style={s.emptyTitle}>Add your AI Reference photo</Text>
-          <Text style={s.emptySub}>Profile → My Photos → AI Reference</Text>
-          <TouchableOpacity style={s.emptyBtn} onPress={() => router.push("/(tabs)/profile" as never)}>
-            <Text style={s.emptyBtnTxt}>Go to Profile</Text>
-          </TouchableOpacity>
+        <View style={s.guideWrap}>
+          <ReferencePhotoGuide feature="Outfit on You" />
         </View>
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView style={s.container}>
+    <SafeAreaView style={s.container} edges={["bottom"]}>
       <ScreenHeader
         kicker="STUDIO"
         title="Outfit on You"
@@ -402,11 +398,7 @@ const s = StyleSheet.create({
   },
   scroll: { padding: 16, paddingBottom: 40, gap: 16 },
 
-  emptyCard: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24 },
-  emptyTitle: { fontSize: 17, fontWeight: "800" as const, color: colors.textPrimary },
-  emptySub: { fontSize: 13, color: colors.textMuted, textAlign: "center" },
-  emptyBtn: { marginTop: 8, backgroundColor: colors.primary, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 12 },
-  emptyBtnTxt: { fontSize: 14, fontWeight: "800" as const, color: colors.bg },
+  guideWrap: { flex: 1, paddingHorizontal: 16 },
 
   creditBanner: {
     flexDirection: "row",

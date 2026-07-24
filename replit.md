@@ -227,9 +227,16 @@ Run each migration SQL file in **Supabase Dashboard → SQL Editor** in order:
    - `supabase functions deploy create-razorpay-order`
    - `supabase functions deploy verify-razorpay-payment`
    - `supabase secrets set RAZORPAY_KEY_ID=rzp_test_... RAZORPAY_KEY_SECRET=...`
-3. Plans (INR): **₹799/month**, **₹4,799/year** — configured in `lib/premiumPlans.ts` and `supabase/functions/_shared/razorpay.ts`.
+3. Plans (INR): **₹199/month**, **₹1,099/year** (~54% off vs 12× monthly) — configured in `lib/premiumPlans.ts` and `supabase/functions/_shared/razorpay.ts`.
 4. After successful payment, `verify-razorpay-payment` sets `user_metadata.is_premium`, `premium_plan`, and `premium_until`.
-5. Run `supabase/migrations/20260516120000_premium_coupons.sql` for coupon codes. Create coupons in SQL:
+5. Run `supabase/migrations/20260516120000_premium_coupons.sql` then `20260723120000_premium_coupon_seed.sql` for coupon codes:
+
+| Code | Discount |
+|------|----------|
+| WELCOME20 | 20% |
+| STYLE30 | 30% |
+| LAUNCH50 | 50% |
+| EARLYBIRD | 40% |
 
 ```sql
 insert into public.premium_coupons (code, discount_percent, max_uses, notes)

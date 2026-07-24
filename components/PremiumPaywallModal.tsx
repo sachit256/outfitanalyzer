@@ -28,7 +28,7 @@ import {
   type CouponPreview,
   type RazorpaySuccessPayload,
 } from "@/lib/razorpay";
-import { discountedPlanPrice, formatInrPaise } from "@/lib/premiumPricing";
+import { discountedPlanPrice } from "@/lib/premiumPricing";
 import RazorpayCheckoutModal from "@/components/RazorpayCheckoutModal";
 
 const ND = Platform.OS !== "web";
@@ -104,15 +104,12 @@ export default function PremiumPaywallModal({
 
   const planPricing = (planId: PremiumPlanId) => {
     const plan = PREMIUM_PLANS.find((p) => p.id === planId)!;
-    if (appliedCoupon && planId === selectedPlan) {
-      return {
-        display: formatInrPaise(appliedCoupon.finalAmountPaise),
-        strikethrough: plan.priceDisplay,
-      };
-    }
     if (appliedCoupon) {
       const d = discountedPlanPrice(planId, appliedCoupon.discountPercent);
-      return { display: d.finalDisplay, strikethrough: d.originalDisplay };
+      return {
+        display: d.finalDisplay,
+        strikethrough: d.originalDisplay,
+      };
     }
     return { display: plan.priceDisplay, strikethrough: null as string | null };
   };
@@ -128,6 +125,7 @@ export default function PremiumPaywallModal({
     try {
       const preview = await validatePremiumCoupon(selectedPlan, code);
       setAppliedCoupon(preview);
+      setCouponInput(preview.code);
     } catch (e) {
       setAppliedCoupon(null);
       setCouponError(e instanceof Error ? e.message : "Invalid coupon");
@@ -135,6 +133,28 @@ export default function PremiumPaywallModal({
       setCouponApplying(false);
     }
   };
+
+  // Keep discount correct when user switches Monthly ↔ Annual after applying
+  useEffect(() => {
+    if (!appliedCoupon) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const preview = await validatePremiumCoupon(selectedPlan, appliedCoupon.code);
+        if (!cancelled) setAppliedCoupon(preview);
+      } catch (e) {
+        if (!cancelled) {
+          setAppliedCoupon(null);
+          setCouponError(e instanceof Error ? e.message : "Coupon no longer valid for this plan");
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // Only revalidate when plan changes; appliedCoupon.code is the stable key
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedPlan]);
 
   const clearCoupon = () => {
     setAppliedCoupon(null);
@@ -354,14 +374,17 @@ export default function PremiumPaywallModal({
                   <TouchableOpacity
                     style={[
                       s.couponApplyBtn,
-                      couponApplying && s.couponApplyBtnOff,
+                      couponApplying && s.couponApplyBtnLoading,
                     ]}
                     onPress={handleApplyCoupon}
-                    disabled={couponApplying}
+                    disabled={couponApplying || !couponInput.trim()}
                     activeOpacity={0.85}
                   >
                     {couponApplying ? (
-                      <ActivityIndicator color={colors.bg} size="small" />
+                      <View style={s.couponApplyLoadingRow}>
+                        <ActivityIndicator color={colors.primary} size="small" />
+                        <Text style={s.couponApplyTxt}>Applying…</Text>
+                      </View>
                     ) : (
                       <Text style={s.couponApplyTxt}>Apply</Text>
                     )}
@@ -682,13 +705,23 @@ const s = StyleSheet.create({
     backgroundColor: colors.card,
     borderRadius: 12,
     paddingHorizontal: 16,
+    minWidth: 88,
     height: 44,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
     borderColor: colors.primary + "55",
   },
-  couponApplyBtnOff: { opacity: 0.6 },
+  couponApplyBtnLoading: {
+    opacity: 1,
+    borderColor: colors.primary,
+    backgroundColor: colors.primary + "14",
+  },
+  couponApplyLoadingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
   couponApplyTxt: {
     fontSize: 13,
     fontWeight: "800",

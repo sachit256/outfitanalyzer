@@ -12,13 +12,17 @@ import {
   type AdUnitType,
 } from "@/lib/ads/config";
 import { isAdFormatEnabled } from "@/lib/ads/monetizationPolicy";
+import {
+  getGoogleMobileAdsModule,
+  isGoogleMobileAdsAvailable,
+} from "@/lib/ads/nativeModule";
 import { rewardedAdService } from "@/lib/ads/RewardedAdService";
 import { interstitialAdService } from "@/lib/ads/InterstitialAdService";
 
 interface AdContextValue {
-  /** True after Mobile Ads SDK initialize() settles (or skips on web). */
+  /** True after Mobile Ads SDK initialize() settles (or skips when unavailable). */
   isInitialized: boolean;
-  /** Master switch from config. */
+  /** Master switch from config AND native module presence. */
   adsEnabled: boolean;
   /** Resolve a unit ID (test IDs only until production is enabled). */
   getUnitId: (type: AdUnitType) => string;
@@ -38,9 +42,11 @@ export function useAds() {
  * Initializes the Google Mobile Ads SDK in the background.
  * Defers fullscreen preload so first paint isn't competing with ad network I/O.
  * Never blocks the existing app tree / navigation flow.
+ * Safe in Expo Go / simulators without the native AdMob binary — ads simply stay off.
  */
 export function AdProvider({ children }: { children: React.ReactNode }) {
   const [isInitialized, setIsInitialized] = useState(false);
+  const [nativeReady, setNativeReady] = useState(false);
 
   useEffect(() => {
     if (!ADS_ENABLED) {
@@ -56,12 +62,25 @@ export function AdProvider({ children }: { children: React.ReactNode }) {
 
     (async () => {
       try {
-        // Lazy require so web / Expo Go without native module still boot.
-        const mobileAds =
-          require("react-native-google-mobile-ads").default as {
-            (): { initialize: () => Promise<unknown> };
-          };
-        await mobileAds().initialize();
+        if (!isGoogleMobileAdsAvailable()) {
+          if (__DEV__) {
+            console.warn(
+              "[AdMob] Native module missing — ads disabled for this build (use a dev client / EAS build for ads).",
+            );
+          }
+          return;
+        }
+
+        const mod = getGoogleMobileAdsModule();
+        if (!mod?.default) {
+          if (__DEV__) {
+            console.warn("[AdMob] JS module loaded without default export — ads disabled.");
+          }
+          return;
+        }
+
+        await mod.default().initialize();
+        if (!cancelled) setNativeReady(true);
       } catch (error) {
         // Native module missing (e.g. Expo Go) or init failure — non-fatal.
         if (__DEV__) {
@@ -78,7 +97,7 @@ export function AdProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!isInitialized || !ADS_ENABLED) return;
+    if (!isInitialized || !ADS_ENABLED || !nativeReady) return;
     if (Platform.OS !== "ios" && Platform.OS !== "android") return;
 
     let cancelled = false;
@@ -99,13 +118,15 @@ export function AdProvider({ children }: { children: React.ReactNode }) {
       rewardedAdService.stop();
       interstitialAdService.stop();
     };
-  }, [isInitialized]);
+  }, [isInitialized, nativeReady]);
+
+  const adsEnabled = ADS_ENABLED && nativeReady;
 
   return (
     <AdContext.Provider
       value={{
         isInitialized,
-        adsEnabled: ADS_ENABLED,
+        adsEnabled,
         getUnitId: getAdUnitId,
       }}
     >

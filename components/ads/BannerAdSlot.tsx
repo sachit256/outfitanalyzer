@@ -13,6 +13,7 @@ import {
   isAdFormatEnabled,
   screenUsesNativeAds,
 } from "@/lib/ads/monetizationPolicy";
+import { getGoogleMobileAdsModule } from "@/lib/ads/nativeModule";
 
 type BannerAdsModule = {
   BannerAd: React.ComponentType<{
@@ -31,11 +32,7 @@ type BannerAdsModule = {
 
 function getBannerAdsModule(): BannerAdsModule | null {
   if (Platform.OS !== "ios" && Platform.OS !== "android") return null;
-  try {
-    return require("react-native-google-mobile-ads") as BannerAdsModule;
-  } catch {
-    return null;
-  }
+  return getGoogleMobileAdsModule() as BannerAdsModule | null;
 }
 
 function routeIsBlocked(segments: string[]): boolean {

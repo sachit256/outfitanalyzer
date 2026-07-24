@@ -29,10 +29,11 @@ export async function validatePremiumCoupon(
   const code = normalizeCouponCode(rawCode);
   if (!code) return { ok: false, error: "Enter a coupon code" };
 
+  // Case-insensitive match (codes are stored uppercase; users may type mixed case)
   const { data: coupon, error } = await admin
     .from("premium_coupons")
     .select("id, code, discount_percent, max_uses, uses_count, one_per_user, valid_from, valid_until, is_active")
-    .eq("code", code)
+    .ilike("code", code)
     .maybeSingle();
 
   if (error || !coupon) {

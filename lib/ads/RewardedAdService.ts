@@ -1,6 +1,7 @@
 import { Platform } from "react-native";
 import { getAdUnitId, REWARDED_AD_CONFIG } from "@/lib/ads/config";
 import { isAdFormatEnabled } from "@/lib/ads/monetizationPolicy";
+import { getGoogleMobileAdsModule } from "@/lib/ads/nativeModule";
 import type {
   RewardedAdListener,
   RewardedAdReward,
@@ -468,11 +469,7 @@ class RewardedAdService {
   }
 
   private getNativeModule(): NativeAdsModule | null {
-    try {
-      return require("react-native-google-mobile-ads") as NativeAdsModule;
-    } catch {
-      return null;
-    }
+    return getGoogleMobileAdsModule() as NativeAdsModule | null;
   }
 }
 

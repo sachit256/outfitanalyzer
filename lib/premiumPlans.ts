@@ -12,14 +12,18 @@ export type PremiumPlan = {
   durationDays: number;
 };
 
-/** Razorpay amounts in INR paise (₹1 = 100 paise). */
+/** Monthly ₹199. Annual ₹1,099. */
+const MONTHLY_PAISE = 19900;
+const ANNUAL_PAISE = 109900;
+
+/** Razorpay amounts in INR paise (₹1 = 100 paise). Keep in sync with supabase/functions/_shared/razorpay.ts */
 export const PREMIUM_PLANS: PremiumPlan[] = [
   {
     id: "monthly",
     label: "Monthly",
-    priceDisplay: "₹499",
+    priceDisplay: "₹199",
     per: "per month",
-    amountPaise: 49900,
+    amountPaise: MONTHLY_PAISE,
     currency: "INR",
     popular: false,
     saving: null,
@@ -28,12 +32,12 @@ export const PREMIUM_PLANS: PremiumPlan[] = [
   {
     id: "annual",
     label: "Annual",
-    priceDisplay: "₹2,999",
+    priceDisplay: "₹1,099",
     per: "per year",
-    amountPaise: 299900,
+    amountPaise: ANNUAL_PAISE,
     currency: "INR",
     popular: true,
-    saving: "Save 50%",
+    saving: "Save 54%",
     durationDays: 365,
   },
 ];
