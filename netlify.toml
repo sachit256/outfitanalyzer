@@ -1,9 +1,34 @@
 [build]
-  command = "bun run web:build"
+  base = "."
+  command = "bun install && bun run web:build"
   publish = "apps/web/dist"
 
 [build.environment]
   NODE_VERSION = "20"
+  VITE_SITE_URL = "https://stylesenseaii.netlify.app"
+  VITE_SUPABASE_URL = "https://gqvlhvwmtkngxfcscrsg.supabase.co"
+  VITE_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdxdmxodndtdGtuZ3hmY3NjcnNnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg0MzU5NTksImV4cCI6MjA5NDAxMTk1OX0.pblJTcxP05SwUi3wEGAZ4N9vjcB_ebLy_DwGnIWoM7c"
+  # Optional overrides in Netlify UI: VITE_PLAY_STORE_URL, VITE_APP_STORE_URL, VITE_SUPPORT_EMAIL
+
+# Mobile Google OAuth bridge (static HTML → rork-app://). Must stay above the SPA fallback.
+# force=true so the SPA /* rule cannot swallow this path.
+[[redirects]]
+  from = "/auth/native"
+  to = "/auth/native/index.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/auth/native/"
+  to = "/auth/native/index.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/auth/native.html"
+  to = "/auth/native/index.html"
+  status = 200
+  force = true
 
 [[redirects]]
   from = "/*"
