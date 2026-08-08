@@ -29,6 +29,8 @@ export const CATEGORY_META: Record<NotificationCategory, CategoryMeta> = {
   milestone:       { label: "Milestone",          color: "#FBBF24", channel: "reports",   defaultPriority: "normal", prefKey: "milestones" },
   re_engagement:   { label: "StyleSense",         color: "#C9A84C", channel: "system",    defaultPriority: "normal", prefKey: "re_engagement" },
   festival:        { label: "Festival",           color: "#F472B6", channel: "stylist",   defaultPriority: "normal", prefKey: "festival" },
+  /** App updates, announcements, and general engagement — not gated by a category toggle. */
+  general:         { label: "General",            color: "#94A3B8", channel: "system",    defaultPriority: "normal" },
   system:          { label: "System",             color: "#C9A84C", channel: "system",    defaultPriority: "normal" },
   style_tip:       { label: "Style Tip",          color: "#A78BFA", channel: "insights",  defaultPriority: "normal" },
   promo:           { label: "Promo",              color: "#34D399", channel: "system",    defaultPriority: "low",    prefKey: "marketing" },
@@ -45,4 +47,5 @@ export const PHASE1_CATEGORIES: NotificationCategory[] = [
   "re_engagement",
   "confidence",
   "weekly_report",
+  "general",
 ];

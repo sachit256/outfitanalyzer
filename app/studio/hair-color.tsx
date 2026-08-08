@@ -4,13 +4,15 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Crown, Sparkles } from "lucide-react-native";
-import colors from "@/constants/colors";
 import { useProfile } from "@/context/ProfileContext";
 import { useAiCredits } from "@/context/CreditsContext";
 import { useMaybeShowInterstitial } from "@/lib/ads/useMaybeShowInterstitial";
 import ScreenHeader from "@/components/ScreenHeader";
 import ReferencePhotoGuide from "@/components/ReferencePhotoGuide";
 import HairColorCarousel from "@/components/HairColorCarousel";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 import {
   HAIR_COLOR_FAMILY_KEY,
   colorsForFamily,
@@ -18,6 +20,8 @@ import {
 } from "@/lib/hairColor";
 
 export default function HairColorScreen() {
+  const s = useThemedStyles(createsStyles);
+  const { colors } = useTheme();
   const { referencePhoto } = useProfile();
   const {
     balance,
@@ -98,7 +102,8 @@ export default function HairColorScreen() {
   );
 }
 
-const s = StyleSheet.create({
+function createsStyles(colors: AppColors) {
+  return StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   body: { flex: 1, paddingHorizontal: 16 },
   trialBanner: {
@@ -122,3 +127,4 @@ const s = StyleSheet.create({
     fontWeight: "500",
   },
 });
+}

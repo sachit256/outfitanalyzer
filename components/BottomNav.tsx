@@ -5,8 +5,10 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter, usePathname } from "expo-router";
 import { ScanLine, Fingerprint, Shirt, Crown, MessageCircle } from "lucide-react-native";
-import colors from "@/constants/colors";
 import StyleMuse, { StyleMuseRef } from "@/components/StyleMuse";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 const ND = Platform.OS !== "web";
 
@@ -25,6 +27,8 @@ const BTN_SZ = 58;
 const MUSE_WRAP_BOTTOM_BASE = Platform.OS === "ios" ? 30 : 16;
 
 export default function BottomNav({ activeTab }: { activeTab?: TabKey }) {
+  const styles = useThemedStyles(createstylesStyles);
+  const { colors } = useTheme();
   const router   = useRouter();
   const pathname = usePathname();
   const museRef  = useRef<StyleMuseRef>(null);
@@ -90,14 +94,15 @@ export default function BottomNav({ activeTab }: { activeTab?: TabKey }) {
   );
 }
 
-const styles = StyleSheet.create({
+function createstylesStyles(colors: AppColors) {
+  return StyleSheet.create({
   wrapper: {
     position: "relative",
   },
   bar: {
     flexDirection: "row",
     alignItems: "flex-start",
-    backgroundColor: "#0C0C0C",
+    backgroundColor: colors.tabBar,
     borderTopWidth: 1,
     borderTopColor: colors.separator,
     paddingTop: 8,
@@ -132,7 +137,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     elevation: 14,
     borderWidth: 3,
-    borderColor: "#0C0C0C",
+    borderColor: colors.tabBar,
   },
   museLabel: {
     marginTop: 3,
@@ -142,3 +147,4 @@ const styles = StyleSheet.create({
     letterSpacing: 2,
   },
 });
+}

@@ -1,9 +1,9 @@
 import React from "react";
+import { useTheme } from "@/context/ThemeContext";
 import Svg, {
   Path, Circle, Defs, LinearGradient, Stop,
   Line, Text as SvgText,
 } from "react-native-svg";
-import colors from "@/constants/colors";
 
 export type MonthPoint = { label: string; avg: number; count: number };
 
@@ -37,6 +37,7 @@ export default function StyleProgressChart({
   data: MonthPoint[];
   width: number;
 }) {
+  const { colors } = useTheme();
   if (!data.length || width < 10) return null;
 
   const totalH  = PLOT_H + PAD_T + PAD_B;

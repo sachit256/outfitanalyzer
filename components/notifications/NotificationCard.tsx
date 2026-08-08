@@ -5,11 +5,13 @@ import {
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { X, MessageCircle } from "lucide-react-native";
-import colors from "@/constants/colors";
 import type { SmartNotification } from "@/lib/notifications/types";
 import { CATEGORY_META } from "@/lib/notifications/categories";
 import CategoryIcon from "./CategoryIcon";
 import PriorityBadge from "./PriorityBadge";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 function timeAgo(dateStr: string): string {
   const diff = Date.now() - new Date(dateStr).getTime();
@@ -36,6 +38,8 @@ export default function NotificationCard({
   onDismiss: () => void;
   onCtaPress: (cta: "primary" | "secondary") => void;
 }) {
+  const s = useThemedStyles(createsStyles);
+  const { colors } = useTheme();
   const meta = CATEGORY_META[item.category];
   const gradient = item.hero_gradient?.colors ?? [meta.color + "44", colors.card];
 
@@ -103,7 +107,8 @@ export default function NotificationCard({
   );
 }
 
-const s = StyleSheet.create({
+function createsStyles(colors: AppColors) {
+  return StyleSheet.create({
   card: {
     backgroundColor: colors.card,
     borderRadius: 18,
@@ -150,3 +155,4 @@ const s = StyleSheet.create({
   },
   ctaSecondaryTxt: { fontSize: 12, fontWeight: "600", color: colors.textMuted },
 });
+}

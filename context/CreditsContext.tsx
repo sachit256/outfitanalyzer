@@ -234,6 +234,20 @@ export function CreditsProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const ensureCreditsForGeneration = useCallback(async (): Promise<boolean> => {
+    // Premium never shows the watch-ad dialog — even if local credit cache is empty.
+    if (isPremium) {
+      const result = await consumeForGeneration();
+      if (result.ok) {
+        if (!result.bypassed) pendingChargesRef.current += 1;
+        return true;
+      }
+      // Client knows premium; allow generation rather than trapping the user in ads.
+      if (__DEV__) {
+        console.warn("[credits] premium consume soft-failed:", result.reason);
+      }
+      return true;
+    }
+
     let result = await consumeForGeneration();
     if (result.ok) {
       if (!result.bypassed) pendingChargesRef.current += 1;
@@ -248,7 +262,7 @@ export function CreditsProvider({ children }: { children: React.ReactNode }) {
     result = await consumeForGeneration();
     if (result.ok && !result.bypassed) pendingChargesRef.current += 1;
     return result.ok;
-  }, [consumeForGeneration, promptForRewardedCredits]);
+  }, [consumeForGeneration, isPremium, promptForRewardedCredits]);
 
   const commitGenerationCredit = useCallback(() => {
     if (pendingChargesRef.current > 0) pendingChargesRef.current -= 1;

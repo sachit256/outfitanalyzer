@@ -5,8 +5,10 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScanLine, Fingerprint, Shirt, Palette, MessageCircle } from "lucide-react-native";
-import colors from "@/constants/colors";
 import StyleMuse, { StyleMuseRef } from "@/components/StyleMuse";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 const ND = Platform.OS !== "web";
 
@@ -26,7 +28,11 @@ const BTN_SZ = 58;
 const MUSE_WRAP_BOTTOM_BASE = 15;
 
 function CustomTabBar({ state, navigation }: any) {
+  const tb = useThemedStyles(createtbStyles);
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const activeRouteName = state.routes[state.index]?.name;
+  if (activeRouteName === "profile") return null;
   const focused = (name: string) => TAB_ORDER[state.index] === name;
 
   const Tab = ({ name, label, Icon }: typeof LEFT_TABS[0]) => {
@@ -55,6 +61,8 @@ function CustomTabBar({ state, navigation }: any) {
 }
 
 export default function TabLayout() {
+  const ms = useThemedStyles(createmsStyles);
+  const { colors } = useTheme();
   const museRef = useRef<StyleMuseRef>(null);
   const openMuse = () => museRef.current?.open();
   const insets = useSafeAreaInsets();
@@ -76,7 +84,7 @@ export default function TabLayout() {
       {/* Muse button — rendered at root level so it's never clipped */}
       <View style={[ms.wrap, { bottom: museBottom }]}>
         <TouchableOpacity style={ms.btn} onPress={openMuse} activeOpacity={0.85}>
-          <MessageCircle size={22} color={colors.bg} strokeWidth={2.2} />
+          <MessageCircle size={22} color={colors.onPrimary} strokeWidth={2.2} />
         </TouchableOpacity>
         <Text style={ms.label}>MUSE</Text>
       </View>
@@ -88,7 +96,8 @@ export default function TabLayout() {
 
 // ── Muse button (root-level) ─────────────────────────────────────────────────
 
-const ms = StyleSheet.create({
+function createmsStyles(colors: AppColors) {
+  return StyleSheet.create({
   wrap: {
     position: "absolute",
     bottom: MUSE_WRAP_BOTTOM_BASE,
@@ -107,7 +116,7 @@ const ms = StyleSheet.create({
     justifyContent: "center",
     elevation: 14,
     borderWidth: 3,
-    borderColor: "#0C0C0C",
+    borderColor: colors.tabBar,
   },
   label: {
     marginTop: 3,
@@ -117,14 +126,15 @@ const ms = StyleSheet.create({
     letterSpacing: 2,
   },
 });
-
+}
 // ── Tab bar ──────────────────────────────────────────────────────────────────
 
-const tb = StyleSheet.create({
+function createtbStyles(colors: AppColors) {
+  return StyleSheet.create({
   bar: {
     flexDirection: "row",
     alignItems: "flex-start",
-    backgroundColor: "#0C0C0C",
+    backgroundColor: colors.tabBar,
     borderTopWidth: 1,
     borderTopColor: colors.separator,
     paddingTop: 8,
@@ -159,3 +169,4 @@ const tb = StyleSheet.create({
     fontWeight: "700",
   },
 });
+}

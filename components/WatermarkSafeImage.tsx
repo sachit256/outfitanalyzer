@@ -8,8 +8,8 @@ import {
   type ViewStyle,
   type ImageStyle,
 } from "react-native";
-import colors from "@/constants/colors";
 import { RORK_WM_CROP_BOTTOM, RORK_WM_CROP_RIGHT } from "@/lib/rorkWatermark";
+import { useTheme } from "@/context/ThemeContext";
 
 type Props = Omit<ImageProps, "source" | "style"> & {
   uri: string;
@@ -32,6 +32,7 @@ export default function WatermarkSafeImage({
   maskWatermark = true,
   ...rest
 }: Props) {
+  const { colors } = useTheme();
   return (
     <View style={[style, { overflow: "hidden" }]}>
       <Image

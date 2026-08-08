@@ -14,7 +14,6 @@ import {
 import { generateObject } from "@rork-ai/toolkit-sdk";
 import { z } from "zod";
 import { useMutation } from "@tanstack/react-query";
-import colors from "@/constants/colors";
 import { usePremium } from "@/context/PremiumContext";
 import PremiumPaywallModal from "@/components/PremiumPaywallModal";
 import PremiumLockedScreen, { PremiumLoadingScreen } from "@/components/PremiumLockedScreen";
@@ -23,6 +22,9 @@ import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/medi
 import ScreenHeader from "@/components/ScreenHeader";
 import { FadeSlideIn } from "@/components/StudioMotion";
 import { CountUpText, MeterBar, PulsingDot, ScoreRing } from "@/components/ReportVisuals";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 const { width: W } = Dimensions.get("window");
 const ND = Platform.OS !== "web";
@@ -47,11 +49,10 @@ const ZONES = [
 
 // ── Step badge colors ──────────────────────────────────────────────────────────
 
-const STEP_COLORS: Record<string, string> = {
+const STEP_COLORS_BASE: Record<string, string> = {
   cleanse: "#3B82F6",
   hydrate: "#06B6D4",
   balance: "#10B981",
-  "barrier support": colors.primary,
   soothe: "#A78BFA",
   protect: "#F97316",
   renew: "#8B5CF6",
@@ -60,13 +61,16 @@ const STEP_COLORS: Record<string, string> = {
   treat: "#14B8A6",
 };
 
-function stepColor(label: string) {
-  return STEP_COLORS[label.toLowerCase()] ?? colors.textMuted;
+function stepColor(label: string, colors: AppColors) {
+  const key = label.toLowerCase();
+  if (key === "barrier support") return colors.primary;
+  return STEP_COLORS_BASE[key] ?? colors.textMuted;
 }
 
 // ── Concern icon map ──────────────────────────────────────────────────────────
 
 function ConcernIcon({ name, color }: { name: string; color: string }) {
+  const ss = useThemedStyles(createssStyles);
   const lo = name.toLowerCase();
   if (lo.includes("texture"))    return <Layers size={18} color={color} strokeWidth={1.8} />;
   if (lo.includes("redness"))    return <Flame size={18} color={color} strokeWidth={1.8} />;
@@ -162,6 +166,7 @@ async function toBase64(uri: string): Promise<string> {
 // ── Sub-components ────────────────────────────────────────────────────────────
 
 function SectionHeader({ label, icon }: { label: string; icon?: React.ReactNode }) {
+  const ss = useThemedStyles(createssStyles);
   return (
     <View style={ss.secHeader}>
       {icon}
@@ -171,13 +176,16 @@ function SectionHeader({ label, icon }: { label: string; icon?: React.ReactNode 
   );
 }
 
-const ss = StyleSheet.create({
+function createssStyles(colors: AppColors) {
+  return StyleSheet.create({
   secHeader: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 12 },
   secLabel:  { fontSize: 10, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2 },
   secLine:   { flex: 1, height: 1, backgroundColor: colors.separator },
 });
-
+}
 function MetricSlider({ label, level, delay = 350 }: { label: string; level: number; delay?: number }) {
+  const sl = useThemedStyles(createslStyles);
+  const { colors } = useTheme();
   const fill = Math.max(0, Math.min(1, (level - 1) / 9));
   const TRACK_W = (W - PAD * 2 - 32) / 3 - 10;
 
@@ -200,17 +208,19 @@ function MetricSlider({ label, level, delay = 350 }: { label: string; level: num
   );
 }
 
-const sl = StyleSheet.create({
+function createslStyles(colors: AppColors) {
+  return StyleSheet.create({
   wrap:    { alignItems: "center", gap: 6 },
   label:   { fontSize: 10, fontWeight: "700" as const, color: colors.textSecondary, letterSpacing: 0.8 },
   level:   { fontSize: 15, fontWeight: "800" as const, letterSpacing: -0.3 },
   tickRow: { flexDirection: "row", justifyContent: "space-between" },
   tick:    { fontSize: 9, color: colors.textMuted, fontWeight: "600" as const },
 });
-
+}
 function VitalRing({
   pct, color, label, sub, delay,
 }: { pct: number; color: string; label: string; sub: string; delay: number }) {
+  const vr = useThemedStyles(createvrStyles);
   return (
     <View style={vr.col}>
       <ScoreRing progress={pct / 100} color={color} size={96} stroke={8} delay={delay}>
@@ -222,15 +232,18 @@ function VitalRing({
   );
 }
 
-const vr = StyleSheet.create({
+function createvrStyles(colors: AppColors) {
+  return StyleSheet.create({
   col:   { alignItems: "center", gap: 3, flex: 1 },
   pct:   { fontSize: 20, fontWeight: "800" as const, letterSpacing: -0.5 },
   label: { fontSize: 9, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 1.5, marginTop: 5 },
   sub:   { fontSize: 11, fontWeight: "700" as const },
 });
-
+}
 function RoutineStep({ product, stepLabel, isLast }: { product: string; stepLabel: string; isLast: boolean }) {
-  const col = stepColor(stepLabel);
+  const rs = useThemedStyles(creatersStyles);
+  const { colors } = useTheme();
+  const col = stepColor(stepLabel, colors);
   return (
     <View style={rs.wrap}>
       <View style={rs.card}>
@@ -248,7 +261,8 @@ function RoutineStep({ product, stepLabel, isLast }: { product: string; stepLabe
   );
 }
 
-const rs = StyleSheet.create({
+function creatersStyles(colors: AppColors) {
+  return StyleSheet.create({
   wrap:     { flexDirection: "row", alignItems: "center" },
   card:     { width: 100, backgroundColor: colors.card, borderRadius: 14, padding: 10, gap: 6, borderWidth: 1, borderColor: colors.cardBorder, minHeight: 76 },
   badge:    { alignSelf: "flex-start", borderRadius: 6, borderWidth: 1, paddingHorizontal: 6, paddingVertical: 2 },
@@ -257,10 +271,12 @@ const rs = StyleSheet.create({
   arrow:    { paddingHorizontal: 4, alignItems: "center" },
   arrowTxt: { fontSize: 16, color: colors.primary, fontWeight: "700" as const },
 });
-
+}
 // ── Main Screen ───────────────────────────────────────────────────────────────
 
 export default function SkinAnalysisScreen() {
+  const s = useThemedStyles(createsStyles);
+  const { colors } = useTheme();
   const { isPremium, loading: premiumLoading } = usePremium();
 
   const [photo,       setPhoto]       = useState<string | null>(null);
@@ -710,7 +726,8 @@ export default function SkinAnalysisScreen() {
 
 // ── Styles ────────────────────────────────────────────────────────────────────
 
-const s = StyleSheet.create({
+function createsStyles(colors: AppColors) {
+  return StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
 
   // Upload state
@@ -832,3 +849,4 @@ const s = StyleSheet.create({
   resetBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", paddingVertical: 18, marginTop: 10 },
   resetTxt: { fontSize: 13, color: colors.textMuted, fontWeight: "600" as const },
 });
+}

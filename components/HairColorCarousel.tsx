@@ -9,7 +9,6 @@ import { router } from "expo-router";
 import { ChevronLeft, ChevronRight, Download, Palette, Sparkles, X } from "lucide-react-native";
 import * as FileSystem from "expo-file-system/legacy";
 import * as MediaLibrary from "expo-media-library";
-import colors from "@/constants/colors";
 import StudioHeroLoader from "@/components/StudioHeroLoader";
 import {
   ButtonShimmer,
@@ -32,6 +31,9 @@ import {
   type HairColorResultCache,
 } from "@/lib/hairColor";
 import { interstitialAdService } from "@/lib/ads/InterstitialAdService";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 const { width: SCREEN_W } = Dimensions.get("window");
 const HERO_INNER_R = 12;
@@ -60,6 +62,8 @@ export default function HairColorCarousel({
   onGenerated,
   onGenerateFailed,
 }: Props) {
+  const s = useThemedStyles(createsStyles);
+  const { colors } = useTheme();
   const stripRef = useRef<ScrollView>(null);
 
   const [activeIndex, setActiveIndex] = useState(0);
@@ -195,11 +199,11 @@ export default function HairColorCarousel({
       <View style={s.toolbar}>
         <TouchableOpacity
           style={s.refRow}
-          onPress={() => router.push("/(tabs)/profile" as never)}
+          onPress={() => router.push("/account" as never)}
           activeOpacity={0.8}
         >
           <ExpoImage source={{ uri: referencePhoto }} style={s.refThumb} contentFit="cover" />
-          <Text style={s.refLabel}>Reference photo</Text>
+          <Text style={s.refLabel}>Profile photo</Text>
         </TouchableOpacity>
 
         <View style={s.familySeg}>
@@ -363,7 +367,7 @@ export default function HairColorCarousel({
                   style={s.tryBtn}
                 >
                   <ButtonShimmer />
-                  <Palette size={16} color={colors.bg} strokeWidth={2.2} />
+                  <Palette size={16} color={colors.onPrimary} strokeWidth={2.2} />
                   <Text style={s.tryBtnTxt}>Try on {activeColor.label}</Text>
                 </PressScale>
               </FadeSlideIn>
@@ -416,7 +420,8 @@ export default function HairColorCarousel({
   );
 }
 
-const s = StyleSheet.create({
+function createsStyles(colors: AppColors) {
+  return StyleSheet.create({
   root: { flex: 1 },
   toolbar: {
     flexDirection: "row",
@@ -463,7 +468,7 @@ const s = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     borderRadius: HERO_INNER_R,
     overflow: "hidden",
-    backgroundColor: "#0a0a0a",
+    backgroundColor: colors.imagePlaceholder,
     ...(Platform.OS === "ios" ? { borderCurve: "continuous" as const } : {}),
   },
   heroBackdropDim: {
@@ -508,8 +513,8 @@ const s = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#ffffff55",
   },
-  heroColorName: { fontSize: 17, fontWeight: "800", color: colors.textPrimary, flex: 1 },
-  heroCounter: { fontSize: 12, fontWeight: "700", color: "rgba(242,242,242,0.6)", marginBottom: 2 },
+  heroColorName: { fontSize: 17, fontWeight: "800", color: colors.white, flex: 1 },
+  heroCounter: { fontSize: 12, fontWeight: "700", color: "rgba(255,255,255,0.72)", marginBottom: 2 },
   aiBadge: {
     flexDirection: "row",
     alignItems: "center",
@@ -608,7 +613,7 @@ const s = StyleSheet.create({
     overflow: "hidden",
   },
   tryBtnOff: { opacity: 0.45 },
-  tryBtnTxt: { fontSize: 14, fontWeight: "800", color: colors.bg },
+  tryBtnTxt: { fontSize: 14, fontWeight: "800", color: colors.onPrimary },
   saveBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -663,5 +668,6 @@ const s = StyleSheet.create({
     justifyContent: "center",
   },
   customGoOff: { opacity: 0.4 },
-  customGoTxt: { fontSize: 13, fontWeight: "800", color: colors.bg },
+  customGoTxt: { fontSize: 13, fontWeight: "800", color: colors.onPrimary },
 });
+}

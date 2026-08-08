@@ -3,18 +3,22 @@ import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { router, useGlobalSearchParams } from "expo-router";
 import * as Linking from "expo-linking";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import colors from "@/constants/colors";
 import { supabase } from "@/supabase";
 import { createSessionFromUrl } from "@/lib/googleAuth";
 import { clearUserSessionData, AUTH_USER_KEY } from "@/lib/userSession";
 import { queryClient } from "@/lib/queryClient";
 import { AUTH_REMEMBERED_EMAIL_KEY } from "./index";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 /**
  * Handles rork-app://auth/callback after Google OAuth.
  * Covers cold-start / deep-link opens when openAuthSessionAsync alone is not enough.
  */
 export default function AuthCallbackScreen() {
+  const styles = useThemedStyles(createstylesStyles);
+  const { colors } = useTheme();
   const params = useGlobalSearchParams();
   const [message, setMessage] = useState("Finishing Google sign-in…");
 
@@ -111,10 +115,11 @@ export default function AuthCallbackScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+function createstylesStyles(colors: AppColors) {
+  return StyleSheet.create({
   wrap: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: colors.bg,
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
@@ -126,3 +131,4 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
 });
+}

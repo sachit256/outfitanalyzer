@@ -9,7 +9,6 @@ import { useRouter } from "expo-router";
 import ScreenHeader from "@/components/ScreenHeader";
 import NotificationBadge from "@/components/notifications/NotificationBadge";
 import BannerAdSlot from "@/components/ads/BannerAdSlot";
-import colors from "@/constants/colors";
 import { useNotificationPreferences } from "@/hooks/useNotificationPreferences";
 import { useNotifications } from "@/context/NotificationsContext";
 import {
@@ -21,6 +20,9 @@ import {
   requiresDevelopmentBuildForNotifications,
 } from "@/lib/notifications/runtime";
 import type { NotificationFrequency } from "@/lib/notifications/types";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 const CATEGORY_TOGGLES: { key: keyof import("@/lib/notifications/types").NotificationPreferences; label: string; hint: string }[] = [
   { key: "daily_outfit", label: "Daily Outfit", hint: "Morning outfit picks from Muse" },
@@ -48,6 +50,8 @@ const FREQUENCY_OPTIONS: { value: NotificationFrequency; label: string; desc: st
 ];
 
 export default function NotificationSettingsScreen() {
+  const s = useThemedStyles(createsStyles);
+  const { colors } = useTheme();
   const router = useRouter();
   const { preferences, loading, updatePreferences, setFrequency, setCategoryEnabled } =
     useNotificationPreferences();
@@ -218,7 +222,8 @@ export default function NotificationSettingsScreen() {
   );
 }
 
-const s = StyleSheet.create({
+function createsStyles(colors: AppColors) {
+  return StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   scroll: { padding: 16, paddingBottom: 40, gap: 8 },
@@ -317,3 +322,4 @@ const s = StyleSheet.create({
   },
   radioOn: { borderColor: colors.primary, backgroundColor: colors.primary },
 });
+}

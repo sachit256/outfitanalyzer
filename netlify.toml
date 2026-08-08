@@ -30,6 +30,13 @@
   status = 200
   force = true
 
+# Ensure AdMob crawlers get plain text (not SPA HTML).
+[[headers]]
+  for = "/app-ads.txt"
+  [headers.values]
+    Content-Type = "text/plain; charset=utf-8"
+    Cache-Control = "public, max-age=300"
+
 [[redirects]]
   from = "/*"
   to = "/index.html"

@@ -15,8 +15,10 @@ import {
 import { Download, RotateCcw, Layers, Camera } from "lucide-react-native";
 import * as FileSystem from "expo-file-system/legacy";
 import * as MediaLibrary from "expo-media-library";
-import colors from "@/constants/colors";
 import { ensureSaveToGalleryPermission } from "@/lib/mediaPermissions";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 type Props = {
   beforeUri: string;
@@ -62,6 +64,8 @@ export default function AiLookResultCard({
   regenerating = false,
   hint3d = "Tap for 3D view",
 }: Props) {
+  const st = useThemedStyles(createstStyles);
+  const { colors } = useTheme();
   const [saving, setSaving] = useState(false);
   const [showAfter, setShowAfter] = useState(true);
   const fade = useRef(new Animated.Value(1)).current;
@@ -229,7 +233,8 @@ export default function AiLookResultCard({
   );
 }
 
-const st = StyleSheet.create({
+function createstStyles(colors: AppColors) {
+  return StyleSheet.create({
   wrap: { gap: 12 },
 
   // Segmented toggle
@@ -272,7 +277,7 @@ const st = StyleSheet.create({
     height: HERO_H,
     borderRadius: 18,
     overflow: "hidden",
-    backgroundColor: "#0a0a0a",
+    backgroundColor: colors.imagePlaceholder,
     borderWidth: 1,
     borderColor: colors.primary + "44",
     position: "relative",
@@ -348,3 +353,4 @@ const st = StyleSheet.create({
   secondaryBtnTxt: { fontSize: 13, fontWeight: "700" as const, color: colors.textSecondary },
   btnOff: { opacity: 0.6 },
 });
+}

@@ -12,7 +12,9 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { ScanLine } from "lucide-react-native";
-import colors from "@/constants/colors";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 const ND = Platform.OS !== "web";
 const { width: SW, height: SH } = Dimensions.get("window");
@@ -53,6 +55,8 @@ type Props = {
 
 /** Full-screen outfit analysis overlay — on-brand gold scan over the full photo. */
 export default function OutfitAnalysisLoader({ visible, imageUri }: Props) {
+  const s = useThemedStyles(createsStyles);
+  const { colors } = useTheme();
   const [stepIdx, setStepIdx] = useState(0);
   const [pct, setPct] = useState(0);
   const [dots, setDots] = useState(1);
@@ -383,7 +387,8 @@ export default function OutfitAnalysisLoader({ visible, imageUri }: Props) {
 const BRACKET = 22;
 const BRACKET_W = 2;
 
-const s = StyleSheet.create({
+function createsStyles(colors: AppColors) {
+  return StyleSheet.create({
   overlay: {
     flex: 1,
     alignItems: "center",
@@ -690,3 +695,4 @@ const s = StyleSheet.create({
     paddingHorizontal: 24,
   },
 });
+}

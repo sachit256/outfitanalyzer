@@ -6,7 +6,9 @@ import {
 } from "react-native";
 import { X, Lightbulb, PlusCircle, Bug, MessageSquare, CheckCircle2, Send } from "lucide-react-native";
 import { supabase } from "@/supabase";
-import colors from "@/constants/colors";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 type FeedbackType = "suggestion" | "feature_request" | "bug_report" | "other";
 
@@ -25,6 +27,8 @@ interface Props {
 }
 
 export default function FeedbackModal({ visible, onClose }: Props) {
+  const s = useThemedStyles(createsStyles);
+  const { colors } = useTheme();
   const [type,     setType]     = useState<FeedbackType>("suggestion");
   const [message,  setMessage]  = useState("");
   const [loading,  setLoading]  = useState(false);
@@ -186,10 +190,11 @@ export default function FeedbackModal({ visible, onClose }: Props) {
   );
 }
 
-const s = StyleSheet.create({
+function createsStyles(colors: AppColors) {
+  return StyleSheet.create({
   overlay:     { flex: 1, justifyContent: "flex-end" },
   backdrop:    { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.65)" },
-  sheet:       { backgroundColor: "#0E0E0E", borderTopLeftRadius: 28, borderTopRightRadius: 28, borderWidth: 1, borderColor: colors.cardBorder, maxHeight: "92%", paddingBottom: 32 },
+  sheet:       { backgroundColor: colors.modalSheet, borderTopLeftRadius: 28, borderTopRightRadius: 28, borderWidth: 1, borderColor: colors.cardBorder, maxHeight: "92%", paddingBottom: 32 },
   handle:      { width: 36, height: 4, borderRadius: 2, backgroundColor: colors.separator, alignSelf: "center", marginTop: 10, marginBottom: 4 },
 
   header:      { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.separator },
@@ -234,3 +239,4 @@ const s = StyleSheet.create({
   doneBtn:     { backgroundColor: colors.primary, borderRadius: 16, paddingVertical: 14, paddingHorizontal: 40, marginTop: 8 },
   doneBtnTxt:  { fontSize: 15, fontWeight: "800" as const, color: colors.bg },
 });
+}

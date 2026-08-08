@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
 } from "react-native";
@@ -9,19 +9,22 @@ import {
   Droplets, Palette, Ruler, Shirt, CalendarDays, Scissors, ScanFace,
   Wand2, Sparkles, User, Layers,
 } from "lucide-react-native";
-import colors from "@/constants/colors";
 import { usePremium } from "@/context/PremiumContext";
 import PremiumPaywallModal from "@/components/PremiumPaywallModal";
 import { getPremiumPlan } from "@/lib/premiumPlans";
 import ScreenHeader from "@/components/ScreenHeader";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
-const PREMIUM_FEATURES = [
+function buildPremiumFeatures(colors: AppColors) {
+  return [
   {
     id: "hair-tryon",
     Icon: Scissors,
     color: colors.primary,
     title: "Hair Try-On",
-    desc: "See new cuts & styles on your own photo — 1 free try included",
+    desc: "See new cuts & styles on your own photo 1 free try included",
     route: "/studio/hair" as const,
     available: true,
   },
@@ -30,7 +33,7 @@ const PREMIUM_FEATURES = [
     Icon: Palette,
     color: "#F472B6",
     title: "Hair Color Try-On",
-    desc: "Try natural & fashion shades on you — 1 free try included",
+    desc: "Try natural & fashion shades on you 1 free try included",
     route: "/studio/hair-color" as const,
     available: true,
   },
@@ -52,51 +55,51 @@ const PREMIUM_FEATURES = [
     route: "/celebrity" as const,
     available: true,
   },
-  {
-    id: "restyle",
-    Icon: Wand2,
-    color: "#A78BFA",
-    title: "AI Outfit Restyle",
-    desc: "Edit any analyzed outfit with a prompt — face stays identical",
-    route: "/analyze" as const,
-    available: true,
-  },
-  {
-    id: "enhancements",
-    Icon: Sparkles,
-    color: "#34D399",
-    title: "AI Enhancement Looks",
-    desc: "Generate before/after previews of styling upgrades",
-    route: "/analyze" as const,
-    available: true,
-  },
-  {
-    id: "wardrobe-tryon",
-    Icon: User,
-    color: "#E879F9",
-    title: "Wardrobe Try-On",
-    desc: "Preview yourself wearing any piece from your digital closet",
-    route: "/(tabs)/wardrobe" as const,
-    available: true,
-  },
-  {
-    id: "facial-report",
-    Icon: ScanFace,
-    color: "#60A5FA",
-    title: "Facial Aesthetics Report",
-    desc: "11-point AI face analysis symmetry, proportions, skin & more",
-    route: "/facial-report" as const,
-    available: true,
-  },
-  {
-    id: "skin-analysis",
-    Icon: Droplets,
-    color: "#38BDF8",
-    title: "Skin Analysis & Consultation",
-    desc: "AI skin type, tone & texture assessment with a custom skincare routine",
-    route: "/skin-analysis" as const,
-    available: true,
-  },
+  // {
+  //   id: "restyle",
+  //   Icon: Wand2,
+  //   color: "#A78BFA",
+  //   title: "AI Outfit Restyle",
+  //   desc: "Edit any analyzed outfit with a prompt — face stays identical",
+  //   route: "/analyze" as const,
+  //   available: true,
+  // },
+  // {
+  //   id: "enhancements",
+  //   Icon: Sparkles,
+  //   color: "#34D399",
+  //   title: "AI Enhancement Looks",
+  //   desc: "Generate before/after previews of styling upgrades",
+  //   route: "/analyze" as const,
+  //   available: true,
+  // },
+  // {
+  //   id: "wardrobe-tryon",
+  //   Icon: User,
+  //   color: "#E879F9",
+  //   title: "Wardrobe Try-On",
+  //   desc: "Preview yourself wearing any piece from your digital closet",
+  //   route: "/(tabs)/wardrobe" as const,
+  //   available: true,
+  // },
+  // {
+  //   id: "facial-report",
+  //   Icon: ScanFace,
+  //   color: "#60A5FA",
+  //   title: "Facial Aesthetics Report",
+  //   desc: "11-point AI face analysis symmetry, proportions, skin & more",
+  //   route: "/facial-report" as const,
+  //   available: true,
+  // },
+  // {
+  //   id: "skin-analysis",
+  //   Icon: Droplets,
+  //   color: "#38BDF8",
+  //   title: "Skin Analysis & Consultation",
+  //   desc: "AI skin type, tone & texture assessment with a custom skincare routine",
+  //   route: "/skin-analysis" as const,
+  //   available: true,
+  // },
   {
     id: "colour-season",
     Icon: Palette,
@@ -133,11 +136,15 @@ const PREMIUM_FEATURES = [
     route: null,
     available: false,
   },
-] as const;
+  ] as const;
+}
 
 const MONTHLY_PRICE = getPremiumPlan("monthly").priceDisplay;
 
 export default function PremiumScreen() {
+  const s = useThemedStyles(createsStyles);
+  const { colors } = useTheme();
+  const PREMIUM_FEATURES = React.useMemo(() => buildPremiumFeatures(colors), [colors]);
   const { isPremium } = usePremium();
   const [showPaywall, setShowPaywall] = useState(false);
 
@@ -248,7 +255,8 @@ export default function PremiumScreen() {
   );
 }
 
-const s = StyleSheet.create({
+function createsStyles(colors: AppColors) {
+  return StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   scroll:    { paddingHorizontal: 20, paddingBottom: 48 },
 
@@ -330,3 +338,4 @@ const s = StyleSheet.create({
     lineHeight: 18, marginTop: 20, paddingHorizontal: 10,
   },
 });
+}

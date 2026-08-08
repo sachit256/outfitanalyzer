@@ -15,7 +15,6 @@ import {
 import ScreenHeader from "@/components/ScreenHeader";
 import { generateObject } from "@rork-ai/toolkit-sdk";
 import { z } from "zod";
-import colors from "@/constants/colors";
 import { usePremium } from "@/context/PremiumContext";
 import PremiumPaywallModal from "@/components/PremiumPaywallModal";
 import PremiumLockedScreen, { PremiumLoadingScreen } from "@/components/PremiumLockedScreen";
@@ -23,6 +22,9 @@ import MagicalLoader from "@/components/MagicalLoader";
 import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/mediaPermissions";
 import { FadeSlideIn } from "@/components/StudioMotion";
 import { CountUpText, MeterBar, RadarChart, ScoreRing } from "@/components/ReportVisuals";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 const { width: SCREEN_W } = Dimensions.get("window");
 const ND = Platform.OS !== "web";
@@ -95,7 +97,7 @@ async function toBase64(uri: string): Promise<string> {
 
 // ── Score helpers ─────────────────────────────────────────────────────────────
 
-function scoreColor(score: number): string {
+function scoreColor(score: number, colors: AppColors): string {
   if (score >= 8.5) return colors.primary;
   if (score >= 7.5) return "#34D399";
   if (score >= 6.5) return "#60A5FA";
@@ -160,8 +162,10 @@ const REC_ICONS: Record<string, any> = {
 function FeatureRow({
   name, score, description, index,
 }: { name: string; score: number; description: string; index: number }) {
+  const fr = useThemedStyles(createfrStyles);
+  const { colors } = useTheme();
   const [open, setOpen] = useState(false);
-  const color = scoreColor(score);
+  const color = scoreColor(score, colors);
   const Icon  = CATEGORY_ICONS[name] ?? ClipboardList;
 
   return (
@@ -189,7 +193,8 @@ function FeatureRow({
   );
 }
 
-const fr = StyleSheet.create({
+function createfrStyles(colors: AppColors) {
+  return StyleSheet.create({
   row:     { paddingVertical: 10, gap: 7, borderBottomWidth: 1, borderBottomColor: colors.separator },
   head:    { flexDirection: "row", alignItems: "center", gap: 9 },
   iconWrap:{ width: 26, height: 26, borderRadius: 8, borderWidth: 1, alignItems: "center", justifyContent: "center" },
@@ -198,10 +203,12 @@ const fr = StyleSheet.create({
   bar:     { marginLeft: 35 },
   desc:    { fontSize: 11.5, color: colors.textSecondary, lineHeight: 16, marginLeft: 35 },
 });
-
+}
 // ── Recommendation Card ───────────────────────────────────────────────────────
 
 function RecommendationCard({ category, tips }: { category: string; tips: string[] }) {
+  const rc = useThemedStyles(creatercStyles);
+  const { colors } = useTheme();
   const Icon = REC_ICONS[category] ?? ClipboardList;
   return (
     <View style={rc.card}>
@@ -221,7 +228,8 @@ function RecommendationCard({ category, tips }: { category: string; tips: string
   );
 }
 
-const rc = StyleSheet.create({
+function creatercStyles(colors: AppColors) {
+  return StyleSheet.create({
   card:    { flex: 1, backgroundColor: colors.card, borderRadius: 14, padding: 12, borderWidth: 1, borderColor: colors.cardBorder, gap: 8 },
   header:  { flexDirection: "row", alignItems: "center", gap: 8 },
   iconWrap:{ width: 26, height: 26, borderRadius: 8, backgroundColor: colors.primary + "15", borderWidth: 1, borderColor: colors.primary + "30", alignItems: "center", justifyContent: "center" },
@@ -230,13 +238,15 @@ const rc = StyleSheet.create({
   dot:     { width: 4, height: 4, borderRadius: 2, backgroundColor: colors.primary, marginTop: 5, flexShrink: 0 },
   tip:     { flex: 1, fontSize: 11, color: colors.textSecondary, lineHeight: 16 },
 });
-
+}
 // ── Overall Score Hero — photo + animated ring gauge ─────────────────────────
 
 function ScoreHero({
   photo, score, label, description,
 }: { photo: string; score: number; label: string; description: string }) {
-  const color = scoreColor(score);
+  const sh = useThemedStyles(createshStyles);
+  const { colors } = useTheme();
+  const color = scoreColor(score, colors);
 
   return (
     <View style={sh.wrap}>
@@ -260,11 +270,12 @@ function ScoreHero({
   );
 }
 
-const sh = StyleSheet.create({
+function createshStyles(colors: AppColors) {
+  return StyleSheet.create({
   wrap:        { backgroundColor: colors.card, borderRadius: 20, borderWidth: 1, borderColor: colors.primary + "33", overflow: "hidden", padding: 16, gap: 12 },
   glow:        { ...StyleSheet.absoluteFillObject, backgroundColor: colors.primary, opacity: 0.04 },
   inner:       { flexDirection: "row", alignItems: "center", justifyContent: "space-around", gap: 14 },
-  photo:       { width: 108, height: 138, borderRadius: 16, backgroundColor: "#0a0a0a", borderWidth: 1, borderColor: colors.cardBorder },
+  photo:       { width: 108, height: 138, borderRadius: 16, backgroundColor: colors.imagePlaceholder, borderWidth: 1, borderColor: colors.cardBorder },
   gauge:       { alignItems: "center", gap: 10 },
   gaugeCenter: { alignItems: "center" },
   scoreNum:    { fontSize: 32, fontWeight: "900" as const, letterSpacing: -1.2 },
@@ -273,33 +284,39 @@ const sh = StyleSheet.create({
   labelPillTxt:{ fontSize: 10, fontWeight: "800" as const, letterSpacing: 0.5 },
   description: { fontSize: 12, color: colors.textSecondary, lineHeight: 18 },
 });
-
+}
 // ── Section header ────────────────────────────────────────────────────────────
 
-function SectionHead({ label, icon: Icon, color = colors.primary }: { label: string; icon?: any; color?: string }) {
+function SectionHead({ label, icon: Icon, color }: { label: string; icon?: any; color?: string }) {
+  const sec = useThemedStyles(createsecStyles);
+  const { colors } = useTheme();
+  const resolved = color ?? colors.primary;
   return (
     <View style={sec.row}>
       {Icon && (
-        <View style={[sec.iconWrap, { backgroundColor: color + "15", borderColor: color + "33" }]}>
-          <Icon size={14} color={color} strokeWidth={2} />
+        <View style={[sec.iconWrap, { backgroundColor: resolved + "15", borderColor: resolved + "33" }]}>
+          <Icon size={14} color={resolved} strokeWidth={2} />
         </View>
       )}
       <Text style={sec.label}>{label}</Text>
-      <View style={[sec.line, { backgroundColor: color + "30" }]} />
+      <View style={[sec.line, { backgroundColor: resolved + "30" }]} />
     </View>
   );
 }
 
-const sec = StyleSheet.create({
+function createsecStyles(colors: AppColors) {
+  return StyleSheet.create({
   row:     { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 12 },
   iconWrap:{ width: 28, height: 28, borderRadius: 9, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   label:   { fontSize: 11, fontWeight: "800" as const, color: colors.textPrimary, letterSpacing: 1.5 },
   line:    { flex: 1, height: 1 },
 });
-
+}
 // ── Main Screen ───────────────────────────────────────────────────────────────
 
 export default function FacialReportScreen() {
+  const s = useThemedStyles(createsStyles);
+  const { colors } = useTheme();
   const { isPremium, loading: premiumLoading } = usePremium();
 
   const [photo,        setPhoto]        = useState<string | null>(null);
@@ -669,7 +686,8 @@ Be specific to what you actually see. Do not be generic. Be objective, professio
 
 // ── Styles ────────────────────────────────────────────────────────────────────
 
-const s = StyleSheet.create({
+function createsStyles(colors: AppColors) {
+  return StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
 
   // Upload flow
@@ -744,3 +762,4 @@ const s = StyleSheet.create({
   resetBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 14 },
   resetTxt: { fontSize: 13, color: colors.textMuted, fontWeight: "600" as const },
 });
+}

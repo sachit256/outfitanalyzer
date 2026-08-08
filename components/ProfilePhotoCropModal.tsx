@@ -7,8 +7,12 @@ import {
   Pressable,
   ActivityIndicator,
   Dimensions,
+  Platform,
+  Animated,
 } from "react-native";
 import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
+import { BlurView } from "expo-blur";
 import {
   GestureHandlerRootView,
   PanGestureHandler,
@@ -17,14 +21,17 @@ import {
   type PanGestureHandlerStateChangeEvent,
 } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Minus, Plus, X } from "lucide-react-native";
-import colors from "@/constants/colors";
+import { Check, Minus, Plus, Sparkles, X } from "lucide-react-native";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import { ThemedStatusBarOverride } from "@/components/ThemedStatusBar";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 import {
   clampPan,
   cropProfilePhoto,
   defaultProfilePan,
-  getImageSize,
   minCoverScale,
+  normalizeImageOrientation,
   type ImageSize,
 } from "@/lib/cropProfilePhoto";
 
@@ -35,9 +42,49 @@ type Props = {
   onComplete: (croppedUri: string) => void;
 };
 
-const CROP_SIZE = Math.min(Dimensions.get("window").width - 48, 320);
+const SW = Dimensions.get("window").width;
+const CROP_SIZE = Math.min(SW - 56, 300);
 const MIN_SCALE_FACTOR = 1;
 const MAX_SCALE_FACTOR = 3;
+const ND = Platform.OS !== "web";
+
+function GlassCircle({
+  children,
+  onPress,
+  disabled,
+  size = 44,
+}: {
+  children: React.ReactNode;
+  onPress?: () => void;
+  disabled?: boolean;
+  size?: number;
+}) {
+  const st = useThemedStyles(createstStyles);
+  const inner = (
+    <View style={[st.glassCircle, { width: size, height: size, borderRadius: size / 2 }]}>
+      {Platform.OS === "ios" ? (
+        <BlurView intensity={32} tint="dark" style={StyleSheet.absoluteFillObject} />
+      ) : (
+        <View style={[StyleSheet.absoluteFillObject, st.glassFallback]} />
+      )}
+      <View style={st.glassCircleContent}>{children}</View>
+    </View>
+  );
+
+  if (!onPress) return inner;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={({ pressed }) => [
+        { opacity: disabled ? 0.45 : pressed ? 0.8 : 1, transform: [{ scale: pressed ? 0.96 : 1 }] },
+      ]}
+      hitSlop={8}
+    >
+      {inner}
+    </Pressable>
+  );
+}
 
 export default function ProfilePhotoCropModal({
   visible,
@@ -45,21 +92,27 @@ export default function ProfilePhotoCropModal({
   onCancel,
   onComplete,
 }: Props) {
+  const st = useThemedStyles(createstStyles);
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const [sourceUri, setSourceUri] = useState(imageUri);
   const [imgSize, setImgSize] = useState<ImageSize | null>(null);
   const [scale, setScale] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const fadeIn = useRef(new Animated.Value(0)).current;
 
   const panRef = useRef(pan);
   const grantPanRef = useRef(pan);
   const scaleRef = useRef(scale);
   const imgSizeRef = useRef(imgSize);
+  const sourceUriRef = useRef(sourceUri);
   panRef.current = pan;
   scaleRef.current = scale;
   imgSizeRef.current = imgSize;
+  sourceUriRef.current = sourceUri;
 
   const applyPan = useCallback((x: number, y: number) => {
     const size = imgSizeRef.current;
@@ -81,15 +134,26 @@ export default function ProfilePhotoCropModal({
   }, []);
 
   useEffect(() => {
+    if (!visible) {
+      fadeIn.setValue(0);
+      return;
+    }
+    Animated.timing(fadeIn, { toValue: 1, duration: 320, useNativeDriver: ND }).start();
+  }, [visible, fadeIn]);
+
+  useEffect(() => {
     if (!visible || !imageUri) return;
     let cancelled = false;
     setLoading(true);
     setError(null);
     setImgSize(null);
+    setSourceUri(imageUri);
 
-    getImageSize(imageUri)
-      .then((size) => {
+    normalizeImageOrientation(imageUri)
+      .then((normalized) => {
         if (cancelled) return;
+        setSourceUri(normalized.uri);
+        const size = { width: normalized.width, height: normalized.height };
         setImgSize(size);
         resetTransform(size);
       })
@@ -152,16 +216,17 @@ export default function ProfilePhotoCropModal({
   }, []);
 
   const handleUsePhoto = async () => {
-    if (!imgSize || saving) return;
+    if (!imgSizeRef.current || saving) return;
     setSaving(true);
     setError(null);
     try {
-      const croppedUri = await cropProfilePhoto(imageUri, {
-        imageWidth: imgSize.width,
-        imageHeight: imgSize.height,
-        scale,
-        panX: pan.x,
-        panY: pan.y,
+      const size = imgSizeRef.current;
+      const croppedUri = await cropProfilePhoto(sourceUriRef.current, {
+        imageWidth: size.width,
+        imageHeight: size.height,
+        scale: scaleRef.current,
+        panX: panRef.current.x,
+        panY: panRef.current.y,
         cropSize: CROP_SIZE,
       });
       onComplete(croppedUri);
@@ -174,218 +239,406 @@ export default function ProfilePhotoCropModal({
 
   const displayW = imgSize ? imgSize.width * scale : 0;
   const displayH = imgSize ? imgSize.height * scale : 0;
+  const zoomFactor = imgSize
+    ? scale / Math.max(0.0001, minCoverScale(imgSize.width, imgSize.height, CROP_SIZE))
+    : 1;
 
   return (
     <Modal
       visible={visible}
-      animationType="slide"
+      animationType="fade"
       presentationStyle="fullScreen"
+      statusBarTranslucent
       onRequestClose={onCancel}
     >
-      <GestureHandlerRootView style={styles.flex}>
-        <View
-          style={[
-            styles.root,
-            { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 12 },
-          ]}
-        >
-          <View style={styles.header}>
-            <Pressable onPress={onCancel} hitSlop={12} style={styles.iconBtn}>
-              <X size={22} color={colors.textPrimary} strokeWidth={2} />
-            </Pressable>
-            <Text style={styles.title}>Crop Photo</Text>
-            <View style={styles.iconBtn} />
-          </View>
+      <ThemedStatusBarOverride />
+      <GestureHandlerRootView style={st.flex}>
+        <View style={st.root}>
+          {/* Soft atmosphere */}
+          <View style={st.orbGold} pointerEvents="none" />
+          <View style={st.orbWarm} pointerEvents="none" />
+          <LinearGradient
+            colors={["rgba(8,8,8,0.2)", colors.bg, colors.bg]}
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+          />
 
-          <Text style={styles.hint}>Drag the photo to center your face in the circle</Text>
+          <Animated.View
+            style={[
+              st.content,
+              {
+                opacity: fadeIn,
+                paddingTop: insets.top + 10,
+                paddingBottom: Math.max(insets.bottom, 12) + 8,
+              },
+            ]}
+          >
+            {/* Header */}
+            <View style={st.header}>
+              <GlassCircle onPress={onCancel} size={44}>
+                <X size={18} color={colors.white} strokeWidth={2.4} />
+              </GlassCircle>
+              <View style={st.headerCenter}>
+                <Text style={st.kicker}>PROFILE PHOTO</Text>
+                <Text style={st.title}>Frame your face</Text>
+              </View>
+              <View style={{ width: 44 }} />
+            </View>
 
-          <View style={styles.cropArea}>
-            {loading ? (
-              <ActivityIndicator size="large" color={colors.primary} />
-            ) : error ? (
-              <Text style={styles.errorText}>{error}</Text>
-            ) : imgSize ? (
-              <PanGestureHandler
-                onGestureEvent={onPanGesture}
-                onHandlerStateChange={onPanStateChange}
-                activeOffsetX={[-8, 8]}
-                activeOffsetY={[-8, 8]}
-              >
-                <View
-                  style={[styles.cropWindow, { width: CROP_SIZE, height: CROP_SIZE }]}
-                >
-                  <Image
-                    source={{ uri: imageUri }}
-                    style={{
-                      position: "absolute",
-                      left: pan.x,
-                      top: pan.y,
-                      width: displayW,
-                      height: displayH,
-                    }}
-                    contentFit="fill"
-                    pointerEvents="none"
-                  />
-                  <View style={styles.touchLayer} />
-                  <View style={styles.cropRing} pointerEvents="none" />
+            <Text style={st.hint}>
+              Drag to center · pinch zoom with − / + · used for identity & AI try-ons
+            </Text>
+
+            {/* Crop stage */}
+            <View style={st.cropArea}>
+              <View style={st.cropGlow} pointerEvents="none" />
+
+              {loading ? (
+                <View style={st.loadingBox}>
+                  <ActivityIndicator size="large" color={colors.primary} />
+                  <Text style={st.loadingTxt}>Preparing photo…</Text>
                 </View>
-              </PanGestureHandler>
-            ) : null}
-          </View>
+              ) : error && !imgSize ? (
+                <Text style={st.errorText}>{error}</Text>
+              ) : imgSize ? (
+                <PanGestureHandler
+                  onGestureEvent={onPanGesture}
+                  onHandlerStateChange={onPanStateChange}
+                  activeOffsetX={[-8, 8]}
+                  activeOffsetY={[-8, 8]}
+                >
+                  <View style={[st.cropWindow, { width: CROP_SIZE, height: CROP_SIZE }]}>
+                    <Image
+                      source={{ uri: sourceUri }}
+                      style={{
+                        position: "absolute",
+                        left: pan.x,
+                        top: pan.y,
+                        width: displayW,
+                        height: displayH,
+                      }}
+                      contentFit="fill"
+                      pointerEvents="none"
+                    />
+                    <View style={st.touchLayer} />
 
-          {!loading && imgSize ? (
-            <View style={styles.zoomRow}>
-              <Pressable style={styles.zoomBtn} onPress={() => adjustZoom("out")}>
-                <Minus size={20} color={colors.textPrimary} strokeWidth={2} />
+                    {/* Soft dissolve ring instead of hard border */}
+                    <View style={st.cropRingSoft} pointerEvents="none" />
+                    <View style={st.cropRingCore} pointerEvents="none" />
+                  </View>
+                </PanGestureHandler>
+              ) : null}
+            </View>
+
+            {/* Zoom dock */}
+            {!loading && imgSize ? (
+              <View style={st.zoomDock}>
+                {Platform.OS === "ios" ? (
+                  <BlurView intensity={28} tint="dark" style={st.zoomDockInner}>
+                    <GlassCircle onPress={() => adjustZoom("out")} size={40}>
+                      <Minus size={18} color={colors.white} strokeWidth={2.2} />
+                    </GlassCircle>
+                    <View style={st.zoomMeta}>
+                      <Text style={st.zoomLabel}>Zoom</Text>
+                      <Text style={st.zoomValue}>{zoomFactor.toFixed(1)}×</Text>
+                    </View>
+                    <GlassCircle onPress={() => adjustZoom("in")} size={40}>
+                      <Plus size={18} color={colors.white} strokeWidth={2.2} />
+                    </GlassCircle>
+                  </BlurView>
+                ) : (
+                  <View style={[st.zoomDockInner, st.glassFallback]}>
+                    <GlassCircle onPress={() => adjustZoom("out")} size={40}>
+                      <Minus size={18} color={colors.white} strokeWidth={2.2} />
+                    </GlassCircle>
+                    <View style={st.zoomMeta}>
+                      <Text style={st.zoomLabel}>Zoom</Text>
+                      <Text style={st.zoomValue}>{zoomFactor.toFixed(1)}×</Text>
+                    </View>
+                    <GlassCircle onPress={() => adjustZoom("in")} size={40}>
+                      <Plus size={18} color={colors.white} strokeWidth={2.2} />
+                    </GlassCircle>
+                  </View>
+                )}
+              </View>
+            ) : null}
+
+            {error && imgSize ? (
+              <Text style={st.errorText}>{error}</Text>
+            ) : null}
+
+            {/* Actions */}
+            <View style={st.actions}>
+              <Pressable
+                onPress={onCancel}
+                disabled={saving}
+                style={({ pressed }) => [
+                  st.cancelBtn,
+                  pressed && { opacity: 0.8, transform: [{ scale: 0.98 }] },
+                ]}
+              >
+                {Platform.OS === "ios" ? (
+                  <BlurView intensity={28} tint="dark" style={st.cancelInner}>
+                    <Text style={st.cancelTxt}>Cancel</Text>
+                  </BlurView>
+                ) : (
+                  <View style={[st.cancelInner, st.glassFallback]}>
+                    <Text style={st.cancelTxt}>Cancel</Text>
+                  </View>
+                )}
               </Pressable>
-              <Text style={styles.zoomLabel}>Zoom</Text>
-              <Pressable style={styles.zoomBtn} onPress={() => adjustZoom("in")}>
-                <Plus size={20} color={colors.textPrimary} strokeWidth={2} />
+
+              <Pressable
+                onPress={handleUsePhoto}
+                disabled={loading || saving || !imgSize}
+                style={({ pressed }) => [
+                  st.saveWrap,
+                  (loading || saving || !imgSize) && { opacity: 0.5 },
+                  pressed && !(loading || saving || !imgSize) && {
+                    opacity: 0.92,
+                    transform: [{ scale: 0.985 }],
+                  },
+                ]}
+              >
+                <LinearGradient
+                  colors={[colors.primaryLight, colors.primary, colors.primaryDark]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={st.saveBtn}
+                >
+                  {saving ? (
+                    <ActivityIndicator size="small" color={colors.bg} />
+                  ) : (
+                    <>
+                      <View style={st.saveIcon}>
+                        <Check size={16} color={colors.bg} strokeWidth={2.6} />
+                      </View>
+                      <Text style={st.saveTxt}>Use photo</Text>
+                      <Sparkles size={14} color={colors.bg} strokeWidth={2.2} />
+                    </>
+                  )}
+                </LinearGradient>
               </Pressable>
             </View>
-          ) : null}
-
-          {error && !loading ? (
-            <Text style={styles.errorText}>{error}</Text>
-          ) : null}
-
-          <View style={styles.actions}>
-            <Pressable style={styles.cancelBtn} onPress={onCancel} disabled={saving}>
-              <Text style={styles.cancelTxt}>Cancel</Text>
-            </Pressable>
-            <Pressable
-              style={[styles.saveBtn, (loading || saving || !imgSize) && styles.saveBtnDisabled]}
-              onPress={handleUsePhoto}
-              disabled={loading || saving || !imgSize}
-            >
-              {saving ? (
-                <ActivityIndicator size="small" color={colors.bg} />
-              ) : (
-                <Text style={styles.saveTxt}>Use Photo</Text>
-              )}
-            </Pressable>
-          </View>
+          </Animated.View>
         </View>
       </GestureHandlerRootView>
     </Modal>
   );
 }
 
-const styles = StyleSheet.create({
+function createstStyles(colors: AppColors) {
+  return StyleSheet.create({
   flex: { flex: 1 },
   root: {
     flex: 1,
     backgroundColor: colors.bg,
+  },
+  orbGold: {
+    position: "absolute",
+    width: 320,
+    height: 320,
+    borderRadius: 160,
+    backgroundColor: colors.primary,
+    opacity: 0.08,
+    top: -80,
+    alignSelf: "center",
+  },
+  orbWarm: {
+    position: "absolute",
+    width: 260,
+    height: 260,
+    borderRadius: 130,
+    backgroundColor: colors.primaryDark,
+    opacity: 0.06,
+    bottom: 120,
+    right: -60,
+  },
+  content: {
+    flex: 1,
     paddingHorizontal: 20,
   },
   header: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 8,
+    marginBottom: 10,
   },
-  iconBtn: {
-    width: 40,
-    height: 40,
+  headerCenter: {
     alignItems: "center",
-    justifyContent: "center",
+    gap: 2,
+  },
+  kicker: {
+    fontSize: 10,
+    fontWeight: "800",
+    color: colors.primary,
+    letterSpacing: 1.6,
   },
   title: {
-    fontSize: 17,
+    fontSize: 18,
     fontWeight: "800",
-    color: colors.textPrimary,
+    color: colors.white,
+    letterSpacing: -0.3,
   },
   hint: {
     fontSize: 13,
-    color: colors.textMuted,
+    color: colors.textSecondary,
     textAlign: "center",
-    marginBottom: 20,
+    lineHeight: 18,
+    marginBottom: 8,
+    paddingHorizontal: 12,
   },
   cropArea: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
   },
+  cropGlow: {
+    position: "absolute",
+    width: CROP_SIZE + 48,
+    height: CROP_SIZE + 48,
+    borderRadius: (CROP_SIZE + 48) / 2,
+    backgroundColor: colors.primary,
+    opacity: 0.1,
+  },
+  loadingBox: {
+    alignItems: "center",
+    gap: 12,
+  },
+  loadingTxt: {
+    fontSize: 13,
+    color: colors.textMuted,
+    fontWeight: "600",
+  },
   cropWindow: {
     overflow: "hidden",
     borderRadius: CROP_SIZE / 2,
-    backgroundColor: colors.surface,
-    borderWidth: 2,
-    borderColor: colors.primary + "AA",
+    backgroundColor: colors.tabBar,
   },
   touchLayer: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: "transparent",
   },
-  cropRing: {
+  cropRingSoft: {
     ...StyleSheet.absoluteFillObject,
     borderRadius: CROP_SIZE / 2,
-    borderWidth: 2,
-    borderColor: colors.primary,
+    borderWidth: 10,
+    borderColor: "rgba(8,8,8,0.55)",
   },
-  zoomRow: {
+  cropRingCore: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: CROP_SIZE / 2,
+    borderWidth: StyleSheet.hairlineWidth * 2,
+    borderColor: colors.primary + "99",
+  },
+  zoomDock: {
+    alignSelf: "center",
+    marginBottom: 16,
+    borderRadius: 28,
+    overflow: "hidden",
+  },
+  zoomDockInner: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    gap: 20,
-    marginVertical: 16,
+    gap: 18,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 28,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.12)",
   },
-  zoomBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
+  zoomMeta: {
+    alignItems: "center",
+    minWidth: 56,
+  },
+  zoomLabel: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: colors.textMuted,
+  },
+  zoomValue: {
+    fontSize: 14,
+    fontWeight: "800",
+    color: colors.primaryLight,
+    marginTop: 1,
+  },
+  glassCircle: {
+    overflow: "hidden",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.16)",
+  },
+  glassCircleContent: {
+    ...StyleSheet.absoluteFillObject,
     alignItems: "center",
     justifyContent: "center",
   },
-  zoomLabel: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: colors.textSecondary,
-    minWidth: 48,
-    textAlign: "center",
+  glassFallback: {
+    backgroundColor: "rgba(24,24,24,0.82)",
   },
   actions: {
     flexDirection: "row",
-    gap: 12,
-    marginTop: 8,
+    gap: 10,
   },
   cancelBtn: {
     flex: 1,
-    height: 50,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
+    borderRadius: 16,
+    overflow: "hidden",
+  },
+  cancelInner: {
+    height: 54,
     alignItems: "center",
     justifyContent: "center",
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.14)",
   },
   cancelTxt: {
     fontSize: 15,
     fontWeight: "700",
     color: colors.textSecondary,
   },
+  saveWrap: {
+    flex: 1.45,
+    borderRadius: 16,
+    overflow: "hidden",
+    ...Platform.select({
+      ios: {
+        shadowColor: colors.primary,
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.32,
+        shadowRadius: 14,
+      },
+      android: { elevation: 5 },
+      default: {},
+    }),
+  },
   saveBtn: {
-    flex: 1.4,
-    height: 50,
-    borderRadius: 14,
-    backgroundColor: colors.primary,
+    height: 54,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 14,
   },
-  saveBtnDisabled: {
-    opacity: 0.5,
+  saveIcon: {
+    width: 26,
+    height: 26,
+    borderRadius: 8,
+    backgroundColor: "rgba(8,8,8,0.16)",
+    alignItems: "center",
+    justifyContent: "center",
   },
   saveTxt: {
     fontSize: 15,
     fontWeight: "800",
     color: colors.bg,
+    letterSpacing: -0.2,
   },
   errorText: {
-    fontSize: 14,
+    fontSize: 13,
     color: colors.accent,
     textAlign: "center",
-    marginVertical: 8,
+    marginBottom: 10,
   },
 });
+}

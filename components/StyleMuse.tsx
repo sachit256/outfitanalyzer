@@ -5,7 +5,7 @@ import React, {
 import {
   View, Text, StyleSheet, TouchableOpacity, Modal, KeyboardAvoidingView,
   Platform, TextInput, ScrollView, Animated, ActivityIndicator,
-  Dimensions, Pressable,
+  Dimensions, Pressable, Keyboard, type KeyboardEvent,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -18,9 +18,11 @@ import {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { generateText } from "@rork-ai/toolkit-sdk";
 import { MessageCircle, X, Send } from "lucide-react-native";
-import colors from "@/constants/colors";
 import { useMuse } from "@/context/MuseContext";
 import { loadStyleDnaHistory } from "@/lib/styleDna";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 export type StyleMuseRef = { open: (initialMessage?: string) => void };
 
@@ -92,7 +94,7 @@ ABOUT ${name.toUpperCase()}:
 - Style analyses done: ${history.length}${avgScore ? `\n- Average style score: ${avgScore}/10` : ""}${topCategories ? `\n- Signature style: ${topCategories}` : ""}
 
 ${photoUri
-  ? `PROFILE PHOTO: ✓ Saved — ${name} has a reference photo on file. When they ask about trying on looks or seeing how something looks on them, tell them to go to the Celebrity Match tab and use their saved photo there. Do NOT say you will generate or render any image.`
+  ? `PROFILE PHOTO: ✓ Saved — ${name} has a Profile photo on file. When they ask about trying on looks or seeing how something looks on them, tell them to go to the Celebrity Match tab and use their saved photo there. Do NOT say you will generate or render any image.`
   : `PROFILE PHOTO: Not saved — if relevant, gently suggest they add one in Profile > My Photo so they can use Celebrity Match try-on.`}
 
 ${wardrobe.length ? `WARDROBE (${wardrobe.length} items):\n${wardrobeLines}` : "WARDROBE: Empty — encourage them to add items to get personalised picks!"}
@@ -118,6 +120,8 @@ TONE & RULES:
 // ── Typewriter hook ──────────────────────────────────────────────────────────
 
 function useTypewriter(text: string, active: boolean) {
+  const cs = useThemedStyles(createcsStyles);
+  const { colors } = useTheme();
   const [displayed, setDisplayed] = useState("");
   const idxRef = useRef(0);
 
@@ -139,6 +143,8 @@ function useTypewriter(text: string, active: boolean) {
 // ── Message bubble ───────────────────────────────────────────────────────────
 
 function MsgBubble({ msg, animate }: { msg: Message; animate: boolean }) {
+  const cs = useThemedStyles(createcsStyles);
+  const { colors } = useTheme();
   const isUser = msg.role === "user";
   const text   = useTypewriter(msg.text, !isUser && animate);
 
@@ -161,6 +167,8 @@ function MsgBubble({ msg, animate }: { msg: Message; animate: boolean }) {
 // ── Typing dots ──────────────────────────────────────────────────────────────
 
 function TypingDots() {
+  const cs = useThemedStyles(createcsStyles);
+  const { colors } = useTheme();
   const dots = [useRef(new Animated.Value(0.3)).current,
                 useRef(new Animated.Value(0.3)).current,
                 useRef(new Animated.Value(0.3)).current];
@@ -195,6 +203,8 @@ function TypingDots() {
 // ── Main component ───────────────────────────────────────────────────────────
 
 const StyleMuse = forwardRef<StyleMuseRef, {}>((_, ref) => {
+  const cs = useThemedStyles(createcsStyles);
+  const { colors } = useTheme();
   const { registerOpener, clearInitialMessage } = useMuse();
   const insets = useSafeAreaInsets();
   const [open,      setOpen]      = useState(false);
@@ -203,6 +213,7 @@ const StyleMuse = forwardRef<StyleMuseRef, {}>((_, ref) => {
   const [lastMsgId, setLastMsgId] = useState<string | null>(null);
   const [input,     setInput]     = useState("");
   const [loading,   setLoading]   = useState(false);
+  const [keyboardOffset, setKeyboardOffset] = useState(0);
   const scrollRef = useRef<ScrollView>(null);
   const inputRef  = useRef<TextInput>(null);
   const sheetHeight = useRef(new Animated.Value(SNAP_COLLAPSED)).current;
@@ -288,7 +299,38 @@ const StyleMuse = forwardRef<StyleMuseRef, {}>((_, ref) => {
     registerOpener(openChat);
   }, [registerOpener]);
 
+  /** Android Modal + fixed sheet height: lift sheet above keyboard manually. */
+  useEffect(() => {
+    if (!open) {
+      setKeyboardOffset(0);
+      return;
+    }
+
+    const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+
+    const onShow = (e: KeyboardEvent) => {
+      const height = e.endCoordinates.height;
+      if (Platform.OS === "android") {
+        setKeyboardOffset(height);
+        snapSheet(true);
+      }
+      scrollToBottom();
+    };
+
+    const onHide = () => setKeyboardOffset(0);
+
+    const showSub = Keyboard.addListener(showEvent, onShow);
+    const hideSub = Keyboard.addListener(hideEvent, onHide);
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, [open, snapSheet, scrollToBottom]);
+
   const closeChat = () => {
+    Keyboard.dismiss();
+    setKeyboardOffset(0);
     setLastMsgId(null);
     setExpanded(false);
     sheetHeight.setValue(SNAP_COLLAPSED);
@@ -334,18 +376,18 @@ const StyleMuse = forwardRef<StyleMuseRef, {}>((_, ref) => {
     }
   };
 
-  return (
-    <>
-      {/* Chat sheet */}
-      <Modal visible={open} animationType="none" transparent presentationStyle="overFullScreen" onRequestClose={closeChat}>
-        <GestureHandlerRootView style={cs.overlay}>
-          <Pressable style={cs.backdrop} onPress={closeChat} />
-          <KeyboardAvoidingView
-            behavior={Platform.OS === "ios" ? "padding" : "height"}
-            style={cs.sheetOuter}
-            pointerEvents="box-none"
-          >
-            <Animated.View style={[cs.sheet, { height: sheetHeight }]}>
+  const androidSheetLift = Platform.OS === "android" ? keyboardOffset : 0;
+
+  const sheetContent = (
+            <Animated.View
+              style={[
+                cs.sheet,
+                {
+                  height: sheetHeight,
+                  transform: [{ translateY: -androidSheetLift }],
+                },
+              ]}
+            >
             <View style={{ flex: 1, paddingBottom: Math.max(insets.bottom, 8) }}>
               {/* Drag zone — swipe up for full screen; tap handle to toggle */}
               <PanGestureHandler
@@ -438,6 +480,9 @@ const StyleMuse = forwardRef<StyleMuseRef, {}>((_, ref) => {
                   returnKeyType="send"
                   blurOnSubmit
                   onSubmitEditing={() => send()}
+                  onFocus={() => {
+                    if (Platform.OS === "android") snapSheet(true);
+                  }}
                   editable={!loading}
                 />
                 <TouchableOpacity
@@ -453,7 +498,26 @@ const StyleMuse = forwardRef<StyleMuseRef, {}>((_, ref) => {
               </View>
             </View>
             </Animated.View>
-          </KeyboardAvoidingView>
+  );
+
+  return (
+    <>
+      <Modal visible={open} animationType="none" transparent presentationStyle="overFullScreen" onRequestClose={closeChat}>
+        <GestureHandlerRootView style={cs.overlay}>
+          <Pressable style={cs.backdrop} onPress={closeChat} />
+          {Platform.OS === "ios" ? (
+            <KeyboardAvoidingView
+              behavior="padding"
+              style={cs.sheetOuter}
+              pointerEvents="box-none"
+            >
+              {sheetContent}
+            </KeyboardAvoidingView>
+          ) : (
+            <View style={cs.sheetOuter} pointerEvents="box-none">
+              {sheetContent}
+            </View>
+          )}
         </GestureHandlerRootView>
       </Modal>
     </>
@@ -464,7 +528,8 @@ export default StyleMuse;
 
 // ── Styles ───────────────────────────────────────────────────────────────────
 
-const cs = StyleSheet.create({
+function createcsStyles(colors: AppColors) {
+  return StyleSheet.create({
   overlay: {
     flex: 1,
     justifyContent: "flex-end",
@@ -482,7 +547,7 @@ const cs = StyleSheet.create({
     minHeight: 88,
   },
   sheet: {
-    backgroundColor: "#0E0E0E",
+    backgroundColor: colors.modalSheet,
     borderTopLeftRadius: 28, borderTopRightRadius: 28,
     borderWidth: 1, borderColor: colors.cardBorder,
     overflow: "hidden",
@@ -562,3 +627,4 @@ const cs = StyleSheet.create({
   sendBtn:  { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
   sendOff:  { opacity: 0.35 },
 });
+}

@@ -10,9 +10,11 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Sparkles } from "lucide-react-native";
-import colors from "@/constants/colors";
 import { HAIR_TRYON_LOADER } from "@/lib/hairTryOn";
 import { HAIR_COLOR_LOADER } from "@/lib/hairColor";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 const ND = Platform.OS !== "web";
 
@@ -31,6 +33,8 @@ type Props = {
 
 /** Inline hero overlay — gold scan sweep + pulsing brackets (hair studio). */
 export default function StudioHeroLoader({ variant = "hair", label, steps }: Props) {
+  const s = useThemedStyles(createsStyles);
+  const { colors } = useTheme();
   const defaults = VARIANT_DEFAULTS[variant];
   const resolvedSteps = steps ?? defaults.steps;
   const [stepIdx, setStepIdx] = useState(0);
@@ -212,7 +216,8 @@ export default function StudioHeroLoader({ variant = "hair", label, steps }: Pro
 const BRACKET = 18;
 const BRACKET_W = 2;
 
-const s = StyleSheet.create({
+function createsStyles(colors: AppColors) {
+  return StyleSheet.create({
   root: {
     ...StyleSheet.absoluteFillObject,
     overflow: "hidden",
@@ -335,3 +340,4 @@ const s = StyleSheet.create({
     backgroundColor: colors.primary,
   },
 });
+}

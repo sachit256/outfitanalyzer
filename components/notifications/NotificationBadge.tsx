@@ -1,6 +1,8 @@
 import React from "react";
 import { View, Text, StyleSheet, ViewStyle } from "react-native";
-import colors from "@/constants/colors";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 type BadgeSize = "sm" | "md" | "lg";
 
@@ -25,6 +27,7 @@ export default function NotificationBadge({
   size?: BadgeSize;
   style?: ViewStyle;
 }) {
+  const s = useThemedStyles(createsStyles);
   if (count <= 0) return null;
   const dim = SIZES[size];
   return (
@@ -54,6 +57,7 @@ export function NotificationIconBadge({
   children: React.ReactNode;
   size?: BadgeSize;
 }) {
+  const s = useThemedStyles(createsStyles);
   if (count <= 0) return <>{children}</>;
 
   const dim = SIZES[size];
@@ -79,7 +83,8 @@ export function NotificationIconBadge({
   );
 }
 
-const s = StyleSheet.create({
+function createsStyles(colors: AppColors) {
+  return StyleSheet.create({
   pill: {
     backgroundColor: colors.accent,
     borderRadius: 12,
@@ -108,3 +113,4 @@ const s = StyleSheet.create({
     borderColor: colors.bg,
   },
 });
+}

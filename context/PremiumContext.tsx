@@ -114,7 +114,9 @@ export function PremiumProvider({ children }: { children: React.ReactNode }) {
     refresh();
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_IN") refresh();
+      if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "USER_UPDATED") {
+        refresh();
+      }
       if (event === "SIGNED_OUT") {
         setIsPremium(PREMIUM_TEST_MODE);
         setLoading(false);

@@ -3,7 +3,7 @@ import { View, StyleSheet } from "react-native";
 import {
   Bell, Shirt, CloudRain, Calendar, Archive, BarChart2, Tag, ShoppingBag,
   Plane, Droplets, FileText, Gift, Target, Star, TrendingUp, MessageCircle,
-  Trophy, RefreshCw, PartyPopper, Sun, Lightbulb,
+  Trophy, RefreshCw, PartyPopper, Sun, Lightbulb, Megaphone,
 } from "lucide-react-native";
 import type { NotificationCategory } from "@/lib/notifications/types";
 import { CATEGORY_META } from "@/lib/notifications/categories";
@@ -29,6 +29,7 @@ const ICON_MAP: Partial<Record<NotificationCategory, React.ComponentType<{ size:
   milestone: Trophy,
   re_engagement: RefreshCw,
   festival: PartyPopper,
+  general: Megaphone,
   system: Bell,
   style_tip: Lightbulb,
   promo: Tag,

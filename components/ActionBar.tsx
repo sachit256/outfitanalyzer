@@ -2,7 +2,10 @@ import React from "react";
 import { View, Text, StyleSheet, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AppIcon from "@/components/AppIcon";
-import colors from "@/constants/colors";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
+import { ThemedStatusBarOverride } from "@/components/ThemedStatusBar";
 
 interface ActionBarProps {
   title: string;
@@ -13,12 +16,14 @@ interface ActionBarProps {
 }
 
 export default function ActionBar({ title, subtitle, rightContent, dense }: ActionBarProps) {
+  const styles = useThemedStyles(createstylesStyles);
   const insets = useSafeAreaInsets();
   // RN SafeAreaView does not inset the top on Android; iOS tabs already sit below the status bar.
   const topPad = Platform.OS === "android" ? Math.max(insets.top, 8) : 0;
 
   return (
     <View style={[styles.container, dense && styles.containerDense, { paddingTop: topPad }]}>
+      <ThemedStatusBarOverride />
       <View style={[styles.accentLine, dense && styles.accentLineDense]} />
       <View style={styles.row}>
         <View style={styles.left}>
@@ -35,7 +40,8 @@ export default function ActionBar({ title, subtitle, rightContent, dense }: Acti
   );
 }
 
-const styles = StyleSheet.create({
+function createstylesStyles(colors: AppColors) {
+  return StyleSheet.create({
   container: {
     backgroundColor: colors.bg,
     borderBottomWidth: 1,
@@ -103,3 +109,4 @@ const styles = StyleSheet.create({
     marginLeft: 12,
   },
 });
+}

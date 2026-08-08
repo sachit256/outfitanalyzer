@@ -1,7 +1,7 @@
 import React, { useState, useRef, useCallback } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, Animated,
-  ScrollView, Dimensions, Platform, StatusBar,
+  ScrollView, Dimensions, Platform,
   type NativeScrollEvent, type NativeSyntheticEvent,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -12,8 +12,11 @@ import {
   ArrowRight, ChevronLeft, ChevronRight, Star, ShoppingBag, Palette, Ruler, Tag,
   TrendingUp,
 } from "lucide-react-native";
-import colors from "@/constants/colors";
 import { interstitialAdService } from "@/lib/ads/InterstitialAdService";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import { ThemedStatusBarOverride } from "@/components/ThemedStatusBar";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 const { width: SW, height: SH } = Dimensions.get("window");
 const ND = Platform.OS !== "web";
@@ -23,29 +26,31 @@ const ONBOARDING_KEY = "onboarding_seen";
 
 // ── Slide data ───────────────────────────────────────────────────────────────
 
-const SLIDES = [
-  {
-    tag:      "STYLE ANALYSIS",
-    title:    "Know Your\nStyle,\nInstantly.",
-    body:     "Upload any outfit and get an AI score, color analysis, fit feedback, and trending style category in seconds.",
-    accent:   colors.primary,
-    Visual:   Slide1Visual,
-  },
-  {
-    tag:      "YOUR WARDROBE",
-    title:    "Own Your\nCloset\nCompletely.",
-    body:     "Build a smart digital wardrobe. Get celebrity look dupes on a budget and shop trends you'll actually wear.",
-    accent:   colors.primary,
-    Visual:   Slide2Visual,
-  },
-  {
-    tag:      "MEET MUSE",
-    title:    "Your Personal\nAI Stylist\nIs Here.",
-    body:     "Chat with Muse anytime — outfit advice, wardrobe picks, occasion planning. Like a stylist in your pocket.",
-    accent:   colors.primary,
-    Visual:   Slide3Visual,
-  },
-];
+function buildSlides(colors: AppColors) {
+  return [
+    {
+      tag:      "STYLE ANALYSIS",
+      title:    "Know Your\nStyle,\nInstantly.",
+      body:     "Upload any outfit and get an AI score, color analysis, fit feedback, and trending style category in seconds.",
+      accent:   colors.primary,
+      Visual:   Slide1Visual,
+    },
+    {
+      tag:      "YOUR WARDROBE",
+      title:    "Own Your\nCloset\nCompletely.",
+      body:     "Build a smart digital wardrobe. Get celebrity look dupes on a budget and shop trends you'll actually wear.",
+      accent:   colors.primary,
+      Visual:   Slide2Visual,
+    },
+    {
+      tag:      "MEET MUSE",
+      title:    "Your Personal\nAI Stylist\nIs Here.",
+      body:     "Chat with Muse anytime — outfit advice, wardrobe picks, occasion planning. Like a stylist in your pocket.",
+      accent:   colors.primary,
+      Visual:   Slide3Visual,
+    },
+  ];
+}
 
 // ── Shared helpers ───────────────────────────────────────────────────────────
 
@@ -74,6 +79,8 @@ const SLIDE1_INSIGHTS = [
 ];
 
 function Slide1Visual({ active }: VisualProps) {
+  const vis = useThemedStyles(createvisStyles);
+  const { colors } = useTheme();
   const pulse = usePulse(active);
   const [focus, setFocus] = useState<typeof SLIDE1_INSIGHTS[number]["panel"]>("score");
   const scoreAnim = useRef(new Animated.Value(0)).current;
@@ -187,6 +194,8 @@ const SLIDE2_FEATURES = [
 ];
 
 function Slide2Visual({ active }: VisualProps) {
+  const vis = useThemedStyles(createvisStyles);
+  const { colors } = useTheme();
   const pulse = usePulse(active, 1.05);
   const [selected, setSelected] = useState(0);
   const cardScales = useRef(SLIDE2_FEATURES.map(() => new Animated.Value(1))).current;
@@ -267,6 +276,8 @@ const MUSE_MESSAGES = [
 ];
 
 function Slide3Visual({ active }: VisualProps) {
+  const vis = useThemedStyles(createvisStyles);
+  const { colors } = useTheme();
   const glow = usePulse(active, 1.08);
   const [visibleCount, setVisibleCount] = useState(0);
   const bubbleOps = useRef(MUSE_MESSAGES.map(() => new Animated.Value(0))).current;
@@ -357,6 +368,10 @@ function Slide3Visual({ active }: VisualProps) {
 // ── Main screen ──────────────────────────────────────────────────────────────
 
 export default function OnboardingScreen() {
+  const vis = useThemedStyles(createvisStyles);
+  const s = useThemedStyles(createsStyles);
+  const { colors } = useTheme();
+  const SLIDES = React.useMemo(() => buildSlides(colors), [colors]);
   const router          = useRouter();
   const [idx, setIdx]   = useState(0);
   const scrollRef       = useRef<ScrollView>(null);
@@ -421,7 +436,7 @@ export default function OnboardingScreen() {
 
   return (
     <SafeAreaView style={s.container} edges={["top", "bottom"]}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
+      <ThemedStatusBarOverride />
 
       {/* Skip */}
       <View style={s.topBar}>
@@ -518,7 +533,8 @@ export default function OnboardingScreen() {
 
 // ── Visual styles ────────────────────────────────────────────────────────────
 
-const vis = StyleSheet.create({
+function createvisStyles(colors: AppColors) {
+  return StyleSheet.create({
   root:      { flex: 1, alignItems: "center", justifyContent: "center", width: "100%", paddingHorizontal: 16 },
 
   orb:       { position: "absolute", width: 220, height: 220, borderRadius: 110, backgroundColor: colors.primary + "18" },
@@ -579,10 +595,11 @@ const vis = StyleSheet.create({
   museFab:       { width: 46, height: 46, borderRadius: 23, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: colors.bg },
   museTapHint:   { fontSize: 10, color: colors.textMuted, fontWeight: "600" },
 });
-
+}
 // ── Screen styles ────────────────────────────────────────────────────────────
 
-const s = StyleSheet.create({
+function createsStyles(colors: AppColors) {
+  return StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
 
   topBar:    { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 22, paddingTop: 8, paddingBottom: 4 },
@@ -609,3 +626,4 @@ const s = StyleSheet.create({
   cta:       { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: 18, paddingVertical: 16, paddingHorizontal: 28, alignSelf: "stretch" },
   ctaTxt:    { fontSize: 17, fontWeight: "800", color: colors.bg },
 });
+}

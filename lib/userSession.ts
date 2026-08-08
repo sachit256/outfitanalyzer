@@ -1,10 +1,12 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import * as FileSystem from "expo-file-system/legacy";
-import { Platform } from "react-native";
 import { supabase } from "@/supabase";
 import { HAIR_GENDER_KEY } from "@/lib/hairTryOn";
 import { STYLE_PREFS_KEY } from "@/lib/stylePreferences";
 import { clearCreditsCache } from "@/lib/aiCredits";
+import {
+  clearProfilePhotoSessionCache,
+  PROFILE_PHOTOS_OWNER_KEY,
+} from "@/supabase/profilePhotosStorage";
 
 /** Cached wardrobe JSON — must match {@link WARDROBE_OWNER_KEY} for the signed-in user. */
 export const WARDROBE_KEY = "wardrobe_items";
@@ -23,9 +25,8 @@ const PROFILE_PHOTO_KEYS = [
   "profile_reference_version",
   "my_profile_photo",
   "my_profile_photo_version",
+  PROFILE_PHOTOS_OWNER_KEY,
 ] as const;
-
-const PROFILE_PHOTO_FILES = ["avatar.jpg", "reference.jpg", "profile.jpg"] as const;
 
 const USER_ASYNC_KEYS = [
   AUTH_USER_KEY,
@@ -72,23 +73,12 @@ export async function persistWardrobeCache(
   ]);
 }
 
-async function clearProfilePhotoFiles(): Promise<void> {
-  if (Platform.OS === "web") return;
-  const base = FileSystem.cacheDirectory;
-  if (!base) return;
-  await Promise.all(
-    PROFILE_PHOTO_FILES.map((name) =>
-      FileSystem.deleteAsync(`${base}${name}`, { idempotent: true }).catch(() => {}),
-    ),
-  );
-}
-
 /**
  * Remove all per-user local data. Call on sign-out and before a new account signs in.
  * Does not clear device-level keys (onboarding).
  */
 export async function clearUserSessionData(): Promise<void> {
+  await clearProfilePhotoSessionCache();
   await AsyncStorage.multiRemove([...USER_ASYNC_KEYS]);
   await clearCreditsCache();
-  await clearProfilePhotoFiles();
 }

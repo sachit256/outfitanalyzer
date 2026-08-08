@@ -7,7 +7,9 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { Image } from "expo-image";
-import colors from "@/constants/colors";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 type Props = {
   uri?: string | null;
@@ -24,6 +26,8 @@ export default function ProfileAvatar({
   syncing = false,
   onPress,
 }: Props) {
+  const styles = useThemedStyles(createstylesStyles);
+  const { colors } = useTheme();
   const radius = size / 2;
 
   const core = syncing && !uri ? (
@@ -54,7 +58,7 @@ export default function ProfileAvatar({
           style={styles.photo}
           contentFit="cover"
           contentPosition="center"
-          recyclingKey={uri}
+            recyclingKey={uri}
           transition={120}
         />
       </View>
@@ -87,7 +91,8 @@ export default function ProfileAvatar({
   return <View style={[styles.hit, { width: size, height: size }]}>{core}</View>;
 }
 
-const styles = StyleSheet.create({
+function createstylesStyles(colors: AppColors) {
+  return StyleSheet.create({
   hit: {
     alignSelf: "center",
     overflow: "hidden",
@@ -123,3 +128,4 @@ const styles = StyleSheet.create({
     color: colors.bg,
   },
 });
+}

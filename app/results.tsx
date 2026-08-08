@@ -14,6 +14,8 @@ import {
   KeyboardAvoidingView,
   Modal,
   useWindowDimensions,
+  Pressable,
+  TouchableWithoutFeedback,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
@@ -44,15 +46,18 @@ import * as MediaLibrary from "expo-media-library";
 import * as FileSystem from "expo-file-system";
 import MagicalLoader from "@/components/MagicalLoader";
 import PremiumPaywallModal from "@/components/PremiumPaywallModal";
+import FullscreenImageModal from "@/components/FullscreenImageModal";
 import { useAiCredits } from "@/context/CreditsContext";
 import { useMaybeShowInterstitial } from "@/lib/ads/useMaybeShowInterstitial";
 import { interstitialAdService } from "@/lib/ads/InterstitialAdService";
-import colors from "@/constants/colors";
 import { stashEnhancementsPayload } from "@/lib/enhancementsHandoff";
 import { ensureSaveToGalleryPermission } from "@/lib/mediaPermissions";
 import { RETAILERS, googleShoppingUrl } from "@/lib/retailers";
 import { IDENTITY_LOCK_RULES, WEAR_RULES } from "@/lib/imageEdit";
 import { stripRorkWatermark } from "@/lib/rorkWatermark";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 const { width: SCREEN_W } = Dimensions.get("window");
 
@@ -82,7 +87,7 @@ type GeneratedLook = {
   shoppingItems?: { name: string; type: string; search_query: string }[];
 };
 
-const ratingColor = (r: number) => {
+const ratingColor = (r: number, colors: AppColors) => {
   if (r >= 8) return colors.success;
   if (r >= 6) return colors.primary;
   if (r >= 4) return colors.warning;
@@ -98,6 +103,8 @@ const STYLE_TABS = [
 ];
 
 export default function ResultsScreen() {
+  const styles = useThemedStyles(createstylesStyles);
+  const { colors } = useTheme();
   const router = useRouter();
   const params = useLocalSearchParams();
   const insets = useSafeAreaInsets();
@@ -109,6 +116,7 @@ export default function ResultsScreen() {
   const [selectedLook, setSelectedLook] = useState<GeneratedLook | null>(null);
   const [heroIntrinsic, setHeroIntrinsic] = useState<{ w: number; h: number } | null>(null);
   const [showPaywall, setShowPaywall] = useState(false);
+  const [fullscreenImage, setFullscreenImage] = useState<{ uri: string; label?: string } | null>(null);
   const { balance, unlimited, ensureCreditsForGeneration, commitGenerationCredit, refundGenerationCredit } = useAiCredits();
   const maybeShowInterstitial = useMaybeShowInterstitial();
   const scrollRef = useRef<ScrollView>(null);
@@ -161,8 +169,9 @@ ${WEAR_RULES}`;
       });
       if (!response.ok) throw new Error("Failed to apply outfit change");
       const data = await response.json();
+      const rawUri = `data:${data.image.mimeType};base64,${data.image.base64Data}`;
       return {
-        uri: `data:${data.image.mimeType};base64,${data.image.base64Data}`,
+        uri: await stripRorkWatermark(rawUri),
         title: `Custom: ${userPrompt}`,
         description: userPrompt,
         prompt: userPrompt,
@@ -175,7 +184,6 @@ ${WEAR_RULES}`;
       setGeneratedLooks((prev) => [look, ...prev]);
       setActiveImage(cleanUri);
       setPromptText("");
-      setSelectedLook(look);
       interstitialAdService.endGeneration();
       commitGenerationCredit();
       void maybeShowInterstitial("ai_image_generation");
@@ -240,13 +248,18 @@ ${WEAR_RULES}`;
     );
   }
 
-  const scoreColor = ratingColor(analysis.overall_rating);
+  const scoreColor = ratingColor(analysis.overall_rating, colors);
   const isLoading = promptMutation.isPending;
 
   const submitPrompt = async () => {
     if (!promptText.trim() || !cachedBase64) return;
     if (!(await ensureCreditsForGeneration())) return;
     promptMutation.mutate({ userPrompt: promptText.trim(), imageBase64: cachedBase64 });
+  };
+
+  const openFullscreen = (uri: string, label?: string) => {
+    if (!uri?.trim()) return;
+    setFullscreenImage({ uri, label });
   };
 
   const renderTabContent = () => {
@@ -316,30 +329,46 @@ ${WEAR_RULES}`;
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView ref={scrollRef} style={styles.scroll} contentContainerStyle={[styles.scrollContent, { paddingBottom: 48 + insets.bottom }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
 
-          {/* Hero: sharp contain + blurred cover fill (no crop on main image; less harsh than black bars) */}
+          {/* Hero — tap photo to view full size */}
           <View style={[styles.heroPhotoWrap, { width: winW, height: heroDisplayHeight }]}>
-            <Image
-              source={{ uri: displayUri }}
-              style={styles.heroPhotoBackdrop}
-              resizeMode="cover"
-              blurRadius={Platform.OS === "ios" ? 28 : 18}
-            />
-            <Image
-              source={{ uri: displayUri }}
-              style={styles.heroPhoto}
-              resizeMode="contain"
-              onLoad={(e) => {
-                const { width: iw, height: ih } = e.nativeEvent.source;
-                if (iw > 0 && ih > 0) setHeroIntrinsic({ w: iw, h: ih });
-              }}
-            />
-            <View style={styles.imageOverlay}>
-              <View style={styles.categoryChip}>
-                <Text style={styles.categoryText}>{analysis.style_category}</Text>
+            <Pressable
+              style={StyleSheet.absoluteFill}
+              onPress={() => openFullscreen(displayUri, "Your outfit")}
+              accessibilityRole="button"
+              accessibilityLabel="View full size outfit photo"
+            >
+              <View style={styles.heroPhotoInner} pointerEvents="none">
+                <Image
+                  source={{ uri: displayUri }}
+                  style={styles.heroPhotoBackdrop}
+                  resizeMode="cover"
+                  blurRadius={Platform.OS === "ios" ? 28 : 18}
+                />
+                <Image
+                  source={{ uri: displayUri }}
+                  style={styles.heroPhoto}
+                  resizeMode="contain"
+                  onLoad={(e) => {
+                    const { width: iw, height: ih } = e.nativeEvent.source;
+                    if (iw > 0 && ih > 0) setHeroIntrinsic({ w: iw, h: ih });
+                  }}
+                />
+                <View style={styles.imageOverlay}>
+                  <View style={styles.categoryChip}>
+                    <Text style={styles.categoryText}>{analysis.style_category}</Text>
+                  </View>
+                  <View style={styles.expandHint}>
+                    <Text style={styles.expandHintText}>Tap to enlarge</Text>
+                  </View>
+                </View>
               </View>
-            </View>
+            </Pressable>
             {activeImage !== imageUri && (
-              <TouchableOpacity style={styles.resetBtn} onPress={() => setActiveImage(imageUri)}>
+              <TouchableOpacity
+                style={styles.resetBtn}
+                onPress={() => setActiveImage(imageUri)}
+                accessibilityLabel="Show original outfit photo"
+              >
                 <Text style={styles.resetText}>Original</Text>
               </TouchableOpacity>
             )}
@@ -389,8 +418,21 @@ ${WEAR_RULES}`;
               {generatedLooks.length > 0 && (
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.looksScroll} contentContainerStyle={styles.looksScrollContent}>
                   {generatedLooks.map((look, i) => (
-                    <TouchableOpacity key={i} style={styles.lookCard} onPress={() => { setActiveImage(look.uri); setSelectedLook(look); }} activeOpacity={0.85}>
-                      <Image source={{ uri: look.uri }} style={styles.lookCardImage} resizeMode="contain" />
+                    <TouchableOpacity
+                      key={i}
+                      style={styles.lookCard}
+                      onPress={() => {
+                        setActiveImage(look.uri);
+                        setSelectedLook(look);
+                      }}
+                      activeOpacity={0.85}
+                    >
+                      <Image
+                        source={{ uri: look.uri }}
+                        style={styles.lookCardImage}
+                        resizeMode="contain"
+                        pointerEvents="none"
+                      />
                       <View style={styles.lookCardBadge}>
                         <Layers size={10} color={colors.bg} strokeWidth={2} />
                       </View>
@@ -503,9 +545,17 @@ ${WEAR_RULES}`;
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {/* Pinterest Look Modal */}
-      <Modal visible={!!selectedLook} transparent animationType="slide" onRequestClose={() => setSelectedLook(null)}>
+      {/* Pinterest Look Modal — hidden while fullscreen viewer is open */}
+      <Modal
+        visible={!!selectedLook && !fullscreenImage}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setSelectedLook(null)}
+      >
         <View style={styles.modalOverlay}>
+          <TouchableWithoutFeedback onPress={() => setSelectedLook(null)} accessibilityRole="button">
+            <View style={styles.modalBackdrop} />
+          </TouchableWithoutFeedback>
           <View style={[styles.modalSheet, { paddingBottom: insets.bottom }]}>
             <View style={styles.modalHandle} />
             <View style={styles.modalHeader}>
@@ -516,21 +566,45 @@ ${WEAR_RULES}`;
             </View>
 
             <ScrollView showsVerticalScrollIndicator={false}>
-              {/* Before/After */}
+              {/* Before/After — tap either photo for full screen */}
+              <Text style={styles.tapPhotoHint}>Tap a photo to view it full size</Text>
               <View style={styles.beforeAfterRow}>
-                <View style={styles.beforeAfterItem}>
-                  <Image source={{ uri: imageUri }} style={styles.beforeAfterImage} resizeMode="contain" />
+                <TouchableOpacity
+                  style={styles.beforeAfterItem}
+                  activeOpacity={0.9}
+                  onPress={() => openFullscreen(imageUri, "Before")}
+                >
+                  <Image
+                    source={{ uri: imageUri }}
+                    style={styles.beforeAfterImage}
+                    resizeMode="contain"
+                    pointerEvents="none"
+                  />
                   <View style={styles.beforeAfterLabel}><Text style={styles.beforeAfterLabelText}>Before</Text></View>
-                </View>
+                </TouchableOpacity>
                 <View style={styles.beforeAfterArrow}>
                   <ArrowRight size={16} color={colors.primary} strokeWidth={1.5} />
                 </View>
-                <View style={styles.beforeAfterItem}>
+                <TouchableOpacity
+                  style={styles.beforeAfterItem}
+                  activeOpacity={0.9}
+                  onPress={() =>
+                    selectedLook && openFullscreen(selectedLook.uri, "After")
+                  }
+                  disabled={!selectedLook}
+                >
                   {selectedLook && (
-                    <Image source={{ uri: selectedLook.uri }} style={styles.beforeAfterImage} resizeMode="contain" />
+                    <Image
+                      source={{ uri: selectedLook.uri }}
+                      style={styles.beforeAfterImage}
+                      resizeMode="contain"
+                      pointerEvents="none"
+                    />
                   )}
-                  <View style={[styles.beforeAfterLabel, { backgroundColor: colors.primary }]}><Text style={[styles.beforeAfterLabelText, { color: colors.bg }]}>After</Text></View>
-                </View>
+                  <View style={[styles.beforeAfterLabel, { backgroundColor: colors.primary }]}>
+                    <Text style={[styles.beforeAfterLabelText, { color: colors.bg }]}>After</Text>
+                  </View>
+                </TouchableOpacity>
               </View>
 
               {/* What was added */}
@@ -611,12 +685,20 @@ ${WEAR_RULES}`;
         onSuccess={() => setShowPaywall(false)}
       />
 
+      <FullscreenImageModal
+        visible={!!fullscreenImage}
+        uri={fullscreenImage?.uri ?? null}
+        label={fullscreenImage?.label}
+        onClose={() => setFullscreenImage(null)}
+      />
+
       <MagicalLoader text={`Applying "${promptText || "change"}"...`} fullScreen visible={isLoading} />
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
+function createstylesStyles(colors: AppColors) {
+  return StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   header: {
     flexDirection: "row", alignItems: "center", justifyContent: "space-between",
@@ -639,6 +721,9 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     backgroundColor: colors.surface,
   },
+  heroPhotoInner: {
+    ...StyleSheet.absoluteFillObject,
+  },
   heroPhotoBackdrop: {
     ...StyleSheet.absoluteFillObject,
     transform: [{ scale: 1.12 }],
@@ -655,6 +740,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14, paddingVertical: 7,
   },
   categoryText: { fontSize: 12, fontWeight: "700" as const, color: colors.primary },
+  expandHint: {
+    backgroundColor: colors.overlayScrim,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  expandHintText: {
+    fontSize: 11,
+    fontWeight: "600" as const,
+    color: colors.textSecondary,
+  },
   ratingChip: {
     flexDirection: "row", alignItems: "center", gap: 4,
     paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20,
@@ -702,8 +798,8 @@ const styles = StyleSheet.create({
   // Looks scroll
   looksScroll: { marginTop: 4 },
   looksScrollContent: { paddingRight: 4, gap: 10, flexDirection: "row" },
-  lookCard: { width: 120, borderRadius: 14, overflow: "hidden", backgroundColor: "#0a0a0a" },
-  lookCardImage: { width: 120, height: 160, backgroundColor: "#0a0a0a" },
+  lookCard: { width: 120, borderRadius: 14, overflow: "hidden", backgroundColor: colors.imagePlaceholder },
+  lookCardImage: { width: 120, height: 160, backgroundColor: colors.imagePlaceholder },
   lookCardBadge: {
     position: "absolute", top: 8, right: 8,
     backgroundColor: colors.primary, borderRadius: 8,
@@ -776,7 +872,11 @@ const styles = StyleSheet.create({
   analyzeAgainText: { fontSize: 15, fontWeight: "700" as const, color: colors.textSecondary },
 
   // Modal
-  modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.7)", justifyContent: "flex-end" },
+  modalOverlay: { flex: 1, justifyContent: "flex-end" },
+  modalBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(0,0,0,0.7)",
+  },
   modalSheet: {
     backgroundColor: colors.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28,
     paddingTop: 12, maxHeight: "92%",
@@ -786,12 +886,20 @@ const styles = StyleSheet.create({
   modalTitle: { fontSize: 15, fontWeight: "700" as const, color: colors.textPrimary, flex: 1 },
   modalClose: { width: 32, height: 32, borderRadius: 10, backgroundColor: colors.card, alignItems: "center", justifyContent: "center" },
 
+  tapPhotoHint: {
+    fontSize: 11,
+    color: colors.textMuted,
+    textAlign: "center",
+    marginBottom: 10,
+    letterSpacing: 0.2,
+  },
+
   beforeAfterRow: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, gap: 8, marginBottom: 16 },
-  beforeAfterItem: { flex: 1, position: "relative", borderRadius: 14, overflow: "hidden", backgroundColor: "#0a0a0a" },
+  beforeAfterItem: { flex: 1, position: "relative", borderRadius: 14, overflow: "hidden", backgroundColor: colors.imagePlaceholder },
   beforeAfterImage: {
     width: "100%",
     height: Math.min(300, Math.round((((SCREEN_W - 56) / 2) * 4) / 3)),
-    backgroundColor: "#0a0a0a",
+    backgroundColor: colors.imagePlaceholder,
   },
   beforeAfterArrow: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, alignItems: "center", justifyContent: "center" },
   beforeAfterLabel: {
@@ -834,3 +942,4 @@ const styles = StyleSheet.create({
   },
   modalActionText: { fontSize: 13, fontWeight: "600" as const, color: colors.textPrimary },
 });
+}

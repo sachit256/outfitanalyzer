@@ -9,7 +9,9 @@ import {
   Platform,
 } from "react-native";
 import { Play, X, Sparkles, Crown } from "lucide-react-native";
-import colors from "@/constants/colors";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 import {
   REWARDED_AD_CREDIT_GRANT,
   REWARDED_AD_DAILY_CAP,
@@ -38,6 +40,8 @@ export default function OutOfCreditsModal({
   onClose,
   onOpenPremium,
 }: Props) {
+  const s = useThemedStyles(createsStyles);
+  const { colors } = useTheme();
   const canWatch = rewardedRemainingToday >= REWARDED_AD_CREDIT_GRANT && !busy;
   const adsLeft = Math.floor(rewardedRemainingToday / REWARDED_AD_CREDIT_GRANT);
 
@@ -138,7 +142,8 @@ export default function OutOfCreditsModal({
   );
 }
 
-const s = StyleSheet.create({
+function createsStyles(colors: AppColors) {
+  return StyleSheet.create({
   overlay: {
     flex: 1,
     justifyContent: "center",
@@ -273,3 +278,4 @@ const s = StyleSheet.create({
     fontSize: 13,
   },
 });
+}

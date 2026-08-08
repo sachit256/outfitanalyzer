@@ -73,7 +73,7 @@ export default function DeleteAccount() {
         <p>When we process a verified deletion request for StyleSense AI, we remove:</p>
         <ul>
           <li>Your authentication account (sign-in credentials)</li>
-          <li>Profile details and profile / reference photos stored for the app</li>
+          <li>Profile details and Profile photo stored for the app</li>
           <li>Wardrobe items and related wardrobe images</li>
           <li>Saved outfit analyses and analysis photos</li>
           <li>In-app notification preferences and notification history tied to your user id</li>

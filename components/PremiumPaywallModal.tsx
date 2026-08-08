@@ -14,7 +14,6 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Check, Crown, Tag, X } from "lucide-react-native";
-import colors from "@/constants/colors";
 import { usePremium } from "@/context/PremiumContext";
 import { PREMIUM_PLANS, type PremiumPlanId } from "@/lib/premiumPlans";
 import {
@@ -30,6 +29,9 @@ import {
 } from "@/lib/razorpay";
 import { discountedPlanPrice } from "@/lib/premiumPricing";
 import RazorpayCheckoutModal from "@/components/RazorpayCheckoutModal";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 const ND = Platform.OS !== "web";
 
@@ -57,6 +59,8 @@ export default function PremiumPaywallModal({
   subtitle = PREMIUM_PAYWALL_COPY.defaultSubtitle,
   contextLabel,
 }: PremiumPaywallModalProps) {
+  const s = useThemedStyles(createsStyles);
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const [selectedPlan, setSelectedPlan] = useState<PremiumPlanId>("annual");
   const [activating, setActivating] = useState(false);
@@ -444,7 +448,8 @@ export default function PremiumPaywallModal({
   );
 }
 
-const s = StyleSheet.create({
+function createsStyles(colors: AppColors) {
+  return StyleSheet.create({
   overlay: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.82)",
@@ -785,3 +790,4 @@ const s = StyleSheet.create({
     marginBottom: 4,
   },
 });
+}

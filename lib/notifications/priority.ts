@@ -19,6 +19,7 @@ const BASE_CATEGORY_WEIGHT: Partial<Record<NotificationCategory, number>> = {
   confidence: 2,
   weekly_report: 2.5,
   price_drop: 4,
+  general: 3,
 };
 
 export interface PriorityInput {

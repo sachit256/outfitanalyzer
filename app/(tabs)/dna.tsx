@@ -1,17 +1,19 @@
 import React, { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import {
   View, Text, StyleSheet, ScrollView, SafeAreaView,
-  StatusBar, TouchableOpacity, Animated, Platform,
+  TouchableOpacity, Animated, Platform,
 } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { ScanLine, Star, Shirt, TrendingUp, Lock, ChevronRight, Fingerprint, Info, Tag, Palette, BarChart2 } from "lucide-react-native";
 import ActionBar from "@/components/ActionBar";
 import NativeAdCard from "@/components/ads/NativeAdCard";
-import colors from "@/constants/colors";
 import { loadStylePreferences, StylePreferences, DEFAULT_PREFS, hasPreferences, COLOUR_OPTIONS } from "@/lib/stylePreferences";
 import { loadStyleDnaHistory, discardStaleDnaCache, type StyleDnaEntry } from "@/lib/styleDna";
 import { interleaveNativeAdSlots } from "@/lib/ads/nativeAds";
 import { useNativeAdsEnabled } from "@/lib/ads/useNativeAdsEnabled";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 const ND = Platform.OS !== "web";
 
@@ -63,7 +65,7 @@ function extractColors(analyses: StoredAnalysis[]) {
   return Object.entries(freq).sort((a, b) => b[1] - a[1]).slice(0, 6).map(e => e[0]);
 }
 
-function getConfidence(count: number) {
+function getConfidence(count: number, colors: AppColors) {
   if (count >= 10) return { label: "Expert", pct: 100, color: colors.primary };
   if (count >= 5)  return { label: "Strong",  pct: Math.round(count / 10 * 100), color: colors.primary };
   if (count >= 3)  return { label: "Growing", pct: Math.round(count / 10 * 100), color: colors.warning };
@@ -71,6 +73,8 @@ function getConfidence(count: number) {
 }
 
 export default function DNAScreen() {
+  const styles = useThemedStyles(createstylesStyles);
+  const { colors } = useTheme();
   const router = useRouter();
   const [analyses, setAnalyses] = useState<StoredAnalysis[]>([]);
   const [loading, setLoading]   = useState(true);
@@ -135,7 +139,7 @@ export default function DNAScreen() {
       traitAnims.forEach((anim, i) => {
         Animated.timing(anim, { toValue: vals[i] / 100, duration: 900, delay: 300 + i * 120, useNativeDriver: false }).start();
       });
-      const conf = getConfidence(analyses.length);
+      const conf = getConfidence(analyses.length, colors);
       Animated.timing(confBar, { toValue: conf.pct / 100, duration: 1000, delay: 400, useNativeDriver: false }).start();
     }
   }, [analyses]);
@@ -170,7 +174,6 @@ export default function DNAScreen() {
   if (analyses.length === 0) {
     return (
       <SafeAreaView style={styles.container}>
-        <StatusBar barStyle="light-content" />
         <ActionBar title="Style DNA" subtitle="Your evolving style fingerprint" />
 
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.emptyScroll}>
@@ -286,13 +289,12 @@ export default function DNAScreen() {
   const freq: Record<string, number> = {};
   for (const s of allStrengths) freq[s] = (freq[s] || 0) + 1;
   const topStrengths = Object.entries(freq).sort((a, b) => b[1] - a[1]).slice(0, 3).map(e => e[0]);
-  const conf = getConfidence(analyses.length);
+  const conf = getConfidence(analyses.length, colors);
 
   const needed = analyses.length < 10 ? 10 - analyses.length : 0;
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" />
       <View style={styles.bgOrb1} />
       <View style={styles.bgOrb2} />
 
@@ -522,7 +524,8 @@ export default function DNAScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+function createstylesStyles(colors: AppColors) {
+  return StyleSheet.create({
   container:  { flex: 1, backgroundColor: colors.bg },
   bgOrb1:     { position: "absolute", width: 340, height: 340, borderRadius: 170, backgroundColor: colors.primary, opacity: 0.04, top: -80,  right: -100 },
   bgOrb2:     { position: "absolute", width: 240, height: 240, borderRadius: 120, backgroundColor: colors.primary, opacity: 0.03, bottom: 100, left: -60 },
@@ -659,3 +662,4 @@ const styles = StyleSheet.create({
   moreBtn:     { flexDirection: "row", alignItems: "center", justifyContent: "center", backgroundColor: colors.primary + "14", borderRadius: 16, paddingVertical: 14, paddingHorizontal: 20, gap: 8, borderWidth: 1, borderColor: colors.primary + "33" },
   moreBtnText: { fontSize: 14, fontWeight: "700" as const, color: colors.primary, flex: 1, textAlign: "center" as const },
 });
+}

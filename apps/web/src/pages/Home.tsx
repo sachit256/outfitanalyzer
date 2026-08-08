@@ -17,7 +17,7 @@ const FAQS = [
   },
   {
     q: "Do I need to upload my photo every time?",
-    a: "No. Add an AI Reference photo once and reuse it for hair, outfit, and face-preserving style tools.",
+    a: "No. Add a Profile photo once and reuse it for hair, outfit, and face-preserving style tools. Older app builds that still show Avatar + AI Reference should update from the Play Store.",
   },
   {
     q: "Where can I download the app?",

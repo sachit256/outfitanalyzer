@@ -2,9 +2,11 @@ import React, { useEffect, useMemo } from "react";
 import { Modal, View, StyleSheet, ActivityIndicator, TouchableOpacity, Text } from "react-native";
 import { WebView } from "react-native-webview";
 import { X } from "lucide-react-native";
-import colors from "@/constants/colors";
 import type { RazorpayOpenOptions, RazorpaySuccessPayload } from "@/lib/razorpay";
 import { interstitialAdService } from "@/lib/ads/InterstitialAdService";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 type Props = {
   visible: boolean;
@@ -23,7 +25,7 @@ function buildCheckoutHtml(options: RazorpayOpenOptions): string {
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
   <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
   <style>
-    body { margin: 0; background: #0a0a0a; color: #fff; font-family: -apple-system, sans-serif;
+    body { margin: 0; background: colors.imagePlaceholder; color: #fff; font-family: -apple-system, sans-serif;
       display: flex; align-items: center; justify-content: center; min-height: 100vh; }
     p { opacity: 0.7; font-size: 14px; }
   </style>
@@ -64,6 +66,8 @@ export default function RazorpayCheckoutModal({
   onDismiss,
   onError,
 }: Props) {
+  const s = useThemedStyles(createsStyles);
+  const { colors } = useTheme();
   const html = useMemo(
     () => (options ? buildCheckoutHtml(options) : null),
     [options],
@@ -117,7 +121,8 @@ export default function RazorpayCheckoutModal({
   );
 }
 
-const s = StyleSheet.create({
+function createsStyles(colors: AppColors) {
+  return StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   closeBtn: {
     position: "absolute",
@@ -140,3 +145,4 @@ const s = StyleSheet.create({
     backgroundColor: colors.bg,
   },
 });
+}

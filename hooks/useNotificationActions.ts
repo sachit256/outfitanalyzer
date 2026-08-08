@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { Linking } from "react-native";
 import { useRouter } from "expo-router";
 import { useNotifications } from "@/context/NotificationsContext";
 import { useMuse } from "@/context/MuseContext";
@@ -11,6 +12,7 @@ import {
   type NotificationCTA,
   type SmartNotification,
 } from "@/lib/notifications";
+import { openStoreListing } from "@/lib/rateApp";
 
 export function useNotificationActions() {
   const router = useRouter();
@@ -27,6 +29,19 @@ export function useNotificationActions() {
     await trackNotificationDismissed(notif.id);
   }, [dismiss]);
 
+  const openExternal = useCallback(async (target: string) => {
+    const t = target.trim();
+    if (!t || t === "store" || t === "play_store" || t === "app_store") {
+      await openStoreListing();
+      return;
+    }
+    try {
+      await Linking.openURL(t);
+    } catch {
+      await openStoreListing();
+    }
+  }, []);
+
   const executeCTA = useCallback(async (
     notif: SmartNotification,
     cta: NotificationCTA,
@@ -41,6 +56,8 @@ export function useNotificationActions() {
     }
 
     if (cta.action === "external") {
+      await openExternal(cta.route);
+      await trackConverted(notif.id, cta.route || "store");
       return;
     }
 
@@ -49,7 +66,7 @@ export function useNotificationActions() {
       params: cta.params as any,
     });
     await trackConverted(notif.id, cta.route);
-  }, [markRead, openMuse, router]);
+  }, [markRead, openMuse, openExternal, router]);
 
   const handleCardPress = useCallback(async (notif: SmartNotification) => {
     await handleOpen(notif);
@@ -62,8 +79,12 @@ export function useNotificationActions() {
       openMuse(notif.body);
       return;
     }
+    if (link.action === "external") {
+      await openExternal(link.route);
+      return;
+    }
     router.push({ pathname: link.route as any, params: link.params as any });
-  }, [handleOpen, openMuse, router]);
+  }, [handleOpen, openMuse, openExternal, router]);
 
   const handleNotificationTap = useCallback((notif: SmartNotification) => {
     void handleCardPress(notif);

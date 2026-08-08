@@ -11,9 +11,13 @@
     "lint": "expo lint",
     "test:notifications": "bun run scripts/test-notifications.ts",
     "seed:notifications": "bun run scripts/seed-notifications.ts",
+    "seed:premium": "bun run scripts/seed-premium.ts",
     "start:dev": "expo start --dev-client",
     "build:dev:android": "eas build --profile development --platform android",
     "build:dev:ios": "eas build --profile development --platform ios",
+    "build:prod:android": "eas build --profile production --platform android",
+    "build:prod:android:apk": "eas build --profile production-apk --platform android",
+    "submit:android": "eas submit --platform android --profile production --latest",
     "web:dev": "bun run --cwd apps/web dev",
     "web:build": "bun run --cwd apps/web build",
     "web:preview": "bun run --cwd apps/web preview"

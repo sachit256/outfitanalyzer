@@ -14,7 +14,10 @@ import { PremiumProvider } from "@/context/PremiumContext";
 import { ProfileProvider } from "@/context/ProfileContext";
 import { CreditsProvider } from "@/context/CreditsContext";
 import { AdProvider } from "@/context/AdProvider";
+import { ThemeProvider } from "@/context/ThemeContext";
+import ThemedStatusBar from "@/components/ThemedStatusBar";
 import { hideSplashScreen, keepSplashVisible } from "@/lib/splashScreen";
+import AppUpdateGate from "@/components/AppUpdateGate";
 
 void keepSplashVisible();
 
@@ -63,11 +66,14 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
         "analyze",
         "notifications",
         "notification-settings",
+        "account",
+        "profile",
         "facial-report",
         "premium",
         "skin-analysis",
         "studio",
         "celebrity",
+        "saved-analyses",
         "help-faq",
         "privacy-policy",
         "terms-of-use",
@@ -109,12 +115,15 @@ function RootLayoutNav() {
         <Stack.Screen name="enhancements"/>
         <Stack.Screen name="notifications" options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="notification-settings" options={{ animation: "slide_from_right" }} />
+        <Stack.Screen name="account"        options={{ animation: "slide_from_right" }} />
+        <Stack.Screen name="profile"        options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="facial-report"  options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="premium"        options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="skin-analysis"  options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="studio/hair"        options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="studio/hair-color"  options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="celebrity"      options={{ animation: "slide_from_right" }} />
+        <Stack.Screen name="saved-analyses" options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="help-faq"        options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="privacy-policy" options={{ animation: "slide_from_right" }} />
         <Stack.Screen name="terms-of-use"   options={{ animation: "slide_from_right" }} />
@@ -147,9 +156,11 @@ export default function RootLayout() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <SafeAreaProvider>
-        <GestureHandlerRootView style={{ flex: 1 }}>
-          <NotificationsProvider>
+      <ThemeProvider>
+        <SafeAreaProvider>
+          <GestureHandlerRootView style={{ flex: 1 }}>
+            <ThemedStatusBar />
+            <NotificationsProvider>
             <MuseProvider>
             <NotificationTapHandler />
             <ProfileProvider>
@@ -157,6 +168,7 @@ export default function RootLayout() {
                 <AdProvider>
                   <CreditsProvider>
                     <RootLayoutNav />
+                    <AppUpdateGate />
                   </CreditsProvider>
                 </AdProvider>
               </PremiumProvider>
@@ -164,7 +176,8 @@ export default function RootLayout() {
             </MuseProvider>
           </NotificationsProvider>
         </GestureHandlerRootView>
-      </SafeAreaProvider>
+        </SafeAreaProvider>
+      </ThemeProvider>
     </QueryClientProvider>
   );
 }

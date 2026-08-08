@@ -41,15 +41,16 @@ import PremiumPaywallModal from "@/components/PremiumPaywallModal";
 import { useAiCredits } from "@/context/CreditsContext";
 import { useMaybeShowInterstitial } from "@/lib/ads/useMaybeShowInterstitial";
 import { interstitialAdService } from "@/lib/ads/InterstitialAdService";
-import colors from "@/constants/colors";
 import { peekEnhancementsPayload } from "@/lib/enhancementsHandoff";
 import { ensureSaveToGalleryPermission } from "@/lib/mediaPermissions";
 import { RETAILERS, googleShoppingUrl } from "@/lib/retailers";
 import { IDENTITY_LOCK_RULES, WEAR_RULES } from "@/lib/imageEdit";
+import { stripRorkWatermark } from "@/lib/rorkWatermark";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 const { width } = Dimensions.get("window");
-
-const ENH_COLORS = [colors.primary, colors.primary, colors.primary, colors.primary, colors.primary];
 
 type Enhancement = {
   title: string;
@@ -72,6 +73,8 @@ type GeneratedLook = {
 };
 
 export default function EnhancementsScreen() {
+  const styles = useThemedStyles(createstylesStyles);
+  const { colors } = useTheme();
   const router = useRouter();
   const params = useLocalSearchParams();
   const insets = useSafeAreaInsets();
@@ -120,8 +123,10 @@ ${WEAR_RULES}`;
       });
       if (!response.ok) throw new Error("Failed to generate");
       const data = await response.json();
+      const rawUri = `data:${data.image.mimeType};base64,${data.image.base64Data}`;
+      const uri = await stripRorkWatermark(rawUri);
       return {
-        uri: `data:${data.image.mimeType};base64,${data.image.base64Data}`,
+        uri,
         title: enhancement.title,
         description: enhancement.description,
         enhancementIndex: index,
@@ -167,8 +172,10 @@ ${WEAR_RULES}`;
       });
       if (!response.ok) throw new Error("Failed to merge");
       const data = await response.json();
+      const rawUri = `data:${data.image.mimeType};base64,${data.image.base64Data}`;
+      const uri = await stripRorkWatermark(rawUri);
       return {
-        uri: `data:${data.image.mimeType};base64,${data.image.base64Data}`,
+        uri,
         title: "Complete Style Transformation",
         description: "All enhancements merged into one look",
         enhancementIndex: -1,
@@ -312,7 +319,7 @@ ${WEAR_RULES}`;
         <View style={styles.cardsSection}>
           <Text style={styles.cardsSectionTitle}>Individual Enhancements</Text>
           {enhancements.map((enh, i) => {
-            const accentColor = ENH_COLORS[i % ENH_COLORS.length];
+            const accentColor = colors.primary;
             const generated = generatedLooks.find((l) => l.enhancementIndex === i);
             const isThisPending = pendingIndex === i;
 
@@ -543,7 +550,8 @@ ${WEAR_RULES}`;
   );
 }
 
-const styles = StyleSheet.create({
+function createstylesStyles(colors: AppColors) {
+  return StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   header: {
     flexDirection: "row", alignItems: "center", justifyContent: "space-between",
@@ -728,3 +736,4 @@ const styles = StyleSheet.create({
   },
   modalActionText: { fontSize: 13, fontWeight: "600" as const, color: colors.textPrimary },
 });
+}

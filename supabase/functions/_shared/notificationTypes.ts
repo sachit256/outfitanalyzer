@@ -3,7 +3,8 @@ export type NotificationCategory =
   | "closet_insights" | "price_drop" | "shopping" | "travel"
   | "laundry" | "weekly_report" | "monthly_wrapped" | "style_challenge"
   | "celebrity" | "confidence" | "premium" | "trend"
-  | "muse" | "milestone" | "re_engagement" | "festival";
+  | "muse" | "milestone" | "re_engagement" | "festival"
+  | "general";
 
 export type NotificationPriority = "low" | "normal" | "high" | "urgent";
 

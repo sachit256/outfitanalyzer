@@ -21,6 +21,7 @@ const CATEGORY_ROUTES: Partial<Record<NotificationCategory, NotificationDeepLink
   re_engagement: { route: "/(tabs)/wardrobe" },
   festival:      { route: "/(tabs)/wardrobe" },
   trend:         { route: "/(tabs)/dna" },
+  general:       { route: "/notifications" },
 };
 
 const DEFAULT_CTA_LABELS: Partial<Record<NotificationCategory, string>> = {
@@ -34,6 +35,7 @@ const DEFAULT_CTA_LABELS: Partial<Record<NotificationCategory, string>> = {
   re_engagement: "Explore Looks",
   celebrity: "Try Look",
   premium: "Go Premium",
+  general: "Open",
 };
 
 export function getDeepLinkForCategory(category: NotificationCategory): NotificationDeepLink {

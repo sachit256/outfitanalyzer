@@ -9,7 +9,6 @@ import { router } from "expo-router";
 import { ChevronLeft, ChevronRight, Download, Scissors, Sparkles, X } from "lucide-react-native";
 import * as FileSystem from "expo-file-system/legacy";
 import * as MediaLibrary from "expo-media-library";
-import colors from "@/constants/colors";
 import StudioHeroLoader from "@/components/StudioHeroLoader";
 import {
   ButtonShimmer,
@@ -32,6 +31,9 @@ import {
   type HairTryOnResultCache,
 } from "@/lib/hairTryOn";
 import { interstitialAdService } from "@/lib/ads/InterstitialAdService";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 const { width: SCREEN_W } = Dimensions.get("window");
 const HERO_INNER_R = 12;
@@ -60,6 +62,8 @@ export default function HairTryOnCarousel({
   onGenerated,
   onGenerateFailed,
 }: Props) {
+  const s = useThemedStyles(createsStyles);
+  const { colors } = useTheme();
   const stripRef = useRef<ScrollView>(null);
 
   const [activeIndex, setActiveIndex] = useState(0);
@@ -196,11 +200,11 @@ export default function HairTryOnCarousel({
       <View style={s.toolbar}>
         <TouchableOpacity
           style={s.refRow}
-          onPress={() => router.push("/(tabs)/profile" as never)}
+          onPress={() => router.push("/account" as never)}
           activeOpacity={0.8}
         >
           <ExpoImage source={{ uri: referencePhoto }} style={s.refThumb} contentFit="cover" />
-          <Text style={s.refLabel}>Reference photo</Text>
+          <Text style={s.refLabel}>Profile photo</Text>
         </TouchableOpacity>
 
         <View style={s.genderSeg}>
@@ -251,12 +255,13 @@ export default function HairTryOnCarousel({
           />
           <FadeSlideIn key={swapKey} dy={8} style={s.heroCaption}>
             <View style={s.heroCaptionLeft}>
-              <Text style={s.heroStyleName} numberOfLines={1}>
-                {customResult ? "Custom style" : activeStyle?.label ?? ""}
+              <Text style={s.heroStyleName} numberOfLines={1} ellipsizeMode="tail">
+                {customResult
+                  ? "Custom style"
+                  : activeStyle?.tagline
+                    ? `${activeStyle.label} · ${activeStyle.tagline}`
+                    : activeStyle?.label ?? ""}
               </Text>
-              {!customResult && activeStyle?.tagline ? (
-                <Text style={s.heroTagline} numberOfLines={1}>{activeStyle.tagline}</Text>
-              ) : null}
             </View>
             {isShowingResult && !loading ? (
               <View style={s.aiBadge}>
@@ -358,7 +363,7 @@ export default function HairTryOnCarousel({
                   style={s.tryBtn}
                 >
                   <ButtonShimmer />
-                  <Scissors size={16} color={colors.bg} strokeWidth={2.2} />
+                  <Scissors size={16} color={colors.onPrimary} strokeWidth={2.2} />
                   <Text style={s.tryBtnTxt}>Try on {activeStyle.label}</Text>
                 </PressScale>
               </FadeSlideIn>
@@ -411,7 +416,8 @@ export default function HairTryOnCarousel({
   );
 }
 
-const s = StyleSheet.create({
+function createsStyles(colors: AppColors) {
+  return StyleSheet.create({
   root: { flex: 1 },
   toolbar: {
     flexDirection: "row",
@@ -458,7 +464,7 @@ const s = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     borderRadius: HERO_INNER_R,
     overflow: "hidden",
-    backgroundColor: "#0a0a0a",
+    backgroundColor: colors.imagePlaceholder,
     ...(Platform.OS === "ios" ? { borderCurve: "continuous" as const } : {}),
   },
   heroBackdropDim: {
@@ -489,10 +495,9 @@ const s = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 12,
   },
-  heroCaptionLeft: { flex: 1, gap: 2, paddingRight: 10 },
-  heroStyleName: { fontSize: 17, fontWeight: "800", color: colors.textPrimary },
-  heroTagline: { fontSize: 12, fontWeight: "600", color: "rgba(242,242,242,0.72)" },
-  heroCounter: { fontSize: 12, fontWeight: "700", color: "rgba(242,242,242,0.6)", marginBottom: 2 },
+  heroCaptionLeft: { flex: 1, minWidth: 0, paddingRight: 10 },
+  heroStyleName: { fontSize: 15, fontWeight: "800", color: colors.white, flexShrink: 1 },
+  heroCounter: { fontSize: 12, fontWeight: "700", color: "rgba(255,255,255,0.72)", marginBottom: 2 },
   aiBadge: {
     flexDirection: "row",
     alignItems: "center",
@@ -553,7 +558,7 @@ const s = StyleSheet.create({
   },
   chipReady: { borderColor: colors.primary + "66" },
   chipTxt: { fontSize: 12.5, fontWeight: "600", color: colors.textSecondary },
-  chipTxtOn: { color: colors.bg, fontWeight: "800" },
+  chipTxtOn: { color: colors.onPrimary, fontWeight: "800" },
   chipTxtReady: { color: colors.textPrimary },
   chipDot: {
     width: 5,
@@ -573,7 +578,7 @@ const s = StyleSheet.create({
     overflow: "hidden",
   },
   tryBtnOff: { opacity: 0.45 },
-  tryBtnTxt: { fontSize: 14, fontWeight: "800", color: colors.bg },
+  tryBtnTxt: { fontSize: 14, fontWeight: "800", color: colors.onPrimary },
   saveBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -628,5 +633,6 @@ const s = StyleSheet.create({
     justifyContent: "center",
   },
   customGoOff: { opacity: 0.4 },
-  customGoTxt: { fontSize: 13, fontWeight: "800", color: colors.bg },
+  customGoTxt: { fontSize: 13, fontWeight: "800", color: colors.onPrimary },
 });
+}

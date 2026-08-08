@@ -17,7 +17,40 @@ async function readNativeUriAsDataUrl(uri: string): Promise<string> {
 async function downloadHttpUriAsDataUrl(uri: string): Promise<string> {
   const dest = `${FileSystem.cacheDirectory}b64_${Date.now()}.jpg`;
   try {
-    const { uri: localUri } = await FileSystem.downloadAsync(uri, dest);
+    let host = "";
+    try {
+      host = new URL(uri).hostname;
+    } catch {
+      /* ignore */
+    }
+    const headers: Record<string, string> = {
+      Accept: "image/avif,image/webp,image/*,*/*;q=0.8",
+      "User-Agent":
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 " +
+        "(KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+    };
+    if (/(^|\.)(myntassets|myntra)\.com$/i.test(host)) {
+      headers.Referer = "https://www.myntra.com/";
+    }
+
+    const { uri: localUri, status, headers: resHeaders } = await FileSystem.downloadAsync(
+      uri,
+      dest,
+      { headers },
+    );
+    if (status < 200 || status >= 300) {
+      throw new Error(`Couldn't download outfit photo (${status}).`);
+    }
+    const contentType = String(
+      resHeaders?.["Content-Type"] ?? resHeaders?.["content-type"] ?? "",
+    );
+    if (contentType && !contentType.startsWith("image/") && !contentType.includes("octet-stream")) {
+      throw new Error("That link didn't return an outfit photo.");
+    }
+    const info = await FileSystem.getInfoAsync(localUri);
+    if (!info.exists || (typeof info.size === "number" && info.size < 1024)) {
+      throw new Error("Couldn't download a usable outfit photo from that link.");
+    }
     return await readNativeUriAsDataUrl(localUri);
   } finally {
     await FileSystem.deleteAsync(dest, { idempotent: true }).catch(() => {});

@@ -11,22 +11,28 @@ import {
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
-import colors from "@/constants/colors";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 const ND = Platform.OS !== "web";
 const { width: SCREEN_W } = Dimensions.get("window");
 
 export function selectionHaptic() {
+  const shimmerStyles = useThemedStyles(createshimmerStylesStyles);
+  const { colors } = useTheme();
   if (Platform.OS !== "web") void Haptics.selectionAsync();
 }
 
 export function successHaptic() {
+  const shimmerStyles = useThemedStyles(createshimmerStylesStyles);
   if (Platform.OS !== "web") {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   }
 }
 
 export function errorHaptic() {
+  const shimmerStyles = useThemedStyles(createshimmerStylesStyles);
   if (Platform.OS !== "web") {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
   }
@@ -43,6 +49,7 @@ type HeroSwapProps = {
 
 /** Direction-aware slide + fade for the hero image when the selection changes. */
 export function HeroSwap({ swapKey, direction, style, children }: HeroSwapProps) {
+  const shimmerStyles = useThemedStyles(createshimmerStylesStyles);
   const tx = useRef(new Animated.Value(0)).current;
   const op = useRef(new Animated.Value(1)).current;
   const prevKey = useRef(swapKey);
@@ -80,6 +87,7 @@ type FadeSlideInProps = {
 
 /** Fade + upward slide on mount. Re-key to replay. */
 export function FadeSlideIn({ delay = 0, dy = 10, pointerEvents, style, children }: FadeSlideInProps) {
+  const shimmerStyles = useThemedStyles(createshimmerStylesStyles);
   const v = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -105,6 +113,8 @@ export function FadeSlideIn({ delay = 0, dy = 10, pointerEvents, style, children
 
 /** One-shot gold shine sweep across the hero — plays whenever `playKey` changes. */
 export function ResultShine({ playKey }: { playKey: string | null }) {
+  const shimmerStyles = useThemedStyles(createshimmerStylesStyles);
+  const { colors } = useTheme();
   const p = useRef(new Animated.Value(0)).current;
   const [visible, setVisible] = useState(false);
 
@@ -151,6 +161,7 @@ export function ResultShine({ playKey }: { playKey: string | null }) {
 
 /** Slow looping light sweep for gold CTA buttons. Parent needs overflow: hidden. */
 export function ButtonShimmer() {
+  const shimmerStyles = useThemedStyles(createshimmerStylesStyles);
   const p = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -210,6 +221,7 @@ export function PressScale({
   containerStyle,
   children,
 }: PressScaleProps) {
+  const shimmerStyles = useThemedStyles(createshimmerStylesStyles);
   const scale = useRef(new Animated.Value(1)).current;
   const springTo = (to: number) =>
     Animated.spring(scale, { toValue: to, friction: 6, tension: 260, useNativeDriver: ND }).start();
@@ -230,7 +242,8 @@ export function PressScale({
   );
 }
 
-const shimmerStyles = StyleSheet.create({
+function createshimmerStylesStyles(colors: AppColors) {
+  return StyleSheet.create({
   band: {
     position: "absolute",
     top: 0,
@@ -238,3 +251,4 @@ const shimmerStyles = StyleSheet.create({
     width: 90,
   },
 });
+}

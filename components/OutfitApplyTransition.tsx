@@ -4,7 +4,9 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Shirt, Link2 } from "lucide-react-native";
-import colors from "@/constants/colors";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 const ND = Platform.OS !== "web";
 const { width: SW, height: SH } = Dimensions.get("window");
@@ -38,6 +40,8 @@ type Props = {
  * intuitive stand-in for the real dressing that's happening server-side.
  */
 export default function OutfitApplyTransition({ visible, personUri, outfitUri }: Props) {
+  const st = useThemedStyles(createstStyles);
+  const { colors } = useTheme();
   const [stepIdx, setStepIdx] = useState(0);
   const wipe = useRef(new Animated.Value(0)).current;
   const entryOp = useRef(new Animated.Value(0)).current;
@@ -158,7 +162,8 @@ export default function OutfitApplyTransition({ visible, personUri, outfitUri }:
   );
 }
 
-const st = StyleSheet.create({
+function createstStyles(colors: AppColors) {
+  return StyleSheet.create({
   overlay: { flex: 1, alignItems: "center", justifyContent: "center" },
   bgBase: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.bg },
   orb: { position: "absolute", borderRadius: 999 },
@@ -199,3 +204,4 @@ const st = StyleSheet.create({
 
   stepText: { fontSize: 14, fontWeight: "600" as const, color: colors.textPrimary, textAlign: "center", minHeight: 20 },
 });
+}

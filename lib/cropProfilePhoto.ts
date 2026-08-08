@@ -22,6 +22,28 @@ export function getImageSize(uri: string): Promise<ImageSize> {
   });
 }
 
+/**
+ * Bake EXIF orientation into pixels and return consistent width/height.
+ * Without this, crop math (based on Image.getSize) often disagrees with
+ * ImageManipulator's pixel buffer → wrong/distorted crops.
+ */
+export async function normalizeImageOrientation(uri: string): Promise<{
+  uri: string;
+  width: number;
+  height: number;
+}> {
+  const result = await ImageManipulator.manipulateAsync(
+    uri,
+    [],
+    { compress: 1, format: ImageManipulator.SaveFormat.JPEG },
+  );
+  return {
+    uri: result.uri,
+    width: result.width,
+    height: result.height,
+  };
+}
+
 export function minCoverScale(imageW: number, imageH: number, cropSize: number): number {
   return Math.max(cropSize / imageW, cropSize / imageH);
 }
@@ -53,7 +75,6 @@ export function defaultProfilePan(
   if (h <= cropSize) {
     panY = (cropSize - h) / 2;
   } else if (imageH > imageW * 1.05) {
-    // Tall portrait: start near the top (face) — only a slight nudge from panY = 0
     const excess = h - cropSize;
     panY = -excess * 0.06;
   } else {
@@ -80,21 +101,30 @@ export function clampPan(
 }
 
 export function computeSquareCropRect(t: CropTransform) {
-  const side = Math.round(t.cropSize / t.scale);
-  const originX = Math.round(Math.max(0, -t.panX / t.scale));
-  const originY = Math.round(Math.max(0, -t.panY / t.scale));
+  const rawSide = t.cropSize / t.scale;
+  let originX = Math.max(0, -t.panX / t.scale);
+  let originY = Math.max(0, -t.panY / t.scale);
+
+  // Keep the crop square and fully inside the image bounds.
   const maxSide = Math.min(
-    side,
+    rawSide,
     t.imageWidth - originX,
     t.imageHeight - originY,
   );
+  const side = Math.max(1, Math.floor(maxSide));
+
+  originX = Math.min(originX, Math.max(0, t.imageWidth - side));
+  originY = Math.min(originY, Math.max(0, t.imageHeight - side));
+
   return {
-    originX,
-    originY,
-    width: maxSide,
-    height: maxSide,
+    originX: Math.round(originX),
+    originY: Math.round(originY),
+    width: side,
+    height: side,
   };
 }
+
+const OUTPUT_SIZE = 1024;
 
 export async function cropProfilePhoto(
   uri: string,
@@ -103,8 +133,11 @@ export async function cropProfilePhoto(
   const crop = computeSquareCropRect(transform);
   const result = await ImageManipulator.manipulateAsync(
     uri,
-    [{ crop }],
-    { compress: 0.85, format: ImageManipulator.SaveFormat.JPEG },
+    [
+      { crop },
+      { resize: { width: OUTPUT_SIZE, height: OUTPUT_SIZE } },
+    ],
+    { compress: 0.9, format: ImageManipulator.SaveFormat.JPEG },
   );
   return result.uri;
 }

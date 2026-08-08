@@ -3,8 +3,10 @@ import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { Fingerprint, ChevronRight } from "lucide-react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { useRouter } from "expo-router";
-import colors from "@/constants/colors";
 import { loadStyleDnaHistory, type StyleDnaEntry } from "@/lib/styleDna";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 type Entry = Pick<StyleDnaEntry, "date" | "rating" | "category">;
 
@@ -19,6 +21,8 @@ function getTribe(analyses: Entry[]): string {
 }
 
 export default function ProfileDnaPeek() {
+  const st = useThemedStyles(createstStyles);
+  const { colors } = useTheme();
   const router = useRouter();
   const [tribe, setTribe] = useState<string | null>(null);
   const [count, setCount] = useState(0);
@@ -66,7 +70,8 @@ export default function ProfileDnaPeek() {
   );
 }
 
-const st = StyleSheet.create({
+function createstStyles(colors: AppColors) {
+  return StyleSheet.create({
   card: {
     flexDirection: "row",
     alignItems: "center",
@@ -90,3 +95,4 @@ const st = StyleSheet.create({
   title: { fontSize: 15, fontWeight: "800" as const, color: colors.textPrimary },
   sub: { fontSize: 12, color: colors.textMuted },
 });
+}

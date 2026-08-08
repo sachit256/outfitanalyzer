@@ -19,6 +19,7 @@ export type NotificationCategory =
   | "milestone"
   | "re_engagement"
   | "festival"
+  | "general"
   // legacy
   | "system"
   | "style_tip"

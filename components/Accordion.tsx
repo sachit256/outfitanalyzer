@@ -1,7 +1,9 @@
 import React, { useState, useRef, useEffect } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, Animated, LayoutAnimation, Platform, UIManager } from "react-native";
 import { ChevronDown } from "lucide-react-native";
-import colors from "@/constants/colors";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 if (Platform.OS === "android" && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -22,8 +24,11 @@ export default function Accordion({
   children,
   icon,
   defaultExpanded = false,
-  accentColor = colors.primary,
+  accentColor,
 }: AccordionProps) {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(createstylesStyles);
+  const resolvedAccent = accentColor ?? colors.primary;
   const [expanded, setExpanded] = useState(defaultExpanded);
   const rotateAnim = useRef(new Animated.Value(defaultExpanded ? 1 : 0)).current;
 
@@ -55,11 +60,11 @@ export default function Accordion({
         activeOpacity={0.75}
       >
         <View style={styles.headerLeft}>
-          {icon && <View style={[styles.iconBubble, { backgroundColor: accentColor + "22" }]}>{icon}</View>}
+          {icon && <View style={[styles.iconBubble, { backgroundColor: resolvedAccent + "22" }]}>{icon}</View>}
           <Text style={styles.title}>{title}</Text>
         </View>
         <Animated.View style={[styles.chevronWrap, { transform: [{ rotate }] }]}>
-          <ChevronDown size={18} color={accentColor} strokeWidth={2.5} />
+          <ChevronDown size={18} color={resolvedAccent} strokeWidth={2.5} />
         </Animated.View>
       </TouchableOpacity>
       {expanded && (
@@ -71,7 +76,8 @@ export default function Accordion({
   );
 }
 
-const styles = StyleSheet.create({
+function createstylesStyles(colors: AppColors) {
+  return StyleSheet.create({
   container: {
     marginBottom: 10,
     borderRadius: 14,
@@ -120,3 +126,4 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
   },
 });
+}

@@ -11,7 +11,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import Svg, { Circle, Line, Polygon, Text as SvgText } from "react-native-svg";
-import colors from "@/constants/colors";
+import { useTheme } from "@/context/ThemeContext";
 
 const ND = Platform.OS !== "web";
 const ACircle = Animated.createAnimatedComponent(Circle);
@@ -36,6 +36,7 @@ export function CountUpText({
   delay = 200,
   style,
 }: CountUpProps) {
+  const { colors } = useTheme();
   const anim = useRef(new Animated.Value(0)).current;
   const [txt, setTxt] = useState((0).toFixed(decimals));
 
@@ -76,6 +77,7 @@ export function ScoreRing({
   delay = 200,
   children,
 }: ScoreRingProps) {
+  const { colors } = useTheme();
   const r = (size - stroke) / 2;
   const circumference = 2 * Math.PI * r;
   const anim = useRef(new Animated.Value(0)).current;
@@ -138,7 +140,9 @@ type RadarChartProps = {
 };
 
 /** Spider chart with grid rings; the value polygon blooms out from the center. */
-export function RadarChart({ labels, values, size = 280, color = colors.primary }: RadarChartProps) {
+export function RadarChart({ labels, values, size = 280, color }: RadarChartProps) {
+  const { colors } = useTheme();
+  const strokeColor = color ?? colors.primary;
   const cx = size / 2;
   const cy = size / 2;
   const radius = size / 2 - 34;
@@ -210,14 +214,14 @@ export function RadarChart({ labels, values, size = 280, color = colors.primary 
         <Svg width={size} height={size}>
           <Polygon
             points={valuePoints}
-            fill={color + "2E"}
-            stroke={color}
+            fill={strokeColor + "2E"}
+            stroke={strokeColor}
             strokeWidth={2}
             strokeLinejoin="round"
           />
           {values.map((v, i) => {
             const p = pt(i, radius * Math.max(0.06, Math.min(1, v)));
-            return <Circle key={i} cx={p.x} cy={p.y} r={3} fill={color} />;
+            return <Circle key={i} cx={p.x} cy={p.y} r={3} fill={strokeColor} />;
           })}
         </Svg>
       </Animated.View>
@@ -238,6 +242,7 @@ type MeterBarProps = {
 
 /** Horizontal bar that fills to `value01` on mount. */
 export function MeterBar({ value01, color, height = 5, delay = 200, style }: MeterBarProps) {
+  const { colors } = useTheme();
   const anim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -273,6 +278,7 @@ type PulsingDotProps = {
 
 /** Marker dot with a soft expanding pulse ring — for photo annotations. */
 export function PulsingDot({ color, size = 10, style }: PulsingDotProps) {
+  const { colors } = useTheme();
   const p = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {

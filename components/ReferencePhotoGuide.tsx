@@ -8,6 +8,9 @@ import {
   Platform,
 } from "react-native";
 import { router } from "expo-router";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 import {
   User,
   ImagePlus,
@@ -18,7 +21,6 @@ import {
   Sparkles,
   ArrowRight,
 } from "lucide-react-native";
-import colors from "@/constants/colors";
 
 type Props = {
   /** Feature name shown in the title, e.g. "Hair Try-On". */
@@ -31,12 +33,12 @@ const STEPS = [
   {
     n: "1",
     title: "Open Profile",
-    desc: "Tap Profile in the bottom tab bar",
+    desc: "Tap Profile in the bottom tab bar or Account",
   },
   {
     n: "2",
-    title: "Find My Photos",
-    desc: 'Tap the "AI Reference" tile not Avatar',
+    title: "Your photo",
+    desc: "Tap the circular photo (or camera badge) at the top",
   },
   {
     n: "3",
@@ -53,6 +55,8 @@ const TIPS = [
 ] as const;
 
 function FlowInfographic() {
+  const st = useThemedStyles(createstStyles);
+  const { colors } = useTheme();
   return (
     <View style={st.flowCard}>
       <Text style={st.flowKicker}>SETUP FLOW</Text>
@@ -72,11 +76,11 @@ function FlowInfographic() {
         </View>
 
         <View style={st.flowNode}>
-          <View style={[st.flowIconWrap, st.flowIconWrapMuted]}>
-            <ImagePlus size={18} color={colors.textSecondary} strokeWidth={1.8} />
+          <View style={[st.flowIconWrap, st.flowIconWrapHighlight]}>
+            <Sparkles size={18} color={colors.primary} strokeWidth={1.8} />
           </View>
-          <Text style={st.flowNodeLabel}>My Photos</Text>
-          <Text style={st.flowNodeSub}>section</Text>
+          <Text style={[st.flowNodeLabel, st.flowNodeLabelHighlight]}>Photo</Text>
+          <Text style={st.flowNodeSub}>tap here</Text>
         </View>
 
         <View style={st.flowArrow}>
@@ -85,34 +89,26 @@ function FlowInfographic() {
         </View>
 
         <View style={st.flowNode}>
-          <View style={[st.flowIconWrap, st.flowIconWrapHighlight]}>
-            <Sparkles size={18} color={colors.primary} strokeWidth={1.8} />
+          <View style={st.flowIconWrap}>
+            <ImagePlus size={18} color={colors.primary} strokeWidth={1.8} />
           </View>
-          <Text style={[st.flowNodeLabel, st.flowNodeLabelHighlight]}>AI Reference</Text>
-          <Text style={st.flowNodeSub}>tap here</Text>
+          <Text style={st.flowNodeLabel}>Try-ons</Text>
+          <Text style={st.flowNodeSub}>ready</Text>
         </View>
       </View>
 
       <View style={st.mockCard}>
         <View style={st.mockHeader}>
           <View style={st.mockDot} />
-          <Text style={st.mockHeaderTxt}>MY PHOTOS</Text>
+          <Text style={st.mockHeaderTxt}>PROFILE</Text>
         </View>
-        <View style={st.mockTiles}>
-          <View style={st.mockTile}>
-            <View style={st.mockThumbEmpty}>
-              <User size={14} color={colors.textMuted} strokeWidth={1.6} />
-            </View>
-            <Text style={st.mockTileLabel}>Avatar</Text>
+        <View style={[st.mockTile, st.mockTileActive]}>
+          <View style={[st.mockThumbEmpty, st.mockThumbHighlight, st.mockThumbRound]}>
+            <User size={18} color={colors.primary} strokeWidth={1.8} />
           </View>
-          <View style={[st.mockTile, st.mockTileActive]}>
-            <View style={[st.mockThumbEmpty, st.mockThumbHighlight]}>
-              <ImagePlus size={14} color={colors.primary} strokeWidth={1.8} />
-            </View>
-            <Text style={[st.mockTileLabel, st.mockTileLabelActive]}>AI Reference</Text>
-            <View style={st.mockTapBadge}>
-              <Text style={st.mockTapBadgeTxt}>TAP</Text>
-            </View>
+          <Text style={[st.mockTileLabel, st.mockTileLabelActive]}>Your photo</Text>
+          <View style={st.mockTapBadge}>
+            <Text style={st.mockTapBadgeTxt}>TAP</Text>
           </View>
         </View>
       </View>
@@ -125,11 +121,13 @@ function FlowInfographic() {
 }
 
 export default function ReferencePhotoGuide({ feature, compact = false }: Props) {
+  const st = useThemedStyles(createstStyles);
+  const { colors } = useTheme();
   const title = feature
     ? `Set up your photo for ${feature}`
-    : "Set up your AI Reference photo";
+    : "Set up your Profile photo";
 
-  const goProfile = () => router.push("/(tabs)/profile" as never);
+  const goProfile = () => router.push("/account" as never);
 
   const content = (
     <>
@@ -139,7 +137,7 @@ export default function ReferencePhotoGuide({ feature, compact = false }: Props)
         </View>
         <Text style={st.title}>{title}</Text>
         <Text style={st.subtitle}>
-          Studio tools need an AI Reference portrait from your Profile. Add it once reuse it everywhere.
+          Studio tools use your Profile photo. Add it once and reuse it everywhere.
         </Text>
       </View>
 
@@ -163,7 +161,8 @@ export default function ReferencePhotoGuide({ feature, compact = false }: Props)
         ))}
       </View>
 
-      {/* <View style={st.tipsCard}>
+      {/* Tip chips kept for optional re-enable
+      <View style={st.tipsCard}>
         <Text style={st.sectionLabel}>PHOTO TIPS</Text>
         <View style={st.tipsGrid}>
           {TIPS.map(({ Icon, label }) => (
@@ -173,7 +172,8 @@ export default function ReferencePhotoGuide({ feature, compact = false }: Props)
             </View>
           ))}
         </View>
-      </View> */}
+      </View>
+      */}
 
       <TouchableOpacity style={st.cta} onPress={goProfile} activeOpacity={0.85}>
         <Text style={st.ctaTxt}>Go to Profile</Text>
@@ -197,7 +197,8 @@ export default function ReferencePhotoGuide({ feature, compact = false }: Props)
   );
 }
 
-const st = StyleSheet.create({
+function createstStyles(colors: AppColors) {
+  return StyleSheet.create({
   scroll: { flex: 1 },
   scrollContent: { paddingBottom: 24, gap: 14 },
   compactWrap: { gap: 12 },
@@ -256,7 +257,6 @@ const st = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  flowIconWrapMuted: { opacity: 0.85 },
   flowIconWrapHighlight: {
     borderColor: colors.primary + "66",
     backgroundColor: colors.primary + "12",
@@ -307,23 +307,22 @@ const st = StyleSheet.create({
     color: colors.textMuted,
     letterSpacing: 1.2,
   },
-  mockTiles: { flexDirection: "row", gap: 8 },
   mockTile: {
-    flex: 1,
     alignItems: "center",
     gap: 5,
     padding: 6,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: "transparent",
+    alignSelf: "stretch",
   },
   mockTileActive: {
     borderColor: colors.primary + "55",
     backgroundColor: colors.primary + "0A",
   },
   mockThumbEmpty: {
-    width: "100%",
-    aspectRatio: 1,
+    width: 72,
+    height: 72,
     borderRadius: 8,
     backgroundColor: colors.surface,
     borderWidth: 1,
@@ -332,6 +331,7 @@ const st = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  mockThumbRound: { borderRadius: 36 },
   mockThumbHighlight: {
     borderColor: colors.primary + "66",
     borderStyle: "solid" as const,
@@ -462,3 +462,4 @@ const st = StyleSheet.create({
     color: colors.black,
   },
 });
+}

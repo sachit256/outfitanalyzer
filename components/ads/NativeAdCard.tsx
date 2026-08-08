@@ -8,9 +8,11 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
-import colors from "@/constants/colors";
 import { getAdUnitId } from "@/lib/ads/config";
 import { getGoogleMobileAdsModule } from "@/lib/ads/nativeModule";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 type NativeAdInstance = {
   headline: string;
@@ -68,6 +70,7 @@ type Props = {
  * Renders nothing on web / when load fails. Premium gating is caller-side.
  */
 function NativeAdCard({ placement, style }: Props) {
+  const s = useThemedStyles(createsStyles);
   const [nativeAd, setNativeAd] = useState<NativeAdInstance | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -176,7 +179,8 @@ function NativeAdCard({ placement, style }: Props) {
 
 export default memo(NativeAdCard);
 
-const s = StyleSheet.create({
+function createsStyles(colors: AppColors) {
+  return StyleSheet.create({
   card: {
     width: "100%",
     minHeight: NATIVE_AD_CARD_HEIGHT,
@@ -278,3 +282,4 @@ const s = StyleSheet.create({
     color: colors.bg,
   },
 });
+}

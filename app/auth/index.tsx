@@ -8,7 +8,6 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Linking from "expo-linking";
 import { Sparkles, Shirt, Wand2, ShieldCheck } from "lucide-react-native";
 import { Image } from "expo-image";
-import colors from "@/constants/colors";
 import { supabase } from "@/supabase";
 import { clearUserSessionData, AUTH_USER_KEY } from "@/lib/userSession";
 import { queryClient } from "@/lib/queryClient";
@@ -17,6 +16,9 @@ import { interstitialAdService } from "@/lib/ads/InterstitialAdService";
 import AppIcon from "@/components/AppIcon";
 import { createSessionFromUrl, signInWithGoogle } from "@/lib/googleAuth";
 import { LegalInlineLink, PRIVACY_URL, TERMS_URL } from "@/components/LegalWebLinks";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 export { AUTH_USER_KEY };
 
@@ -64,6 +66,8 @@ async function persistSessionUser(opts: {
 }
 
 function GoogleButton({ onPress, loading }: { onPress: () => void; loading: boolean }) {
+  const s = useThemedStyles(createsStyles);
+  const { colors } = useTheme();
   return (
     <Pressable
       style={({ pressed }) => [
@@ -100,6 +104,8 @@ function GoogleButton({ onPress, loading }: { onPress: () => void; loading: bool
 }
 
 export default function AuthScreen() {
+  const s = useThemedStyles(createsStyles);
+  const { colors } = useTheme();
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState("");
   /** Prevents double-handling between the deep-link listener and signInWithGoogle. */
@@ -244,7 +250,8 @@ export default function AuthScreen() {
   );
 }
 
-const s = StyleSheet.create({
+function createsStyles(colors: AppColors) {
+  return StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   scroll: {
     flexGrow: 1,
@@ -377,3 +384,4 @@ const s = StyleSheet.create({
     lineHeight: 18,
   },
 });
+}

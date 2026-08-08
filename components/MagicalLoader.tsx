@@ -1,21 +1,30 @@
-import React, { useEffect, useRef } from "react";
-import { View, Text, StyleSheet, Animated, Modal, Platform } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { View, StyleSheet, Animated, Modal, Platform } from "react-native";
 import { Loader2 } from "lucide-react-native";
-import colors from "@/constants/colors";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 const nativeDriver = Platform.OS !== "web";
+const MESSAGE_INTERVAL_MS = 2600;
 
 type MagicalLoaderProps = {
+  /** Single message (static). Ignored when `messages` has 2+ items. */
   text?: string;
+  /** Rotating status lines for longer waits. */
+  messages?: string[];
   fullScreen?: boolean;
   visible?: boolean;
 };
 
 export default function MagicalLoader({
   text,
+  messages,
   fullScreen = false,
   visible = true,
 }: MagicalLoaderProps) {
+  const styles = useThemedStyles(createstylesStyles);
+  const { colors } = useTheme();
   const rotation = useRef(new Animated.Value(0)).current;
   const pulse = useRef(new Animated.Value(1)).current;
   const ring1 = useRef(new Animated.Value(0)).current;
@@ -23,6 +32,42 @@ export default function MagicalLoader({
   const dot1 = useRef(new Animated.Value(0.3)).current;
   const dot2 = useRef(new Animated.Value(0.3)).current;
   const dot3 = useRef(new Animated.Value(0.3)).current;
+  const textFade = useRef(new Animated.Value(1)).current;
+
+  const lines = (messages?.filter(Boolean).length ?? 0) >= 2
+    ? messages!.filter(Boolean)
+    : text
+      ? [text]
+      : [];
+  const [msgIdx, setMsgIdx] = useState(0);
+  const displayText = lines[msgIdx] ?? lines[0] ?? "";
+
+  useEffect(() => {
+    if (!visible) {
+      setMsgIdx(0);
+      textFade.setValue(1);
+      return;
+    }
+    if (lines.length < 2) return;
+
+    const id = setInterval(() => {
+      Animated.timing(textFade, {
+        toValue: 0,
+        duration: 180,
+        useNativeDriver: nativeDriver,
+      }).start(({ finished }) => {
+        if (!finished) return;
+        setMsgIdx((i) => (i + 1) % lines.length);
+        Animated.timing(textFade, {
+          toValue: 1,
+          duration: 280,
+          useNativeDriver: nativeDriver,
+        }).start();
+      });
+    }, MESSAGE_INTERVAL_MS);
+
+    return () => clearInterval(id);
+  }, [visible, lines.length]);
 
   useEffect(() => {
     if (!visible) return;
@@ -98,9 +143,11 @@ export default function MagicalLoader({
         </View>
       </View>
 
-      {text && (
+      {!!displayText && (
         <View style={styles.textArea}>
-          <Text style={styles.text}>{text}</Text>
+          <Animated.Text style={[styles.text, { opacity: textFade }]}>
+            {displayText}
+          </Animated.Text>
           <View style={styles.dots}>
             <Animated.View style={[styles.dot, { opacity: dot1 }]} />
             <Animated.View style={[styles.dot, { opacity: dot2 }]} />
@@ -112,8 +159,9 @@ export default function MagicalLoader({
   );
 
   if (fullScreen) {
+    if (!visible) return null;
     return (
-      <Modal transparent visible={visible} animationType="fade">
+      <Modal transparent visible animationType="fade" statusBarTranslucent>
         <View style={styles.overlay}>{content}</View>
       </Modal>
     );
@@ -122,7 +170,8 @@ export default function MagicalLoader({
   return visible ? content : null;
 }
 
-const styles = StyleSheet.create({
+function createstylesStyles(colors: AppColors) {
+  return StyleSheet.create({
   overlay: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.88)",
@@ -183,6 +232,8 @@ const styles = StyleSheet.create({
   textArea: {
     alignItems: "center",
     gap: 14,
+    minHeight: 72,
+    justifyContent: "flex-start",
   },
   text: {
     fontSize: 17,
@@ -190,6 +241,7 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     textAlign: "center",
     paddingHorizontal: 32,
+    lineHeight: 24,
   },
   dots: {
     flexDirection: "row",
@@ -202,3 +254,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
   },
 });
+}

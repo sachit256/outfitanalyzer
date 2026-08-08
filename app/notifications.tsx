@@ -13,9 +13,13 @@ import ScreenHeader from "@/components/ScreenHeader";
 import NotificationCard from "@/components/notifications/NotificationCard";
 import NotificationEmpty from "@/components/notifications/NotificationEmpty";
 import BannerAdSlot from "@/components/ads/BannerAdSlot";
-import colors from "@/constants/colors";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 function SectionHeader({ label }: { label: string }) {
+  const s = useThemedStyles(createsStyles);
+  const { colors } = useTheme();
   return (
     <View style={s.sectionHeader}>
       <View style={s.sectionLine} />
@@ -30,6 +34,8 @@ type ListItem =
   | { _type: "notif"; data: SmartNotification };
 
 export default function NotificationsScreen() {
+  const s = useThemedStyles(createsStyles);
+  const { colors } = useTheme();
   const { notifications, unreadCount, loading, lastSeenAt, refresh, markAllSeen } =
     useNotifications();
   const { handleCardPress, handleDismiss, executeCTA } = useNotificationActions();
@@ -120,7 +126,8 @@ export default function NotificationsScreen() {
   );
 }
 
-const s = StyleSheet.create({
+function createsStyles(colors: AppColors) {
+  return StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   markAllBtn: {
     flexDirection: "row", alignItems: "center", gap: 5,
@@ -136,3 +143,4 @@ const s = StyleSheet.create({
   sectionLine: { flex: 1, height: 1, backgroundColor: colors.separator },
   sectionLabel: { fontSize: 10, fontWeight: "700", color: colors.textMuted, letterSpacing: 2 },
 });
+}

@@ -6,18 +6,18 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import * as MediaLibrary from "expo-media-library";
-import * as FileSystem from "expo-file-system";
+import * as FileSystem from "expo-file-system/legacy";
 import { useFocusEffect } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   Crown, Image as ImageIcon, Camera, ExternalLink,
-  Tag, RotateCcw, ShoppingBag, Star, User, CheckCircle2,
-  AlertCircle, ChevronDown, ChevronUp, Palette, Ruler, Download,
-  ClipboardList, Layers, Shirt, ScanFace, Loader2, Lightbulb, TrendingUp, Sparkles,
+  RotateCcw, ShoppingBag, Star, User, CheckCircle2,
+  AlertCircle, ChevronDown, Palette, Ruler, Download,
+  ClipboardList, Layers, Shirt, ScanFace, Loader2, TrendingUp, Sparkles,
 } from "lucide-react-native";
 import { useMutation } from "@tanstack/react-query";
 import { generateObject } from "@rork-ai/toolkit-sdk";
-import { requestImageEdit } from "@/lib/imageEdit";
+import { requestImageEdit, IDENTITY_LOCK_RULES, WEAR_RULES } from "@/lib/imageEdit";
 import { stripRorkWatermark } from "@/lib/rorkWatermark";
 import { z } from "zod";
 import ScreenHeader from "@/components/ScreenHeader";
@@ -27,7 +27,6 @@ import PremiumPaywallModal from "@/components/PremiumPaywallModal";
 import { useAiCredits } from "@/context/CreditsContext";
 import { useMaybeShowInterstitial } from "@/lib/ads/useMaybeShowInterstitial";
 import { interstitialAdService } from "@/lib/ads/InterstitialAdService";
-import colors from "@/constants/colors";
 import { loadStylePreferences, buildPrefsPromptSnippet, StylePreferences, DEFAULT_PREFS } from "@/lib/stylePreferences";
 import {
   ensureCameraPermission,
@@ -36,10 +35,21 @@ import {
 } from "@/lib/mediaPermissions";
 import { useProfile } from "@/context/ProfileContext";
 import { RETAILERS, googleShoppingUrl } from "@/lib/retailers";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 const { width } = Dimensions.get("window");
 const ND = Platform.OS !== "web";
 const COMP_W = width - 32; // tryOnCard has marginHorizontal:16
+
+const CELEB_LOADER_MESSAGES = [
+  "Reading the celebrity outfit…",
+  "Pinning silhouettes & colours…",
+  "Hunting affordable dupes…",
+  "Checking Myntra & Ajio matches…",
+  "Almost ready — styling the look…",
+];
 
 /** Empty-state hero — same geometry as Wardrobe / Analyze (clipped emblem + pulse). */
 const EMP_EMBLEM = 152;
@@ -72,8 +82,8 @@ const tryOnSchema = z.object({
   compatibility_score: z.number().min(1).max(10),
   verdict: z.string(),
   overall_vibe_on_you: z.string(),
-  what_works: z.array(z.string()),
-  what_to_adjust: z.array(z.string()),
+  what_works: z.array(z.string()).max(3),
+  what_to_adjust: z.array(z.string()).max(3),
   color_compatibility: z.string(),
   fit_advice: z.string(),
   confidence_boost: z.string(),
@@ -84,14 +94,19 @@ type TryOnResult = z.infer<typeof tryOnSchema>;
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-function getPriceColor(range: string) {
+function shortPriceLabel(range: string): string {
+  const head = range.split(":")[0]?.trim();
+  return head || range;
+}
+
+function getPriceColor(range: string, colors: AppColors) {
   const lo = range.toLowerCase();
   if (lo.includes("budget")) return colors.success;
   if (lo.includes("luxury") || lo.includes("designer") || lo.includes("premium")) return colors.primary;
   return colors.warning;
 }
 
-function colorFromName(c: string): string {
+function colorFromName(c: string, colors: AppColors): string {
   const lo = c.toLowerCase();
   if (lo.includes("black")) return "#2a2a2a";
   if (lo.includes("white")) return "#e8e8e8";
@@ -155,9 +170,11 @@ async function toBase64(uri: string): Promise<string> {
 // ── Sparkle flow animation ────────────────────────────────────────────────────
 
 const SPARK_CHARS = ["✦", "✧", "★", "✦", "·", "✧", "✦", "✦"];
-const SPARK_COLORS = [colors.primary, "#E8D090", "rgba(255,255,255,0.85)", colors.primary];
 
 function SparkleFlow({ active }: { active: boolean }) {
+  const shop = useThemedStyles(createshopStyles);
+  const { colors } = useTheme();
+  const sparkColors = [colors.primary, "#E8D090", "rgba(255,255,255,0.85)", colors.primary];
   const NUM = 16;
   const particles = useRef(
     Array.from({ length: NUM }, (_, i) => ({
@@ -204,7 +221,7 @@ function SparkleFlow({ active }: { active: boolean }) {
               top: `${p.topPct}%` as any,
               left: 0,
               fontSize: p.fontSize,
-              color: SPARK_COLORS[p.colorIdx],
+              color: sparkColors[p.colorIdx],
               opacity,
               transform: [{ translateX }, { scale }],
               textShadow: `0 0 10px ${colors.primary}`,
@@ -231,28 +248,195 @@ function SparkleFlow({ active }: { active: boolean }) {
   );
 }
 
+type CelebItem = CelebResult["items"][number];
+
+/** Compact shop list — tap a row to reveal store links (matches Results shopping density). */
+function ShopLookPanel({ items }: { items: CelebItem[] }) {
+  const shop = useThemedStyles(createshopStyles);
+  const { colors } = useTheme();
+  const [openIdx, setOpenIdx] = useState<number | null>(0);
+
+  return (
+    <View style={shop.wrap}>
+      <View style={shop.header}>
+        <ShoppingBag size={13} color={colors.primary} strokeWidth={2} />
+        <Text style={shop.headerTitle}>SHOP THE LOOK</Text>
+        <View style={shop.countPill}>
+          <Text style={shop.countTxt}>{items.length}</Text>
+        </View>
+      </View>
+
+      {items.map((item, i) => {
+        const open = openIdx === i;
+        const priceColor = getPriceColor(item.price_range, colors);
+        return (
+          <View key={i} style={[shop.row, i < items.length - 1 && shop.rowBorder]}>
+            <TouchableOpacity
+              style={shop.rowMain}
+              onPress={() => setOpenIdx(open ? null : i)}
+              activeOpacity={0.75}
+            >
+              <View style={shop.num}>
+                <Text style={shop.numTxt}>{i + 1}</Text>
+              </View>
+              <View style={shop.info}>
+                <Text style={shop.name} numberOfLines={1}>{item.name}</Text>
+                <View style={shop.meta}>
+                  <View style={[shop.colorDot, { backgroundColor: colorFromName(item.color, colors) }]} />
+                  <Text style={shop.metaTxt} numberOfLines={1}>{item.color}</Text>
+                  <Text style={shop.metaDot}>·</Text>
+                  <Text style={[shop.priceTxt, { color: priceColor }]} numberOfLines={1}>
+                    {shortPriceLabel(item.price_range)}
+                  </Text>
+                </View>
+              </View>
+              <View style={[shop.chevron, open && shop.chevronOpen]}>
+                <ChevronDown size={16} color={colors.textMuted} strokeWidth={2} />
+              </View>
+            </TouchableOpacity>
+
+            {open && (
+              <View style={shop.stores}>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={shop.storesRow}>
+                  {RETAILERS.map((r) => (
+                    <TouchableOpacity
+                      key={r.name}
+                      style={shop.storePill}
+                      onPress={() => Linking.openURL(r.url(item.search_query))}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={shop.storeTxt}>{r.name}</Text>
+                      <ExternalLink size={9} color={colors.textMuted} strokeWidth={2} />
+                    </TouchableOpacity>
+                  ))}
+                  <TouchableOpacity
+                    style={[shop.storePill, shop.storePillPrimary]}
+                    onPress={() => Linking.openURL(googleShoppingUrl(item.search_query))}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={[shop.storeTxt, { color: colors.primary }]}>All Stores</Text>
+                    <ExternalLink size={9} color={colors.primary} strokeWidth={2} />
+                  </TouchableOpacity>
+                </ScrollView>
+              </View>
+            )}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function createshopStyles(colors: AppColors) {
+  return StyleSheet.create({
+  wrap: {
+    marginHorizontal: 16,
+    marginTop: 4,
+    backgroundColor: colors.card,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderColor: colors.primary + "44",
+    overflow: "hidden",
+  },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.separator,
+  },
+  headerTitle: {
+    flex: 1,
+    fontSize: 11,
+    fontWeight: "800" as const,
+    color: colors.textMuted,
+    letterSpacing: 2,
+  },
+  countPill: {
+    minWidth: 22,
+    height: 22,
+    borderRadius: 11,
+    paddingHorizontal: 7,
+    backgroundColor: colors.primary + "22",
+    borderWidth: 1,
+    borderColor: colors.primary + "55",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  countTxt: { fontSize: 11, fontWeight: "800" as const, color: colors.primary },
+  row: { paddingBottom: 0 },
+  rowBorder: { borderBottomWidth: 1, borderBottomColor: colors.separator },
+  rowMain: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  num: {
+    width: 26,
+    height: 26,
+    borderRadius: 8,
+    backgroundColor: colors.primary + "18",
+    borderWidth: 1,
+    borderColor: colors.primary + "40",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  numTxt: { fontSize: 12, fontWeight: "800" as const, color: colors.primary },
+  info: { flex: 1, gap: 3, minWidth: 0 },
+  name: { fontSize: 14, fontWeight: "700" as const, color: colors.textPrimary },
+  meta: { flexDirection: "row", alignItems: "center", gap: 5 },
+  colorDot: { width: 8, height: 8, borderRadius: 4, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)" },
+  metaTxt: { fontSize: 11, color: colors.textMuted, textTransform: "capitalize" as const, flexShrink: 1 },
+  metaDot: { fontSize: 11, color: colors.textMuted, opacity: 0.5 },
+  priceTxt: { fontSize: 11, fontWeight: "700" as const },
+  chevron: { opacity: 0.7 },
+  chevronOpen: { transform: [{ rotate: "180deg" }] },
+  stores: { paddingBottom: 12, paddingLeft: 52, paddingRight: 14 },
+  storesRow: { gap: 8, paddingRight: 8 },
+  storePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    backgroundColor: colors.surface,
+  },
+  storePillPrimary: {
+    borderColor: colors.primary + "55",
+    backgroundColor: colors.primary + "15",
+  },
+  storeTxt: { fontSize: 12, fontWeight: "700" as const, color: colors.textSecondary },
+});
+}
 // ── Collapsible analytics section ──────────────────────────────────────────
 
 function AnalyticsAccordion({ result, scoreAnim }: { result: TryOnResult; scoreAnim: Animated.Value }) {
+  const acc = useThemedStyles(createaccStyles);
+  const { colors } = useTheme();
   const [open, setOpen] = useState(false);
-  const heightAnim = useRef(new Animated.Value(0)).current;
   const rotateAnim = useRef(new Animated.Value(0)).current;
 
   const toggle = () => {
-    const toValue = open ? 0 : 1;
-    Animated.parallel([
-      Animated.spring(heightAnim, { toValue, useNativeDriver: false, speed: 20, bounciness: 4 }),
-      Animated.timing(rotateAnim, { toValue, duration: 250, useNativeDriver: ND }),
-    ]).start();
-    setOpen(!open);
+    const next = !open;
+    Animated.timing(rotateAnim, { toValue: next ? 1 : 0, duration: 220, useNativeDriver: ND }).start();
+    setOpen(next);
   };
 
-  const maxH = heightAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 900] });
   const rotate = rotateAnim.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "180deg"] });
-
   const score = result.compatibility_score;
   const scoreColor = score >= 8 ? colors.success : score >= 6 ? colors.warning : colors.accent;
   const scoreWidth = scoreAnim.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] });
+
+  // Keep copy scannable — long model answers get truncated in UI.
+  const works = result.what_works.slice(0, 2);
+  const tweaks = result.what_to_adjust.slice(0, 2);
 
   return (
     <View style={acc.wrapper}>
@@ -269,121 +453,132 @@ function AnalyticsAccordion({ result, scoreAnim }: { result: TryOnResult; scoreA
         </Animated.View>
       </TouchableOpacity>
 
-      <Animated.View style={[acc.body, { maxHeight: maxH, overflow: "hidden" }]}>
+      {open && (
         <View style={acc.bodyInner}>
-          {/* Verdict */}
           <View style={[acc.verdictBox, { borderColor: scoreColor + "44", backgroundColor: scoreColor + "0E" }]}>
-            <Text style={[acc.verdictTxt, { color: scoreColor }]}>{result.verdict}</Text>
+            <Text style={[acc.verdictTxt, { color: scoreColor }]} numberOfLines={2}>
+              {result.verdict}
+            </Text>
           </View>
 
-          {/* Score bar */}
           <View style={acc.scoreWrap}>
-            <View style={acc.scoreTopRow}>
-              <Text style={acc.scoreLabel}>COMPATIBILITY SCORE</Text>
-              <Text style={[acc.scoreVal, { color: scoreColor }]}>{score}/10</Text>
-            </View>
             <View style={acc.scoreTrack}>
               <Animated.View style={[acc.scoreFill, { width: scoreWidth, backgroundColor: scoreColor }]} />
             </View>
           </View>
 
-          {/* Overall vibe */}
-          <Text style={acc.vibeText}>{result.overall_vibe_on_you}</Text>
+          {!!result.overall_vibe_on_you && (
+            <Text style={acc.vibeText} numberOfLines={2}>{result.overall_vibe_on_you}</Text>
+          )}
 
-          {/* What works */}
-          <View style={acc.block}>
-            <View style={acc.blockHeader}>
-              <CheckCircle2 size={13} color={colors.success} strokeWidth={2} />
-              <Text style={acc.blockTitle}>WHAT WORKS ON YOU</Text>
-            </View>
-            {result.what_works.map((w, i) => (
-              <View key={i} style={acc.listRow}>
-                <View style={[acc.dot, { backgroundColor: colors.success }]} />
-                <Text style={acc.listTxt}>{w}</Text>
+          {works.length > 0 && (
+            <View style={acc.block}>
+              <View style={acc.blockHeader}>
+                <CheckCircle2 size={13} color={colors.success} strokeWidth={2} />
+                <Text style={acc.blockTitle}>WHAT WORKS</Text>
               </View>
-            ))}
-          </View>
+              {works.map((w, i) => (
+                <View key={i} style={acc.listRow}>
+                  <View style={[acc.dot, { backgroundColor: colors.success }]} />
+                  <Text style={acc.listTxt} numberOfLines={2}>{w}</Text>
+                </View>
+              ))}
+            </View>
+          )}
 
-          {/* Adjust */}
-          <View style={acc.block}>
-            <View style={acc.blockHeader}>
-              <AlertCircle size={13} color={colors.warning} strokeWidth={2} />
-              <Text style={acc.blockTitle}>STYLE IT YOUR WAY</Text>
-            </View>
-            {result.what_to_adjust.map((w, i) => (
-              <View key={i} style={acc.listRow}>
-                <View style={[acc.dot, { backgroundColor: colors.warning }]} />
-                <Text style={acc.listTxt}>{w}</Text>
+          {tweaks.length > 0 && (
+            <View style={acc.block}>
+              <View style={acc.blockHeader}>
+                <AlertCircle size={13} color={colors.warning} strokeWidth={2} />
+                <Text style={acc.blockTitle}>QUICK TWEAKS</Text>
               </View>
-            ))}
-          </View>
+              {tweaks.map((w, i) => (
+                <View key={i} style={acc.listRow}>
+                  <View style={[acc.dot, { backgroundColor: colors.warning }]} />
+                  <Text style={acc.listTxt} numberOfLines={2}>{w}</Text>
+                </View>
+              ))}
+            </View>
+          )}
 
-          {/* Color + Fit */}
-          <View style={acc.twoCol}>
-            <View style={[acc.colCard, { flex: 1 }]}>
-              <View style={acc.colHeader}>
-                <Palette size={11} color={colors.primary} strokeWidth={2} />
-                <Text style={acc.colTitle}>COLOUR</Text>
-              </View>
-              <Text style={acc.colTxt}>{result.color_compatibility}</Text>
+          <View style={acc.metaRow}>
+            <View style={acc.metaChip}>
+              <Palette size={11} color={colors.primary} strokeWidth={2} />
+              <Text style={acc.metaTxt} numberOfLines={2}>{result.color_compatibility}</Text>
             </View>
-            <View style={[acc.colCard, { flex: 1 }]}>
-              <View style={acc.colHeader}>
-                <Ruler size={11} color={colors.primary} strokeWidth={2} />
-                <Text style={acc.colTitle}>FIT</Text>
-              </View>
-              <Text style={acc.colTxt}>{result.fit_advice}</Text>
+            <View style={acc.metaChip}>
+              <Ruler size={11} color={colors.primary} strokeWidth={2} />
+              <Text style={acc.metaTxt} numberOfLines={2}>{result.fit_advice}</Text>
             </View>
           </View>
 
-          {/* Boost */}
-          <View style={acc.boostBox}>
-            <TrendingUp size={12} color={colors.primary} strokeWidth={2} />
-            <Text style={acc.boostTxt}>{result.confidence_boost}</Text>
-          </View>
+          {!!result.confidence_boost && (
+            <View style={acc.boostBox}>
+              <TrendingUp size={12} color={colors.primary} strokeWidth={2} />
+              <Text style={acc.boostTxt} numberOfLines={2}>{result.confidence_boost}</Text>
+            </View>
+          )}
         </View>
-      </Animated.View>
+      )}
     </View>
   );
 }
 
-const acc = StyleSheet.create({
+function createaccStyles(colors: AppColors) {
+  return StyleSheet.create({
   wrapper: { marginTop: 12, borderTopWidth: 1, borderTopColor: colors.separator },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 14 },
-  headerLeft: { flexDirection: "row", alignItems: "center", gap: 8 },
+  headerLeft: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 },
   headerTitle: { fontSize: 11, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2 },
   scorePill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, borderWidth: 1 },
   scorePillTxt: { fontSize: 11, fontWeight: "800" as const },
-  body: {},
-  bodyInner: { padding: 14, paddingTop: 0, gap: 14 },
-  verdictBox: { borderWidth: 1, borderRadius: 12, padding: 12 },
-  verdictTxt: { fontSize: 14, fontWeight: "700" as const, textAlign: "center", lineHeight: 21 },
-  scoreWrap: { gap: 8 },
-  scoreTopRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  scoreLabel: { fontSize: 10, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2 },
-  scoreVal: { fontSize: 15, fontWeight: "800" as const },
-  scoreTrack: { height: 5, backgroundColor: colors.surface, borderRadius: 3, overflow: "hidden" },
+  bodyInner: { paddingHorizontal: 14, paddingBottom: 14, gap: 10 },
+  verdictBox: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
+  verdictTxt: { fontSize: 13, fontWeight: "700" as const, textAlign: "center", lineHeight: 19 },
+  scoreWrap: { gap: 0 },
+  scoreTrack: { height: 4, backgroundColor: colors.surface, borderRadius: 3, overflow: "hidden" },
   scoreFill: { height: "100%", borderRadius: 3 },
-  vibeText: { fontSize: 13, color: colors.textSecondary, lineHeight: 21 },
-  block: { gap: 8 },
+  vibeText: { fontSize: 12, color: colors.textSecondary, lineHeight: 18 },
+  block: { gap: 6 },
   blockHeader: { flexDirection: "row", alignItems: "center", gap: 7 },
   blockTitle: { fontSize: 10, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2 },
   listRow: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
-  dot: { width: 5, height: 5, borderRadius: 3, marginTop: 8, flexShrink: 0 },
-  listTxt: { fontSize: 13, color: colors.textSecondary, lineHeight: 20, flex: 1 },
-  twoCol: { flexDirection: "row", gap: 10 },
-  colCard: { backgroundColor: colors.surface, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: colors.cardBorder, gap: 6 },
-  colHeader: { flexDirection: "row", alignItems: "center", gap: 6 },
-  colTitle: { fontSize: 10, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2 },
-  colTxt: { fontSize: 12, color: colors.textSecondary, lineHeight: 18 },
-  boostBox: { flexDirection: "row", alignItems: "flex-start", gap: 8, backgroundColor: colors.primary + "0F", borderRadius: 12, padding: 12, borderWidth: 1, borderColor: colors.primary + "33" },
-  boostTxt: { fontSize: 13, color: colors.primary, lineHeight: 19, flex: 1, fontStyle: "italic" as const },
+  dot: { width: 5, height: 5, borderRadius: 3, marginTop: 6, flexShrink: 0 },
+  listTxt: { fontSize: 12, color: colors.textSecondary, lineHeight: 18, flex: 1 },
+  metaRow: { gap: 8 },
+  metaChip: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    backgroundColor: colors.surface,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+  },
+  metaTxt: { flex: 1, fontSize: 12, color: colors.textSecondary, lineHeight: 17 },
+  boostBox: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    backgroundColor: colors.primary + "0F",
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: colors.primary + "33",
+  },
+  boostTxt: { fontSize: 12, color: colors.primary, lineHeight: 17, flex: 1, fontStyle: "italic" as const },
 });
-
+}
 // ── Main Component ────────────────────────────────────────────────────────────
 
 export default function CelebrityScreen() {
+  const s = useThemedStyles(createsStyles);
+  const { colors } = useTheme();
   const [photo, setPhoto] = useState<string | null>(null);
+  const [celebAspect, setCelebAspect] = useState(3 / 4); // width / height — updated from real photo
   const [result, setResult] = useState<CelebResult | null>(null);
   const { profilePhoto: myPhoto, setProfilePhoto: setMyPhoto } = useProfile();
   const [tryOnResult, setTryOnResult] = useState<TryOnResult | null>(null);
@@ -415,6 +610,21 @@ export default function CelebrityScreen() {
   useFocusEffect(useCallback(() => {
     loadStylePreferences().then((p) => { prefsRef.current = p; });
   }, []));
+
+  // Size the hero to the photo's real aspect so head/feet aren't cropped.
+  useEffect(() => {
+    if (!photo) {
+      setCelebAspect(3 / 4);
+      return;
+    }
+    Image.getSize(
+      photo,
+      (w, h) => {
+        if (w > 0 && h > 0) setCelebAspect(w / h);
+      },
+      () => setCelebAspect(3 / 4),
+    );
+  }, [photo]);
 
   useEffect(() => {
     Animated.loop(Animated.sequence([
@@ -454,15 +664,21 @@ export default function CelebrityScreen() {
           role: "user", content: [
             { type: "image", image: base64 },
             { type: "text", text:
-              "This is a celebrity or influencer outfit photo. Analyse the OUTFIT IN THIS PHOTO (do NOT generalise — describe what you actually see).\n\n" +
+              "This is a celebrity or influencer outfit photo. Analyse ONLY the OUTFIT IN THIS PHOTO — be literal to what you see. Do NOT invent a typical ethnic silhouette if the photo shows something else.\n\n" +
+              "CRITICAL GARMENT ACCURACY:\n" +
+              "- Name each piece by what is actually visible: length, coverage, cut.\n" +
+              "- If a top covers the midriff / stomach and hangs to hip or mid-thigh, it is a TUNIC / KURTA / LONG BLOUSE — NEVER call it a choli, crop top, or bralette.\n" +
+              "- Only use 'choli' or 'crop top' if the midriff is clearly bare in the photo.\n" +
+              "- State hem length relative to the body (e.g. 'ends mid-thigh', 'high-waist', 'floor-length').\n" +
+              "- Match colors, embroidery, fabric sheen, straps, neckline, and layering (dupatta drape) exactly as shown.\n\n" +
               "Return JSON with:\n" +
               "1) look_name — creative 2-4 word name.\n" +
               "2) vibe — 2-3 words (e.g. 'Street Luxe', 'Red Carpet Glam').\n" +
               "3) style_era — e.g. '2020s Minimalism'.\n" +
-              "4) overall_aesthetic — 2-3 sentences.\n" +
+              "4) overall_aesthetic — 2-3 sentences describing THIS photo's silhouette and coverage.\n" +
               "5) items — 4-6 entries, one per visible clothing piece or accessory. For EACH item:\n" +
-              "   • name — concise, e.g. 'Cropped Faux-Leather Jacket'.\n" +
-              "   • description — fabric, cut, detail, fit, length.\n" +
+              "   • name — concise and length-accurate, e.g. 'Mid-Thigh Spaghetti-Strap Kurta' not 'Choli'.\n" +
+              "   • description — fabric, cut, neckline, sleeve/strap, FIT, LENGTH/HEM, midriff covered or not, embroidery.\n" +
               "   • color — single dominant colour from the photo (e.g. 'black', 'ivory', 'olive').\n" +
               "   • price_range — Indian Rupees (₹) with a category label. Use ONLY these tiers and INR ranges that reflect Indian retail (Myntra/Ajio/Amazon.in/Flipkart):\n" +
               "       - 'Budget: ₹500–₹1,500'\n" +
@@ -470,7 +686,7 @@ export default function CelebrityScreen() {
               "       - 'Premium: ₹4,000–₹10,000'\n" +
               "       - 'Designer: ₹10,000+'\n" +
               "     Pick the tier that matches a realistic AFFORDABLE dupe a person could buy in India today.\n" +
-              "   • search_query — 4-7 lowercase words, NO punctuation, NO brand names, NO words like 'buy/shop/cheap/india/online'. Order: [color] [key detail] [fabric/style] [garment type] [optional fit/length]. Example: 'black cropped faux leather biker jacket'. The query MUST be specific enough that Myntra/Amazon India returns visually similar pieces in the first row.\n" +
+              "   • search_query — 4-7 lowercase words, NO punctuation, NO brand names, NO words like 'buy/shop/cheap/india/online'. Order: [color] [key detail] [fabric/style] [garment type] [length]. Example: 'lavender embroidered spaghetti strap mid thigh kurta'. Query MUST match THIS photo's silhouette.\n" +
               "   • dupe_tip — one short sentence naming a category or store hint (e.g. 'Look under Myntra's Roadster or H&M for the same silhouette under ₹2,000').\n" +
               "6) styling_notes — how to pull the whole look together.\n\n" +
               "Rules: prices in ₹ INR ONLY. Search queries describe THIS outfit's pieces (match the photo, not generic items)."
@@ -483,41 +699,106 @@ export default function CelebrityScreen() {
     onSuccess: (data) => { setResult(data); setTryOnResult(null); },
   });
 
-  // ── Try-on (image generation + text analysis in parallel)
+  // ── Try-on (exact celebrity outfit on you + optional text analysis)
   const tryOnMutation = useMutation({
     mutationFn: async ({ celebBase64, myBase64 }: { celebBase64: string; myBase64: string }) => {
       interstitialAdService.beginGeneration();
-      const outfitItems = result?.items ?? [];
-      const outfitDesc = outfitItems.map(it => `${it.name} (${it.color}): ${it.description}`).join("; ");
 
-      const editPrompt = `ABSOLUTE PRIORITY: The person's face must remain 100% IDENTICAL. DO NOT change facial features, skin tone, or face structure in ANY way.
+      // Dual-image ONLY — do NOT pass Shop/analysis item names (e.g. mislabeled "choli").
+      // Those text labels were overriding the celebrity photo and changing silhouettes.
+      const dualPrompt =
+        `${IDENTITY_LOCK_RULES}\n\n${WEAR_RULES}\n\n` +
+        `VIRTUAL TRY-ON / GARMENT SWAP — two images:\n` +
+        `IMAGE 1 (outfit donor): celebrity photo. Copy ONLY clothing + accessories. Ignore their face, body, hair, skin, pose identity.\n` +
+        `IMAGE 2 (wearer): keep this person's face, hair, skin, body proportions, pose, and background 100% unchanged.\n\n` +
+        `TASK: Put IMAGE 1's exact outfit onto IMAGE 2 as a faithful virtual try-on.\n\n` +
+        `SILHOUETTE LOCK (most important — failures here are unacceptable):\n` +
+        `- Match every garment's LENGTH and BODY COVERAGE from IMAGE 1 using body landmarks (bust, waist, hip, mid-thigh, knee, ankle).\n` +
+        `- If IMAGE 1's top covers the midriff / stomach, IMAGE 2 must also have the midriff COVERED — never convert a long tunic/kurta/blouse into a crop top or choli.\n` +
+        `- If IMAGE 1's top ends at mid-thigh, IMAGE 2's top must end at mid-thigh (same relative hem).\n` +
+        `- Do not shorten, crop, raise hems, or "modernize" into a trendier cut.\n` +
+        `- Do not swap garment categories (tunic≠choli, kurta≠crop, sharara≠palazzo reinvented differently).\n\n` +
+        `COPY EXACTLY FROM IMAGE 1:\n` +
+        `- neckline, straps/sleeves, cut, fabric sheen, color, pattern, embroidery placement, embellishments\n` +
+        `- bottoms silhouette and length, dupatta/scarf drape and side\n` +
+        `- layering order and which skin is exposed vs covered\n\n` +
+        `FORBIDDEN: similar looks, ethnic-wear stereotypes, reinterpretation, color swaps, simplifying embroidery, inventing a different top length.`;
 
-Dress this person in this complete celebrity-inspired outfit: ${outfitDesc}.
+      let imageUri: string;
+      try {
+        imageUri = await requestImageEdit(dualPrompt, [
+          { type: "image", image: celebBase64 },
+          { type: "image", image: myBase64 },
+        ]);
+      } catch (dualErr) {
+        if (__DEV__) console.warn("[Celebrity] dual-image try-on failed, describing photo for single fallback:", dualErr);
+        // Fresh visual description — never reuse possibly-wrong Shop item names.
+        const described = await generateObject({
+          messages: [{
+            role: "user",
+            content: [
+              { type: "image", image: celebBase64 },
+              {
+                type: "text",
+                text:
+                  "Describe ONLY the clothing in this photo for a virtual try-on. Be literal.\n" +
+                  "Include: each garment type, exact length/hem vs body, whether midriff is covered, neckline, straps, colors, embroidery, bottoms, dupatta drape.\n" +
+                  "NEVER call a midriff-covering long top a choli or crop top. One dense paragraph.",
+              },
+            ],
+          }],
+          schema: z.object({ description: z.string() }),
+        });
+        const singlePrompt =
+          `${IDENTITY_LOCK_RULES}\n\n${WEAR_RULES}\n\n` +
+          `Dress this person in this EXACT outfit (no reinterpretation, no shortening tops into crops):\n` +
+          `${described.description}`;
+        imageUri = await requestImageEdit(singlePrompt, [{ type: "image", image: myBase64 }]);
+      }
 
-Apply ONLY the described clothing and accessories. Do not alter the person's face, hair (unless the outfit includes a specific hairstyle), or body proportions. The person must look exactly the same from the neck up.
-
-RULES: Zero face modifications. Only change outfit and accessories as described.`;
-
-      const [imageUri, analysis] = await Promise.all([
-        requestImageEdit(editPrompt, [{ type: "image", image: myBase64 }]),
-        generateObject({
+      let analysis: TryOnResult | null = null;
+      try {
+        analysis = await generateObject({
           messages: [{
             role: "user", content: [
               { type: "image", image: celebBase64 },
               { type: "image", image: myBase64 },
-              { type: "text", text: `TWO photos are shown. FIRST = celebrity outfit. SECOND = the person who wants to wear it. Analyze how this outfit looks on this specific person without changing their face. Consider their body type, skin tone, hair, face shape. Provide: 1) compatibility_score 1-10, 2) A bold one-sentence verdict, 3) overall_vibe_on_you (2 sentences of how they'd look), 4) what_works (3 specifics), 5) what_to_adjust (2-3 tweaks for their features), 6) color_compatibility (how outfit colors work with their complexion), 7) fit_advice (tailored to their build), 8) confidence_boost (encouraging closing statement).${buildPrefsPromptSnippet(prefsRef.current)}` },
+              { type: "text", text: `TWO photos are shown. FIRST = celebrity outfit. SECOND = the person who wants to wear it. Give a SHORT style fit analysis (mobile UI — keep every field brief).\n` +
+                `1) compatibility_score 1-10\n` +
+                `2) verdict — one short sentence\n` +
+                `3) overall_vibe_on_you — max 20 words\n` +
+                `4) what_works — exactly 2 bullets, each max 12 words\n` +
+                `5) what_to_adjust — exactly 2 bullets, each max 12 words\n` +
+                `6) color_compatibility — one short clause (max 18 words)\n` +
+                `7) fit_advice — one short clause (max 18 words)\n` +
+                `8) confidence_boost — one short encouraging line (max 16 words)\n` +
+                `No essays. No filler.${buildPrefsPromptSnippet(prefsRef.current)}` },
             ]
           }],
           schema: tryOnSchema,
-        }),
-      ]);
+        });
+      } catch (analysisErr) {
+        if (__DEV__) console.warn("[Celebrity] try-on analysis failed:", analysisErr);
+      }
 
       return { imageUri, analysis };
     },
     onSuccess: ({ imageUri, analysis }) => {
+      if (__DEV__) {
+        console.log("[Celebrity] try-on ready", {
+          kind: imageUri?.startsWith("data:") ? "data" : imageUri?.startsWith("file:") ? "file" : "other",
+          len: imageUri?.length ?? 0,
+          hasAnalysis: !!analysis,
+        });
+      }
       setTryOnImage(imageUri);
-      setTryOnResult(analysis);
-      animateScore(analysis.compatibility_score);
+      setShowAfter(true);
+      if (analysis) {
+        setTryOnResult(analysis);
+        animateScore(analysis.compatibility_score);
+      } else {
+        setTryOnResult(null);
+      }
       interstitialAdService.endGeneration();
       commitGenerationCredit();
       void maybeShowInterstitial("celebrity_look");
@@ -567,8 +848,8 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
         setTryOnResult(null);
         setTryOnImage(null);
         tryOnMutation.reset();
-        const { saveProfilePhoto: savePhoto } = await import("@/supabase/photoStorage");
-        await savePhoto(uri);
+        const { saveUserPhoto } = await import("@/supabase");
+        await saveUserPhoto("avatar", uri);
       }
     } finally {
       if (useCamera) interstitialAdService.setBlocked("camera", false);
@@ -600,9 +881,18 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
         document.body.removeChild(link);
       } else {
         if (!(await ensureSaveToGalleryPermission())) return;
-        const fileUri = `${FileSystem.cacheDirectory}celebrity_look_${Date.now()}.jpg`;
-        const base64Data = cleanUri.startsWith("data:") ? cleanUri.split(",")[1] : cleanUri;
-        await FileSystem.writeAsStringAsync(fileUri, base64Data, { encoding: FileSystem.EncodingType.Base64 });
+        let fileUri = cleanUri;
+        if (cleanUri.startsWith("data:")) {
+          fileUri = `${FileSystem.cacheDirectory}celebrity_look_${Date.now()}.jpg`;
+          await FileSystem.writeAsStringAsync(fileUri, cleanUri.split(",")[1], {
+            encoding: FileSystem.EncodingType.Base64,
+          });
+        } else if (!cleanUri.startsWith("file:")) {
+          // https / content URI — download to cache first
+          fileUri = `${FileSystem.cacheDirectory}celebrity_look_${Date.now()}.jpg`;
+          const dl = await FileSystem.downloadAsync(cleanUri, fileUri);
+          fileUri = dl.uri;
+        }
         await MediaLibrary.saveToLibraryAsync(fileUri);
         Alert.alert("Saved!", "AI look saved to your photo library.");
       }
@@ -721,9 +1011,9 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
       {result && photo && (
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.resultsContent}>
 
-          {/* Celebrity photo — full image, no cropping */}
-          <View style={s.celebPhotoWrap}>
-            <Image source={{ uri: photo }} style={s.celebPhoto} resizeMode="cover" />
+          {/* Celebrity photo — full frame, no crop */}
+          <View style={[s.celebPhotoWrap, { aspectRatio: celebAspect, height: undefined }]}>
+            <Image source={{ uri: photo }} style={s.celebPhoto} resizeMode="contain" />
             <View style={s.photoOverlay}>
               <View style={s.lookBadge}>
                 <Crown size={13} color={colors.bg} strokeWidth={2} />
@@ -750,36 +1040,48 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
             <View style={s.tryOnCard}>
               {/* ── COMPARISON: two photos side by side ── */}
               <View style={s.compRow}>
-                {/* Celebrity slot */}
-                <View style={s.compSlot}>
-                  <Image source={{ uri: photo }} style={s.compImg} resizeMode="cover" />
+                {/* Celebrity slot — fixed width so both sides stay equal */}
+                <View style={[s.compSlot, { width: COMP_SLOT_W }]}>
+                  <Image source={{ uri: photo }} style={StyleSheet.absoluteFillObject} resizeMode="cover" />
                   <View style={s.compLabel}>
                     <Crown size={10} color={colors.primary} strokeWidth={2} />
                     <Text style={s.compLabelTxt}>Celebrity</Text>
                   </View>
                 </View>
 
-                {/* Divider — pulses gold during generation */}
+                {/* Visible center divider rail */}
                 <View style={[s.compDivider, tryOnMutation.isPending && s.compDividerActive]}>
-                  <View style={[s.compDividerLine, tryOnMutation.isPending && { backgroundColor: colors.primary + "70" }]} />
-                  <View style={[s.compArrowCircle, tryOnMutation.isPending && { backgroundColor: colors.primary + "44", borderColor: colors.primary }]}>
+                  <View style={[s.compDividerLine, tryOnMutation.isPending && s.compDividerLineActive]} />
+                  <View style={[s.compSeamBadge, tryOnMutation.isPending && s.compSeamBadgeActive]}>
                     {tryOnMutation.isPending
-                      ? <Loader2 size={13} color={colors.primary} strokeWidth={2} />
-                      : <Text style={s.compArrowTxt}>→</Text>
-                    }
+                      ? <Loader2 size={15} color={colors.primary} strokeWidth={2.5} />
+                      : <Text style={s.compArrowTxt}>→</Text>}
                   </View>
-                  <View style={[s.compDividerLine, tryOnMutation.isPending && { backgroundColor: colors.primary + "70" }]} />
+                  <View style={[s.compDividerLine, tryOnMutation.isPending && s.compDividerLineActive]} />
                 </View>
 
-                {/* You slot — before / after toggle once AI result arrives */}
-                <View style={s.compSlot}>
+                {/* You slot — same fixed width as celebrity */}
+                <View style={[s.compSlot, { width: COMP_SLOT_W }]}>
                   {tryOnImage ? (
                     /* ── After result: tappable toggle ── */
-                    <TouchableOpacity style={{ flex: 1 }} onPress={() => setShowAfter(p => !p)} activeOpacity={0.85}>
+                    <TouchableOpacity
+                      style={s.compSlotPress}
+                      onPress={() => setShowAfter((p) => !p)}
+                      activeOpacity={0.85}
+                    >
                       <Image
                         source={{ uri: showAfter ? tryOnImage : myPhoto! }}
-                        style={s.compImg}
-                        resizeMode={showAfter ? "contain" : "cover"}
+                        style={StyleSheet.absoluteFillObject}
+                        resizeMode="cover"
+                        onError={(e) => {
+                          if (__DEV__) {
+                            console.warn(
+                              "[Celebrity] try-on Image failed",
+                              showAfter ? tryOnImage?.slice(0, 64) : myPhoto?.slice(0, 64),
+                              e.nativeEvent?.error,
+                            );
+                          }
+                        }}
                       />
                       {/* Before / After label */}
                       <View style={[s.compLabel, showAfter ? s.compLabelAfter : s.compLabelBefore]}>
@@ -809,7 +1111,7 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
                     <>
                       <Image
                         source={{ uri: myPhoto }}
-                        style={[s.compImg, tryOnMutation.isPending && { opacity: 0.28 }]}
+                        style={[StyleSheet.absoluteFillObject, tryOnMutation.isPending && { opacity: 0.28 }]}
                         resizeMode="cover"
                       />
                       {/* Blur/dim overlay during generation */}
@@ -906,58 +1208,19 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
 
           {/* ── SHOP THE LOOK ───────────────────────────── */}
           <View style={s.section}>
-            <View style={[s.rowLabel, { paddingHorizontal: 16, marginBottom: 10 }]}>
-              <ShoppingBag size={13} color={colors.primary} strokeWidth={2} />
-              <Text style={s.labelTxt}>SHOP THE LOOK · {result.items.length} ITEMS</Text>
-            </View>
-            {result.items.map((item, i) => (
-              <View key={i} style={s.itemCard}>
-                <View style={s.itemHeader}>
-                  <View style={s.itemNum}><Text style={s.itemNumTxt}>{i + 1}</Text></View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.itemName}>{item.name}</Text>
-                    <View style={s.itemMeta}>
-                      <View style={[s.colorDot, { backgroundColor: colorFromName(item.color) }]} />
-                      <Text style={s.itemColor}>{item.color}</Text>
-                    </View>
-                  </View>
-                  <View style={[s.priceTag, { borderColor: getPriceColor(item.price_range) + "55", backgroundColor: getPriceColor(item.price_range) + "12" }]}>
-                    <Tag size={9} color={getPriceColor(item.price_range)} strokeWidth={2} />
-                    <Text style={[s.priceTxt, { color: getPriceColor(item.price_range) }]}>{item.price_range}</Text>
-                  </View>
-                </View>
-                <Text style={s.itemDesc}>{item.description}</Text>
-                <View style={s.dupeTip}>
-                  <Lightbulb size={11} color={colors.primary} strokeWidth={2} />
-                  <Text style={s.dupeTipTxt}>{item.dupe_tip}</Text>
-                </View>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 4 }}>
-                  {RETAILERS.map((r) => (
-                    <TouchableOpacity key={r.name} style={s.pill2} onPress={() => Linking.openURL(r.url(item.search_query))}>
-                      <Text style={s.pill2Txt}>{r.name}</Text>
-                      <ExternalLink size={9} color={colors.textMuted} strokeWidth={2} />
-                    </TouchableOpacity>
-                  ))}
-                  <TouchableOpacity
-                    style={[s.pill2, { borderColor: colors.primary + "55", backgroundColor: colors.primary + "15" }]}
-                    onPress={() => Linking.openURL(googleShoppingUrl(item.search_query))}
-                  >
-                    <Text style={[s.pill2Txt, { color: colors.primary }]}>All Stores</Text>
-                    <ExternalLink size={9} color={colors.primary} strokeWidth={2} />
-                  </TouchableOpacity>
-                </ScrollView>
-              </View>
-            ))}
+            <ShopLookPanel items={result.items} />
           </View>
 
-          {/* Styling notes */}
-          <View style={s.card}>
-            <View style={s.rowLabel}>
-              <Star size={13} color={colors.primary} strokeWidth={2} />
-              <Text style={s.labelTxt}>STYLIST NOTES</Text>
+          {/* Styling notes — one tight card */}
+          {!!result.styling_notes && (
+            <View style={s.notesCard}>
+              <View style={s.rowLabel}>
+                <Star size={13} color={colors.primary} strokeWidth={2} />
+                <Text style={s.labelTxt}>STYLIST TIP</Text>
+              </View>
+              <Text style={s.notesTxt} numberOfLines={3}>{result.styling_notes}</Text>
             </View>
-            <Text style={s.aestheticTxt}>{result.styling_notes}</Text>
-          </View>
+          )}
 
           <View style={s.bottomRow}>
             <TouchableOpacity style={s.bottomBtn} onPress={() => pickCelebPhoto(false)}>
@@ -990,17 +1253,24 @@ RULES: Zero face modifications. Only change outfit and accessories as described.
         onSuccess={() => setShowPaywall(false)}
       />
 
-      <MagicalLoader text="Identifying celebrity look & finding dupes..." fullScreen visible={mutation.isPending} />
+      <MagicalLoader
+        messages={CELEB_LOADER_MESSAGES}
+        fullScreen
+        visible={mutation.isPending}
+      />
     </SafeAreaView>
   );
 }
 
 // ── Styles ────────────────────────────────────────────────────────────────────
 
-const CELEB_H = width * 1.3;
 const COMP_H = Math.round(width * 0.72);
+/** Fixed equal halves + visible center rail (fixes left image stealing width). */
+const COMP_DIVIDER_W = 36;
+const COMP_SLOT_W = Math.floor((COMP_W - COMP_DIVIDER_W) / 2);
 
-const s = StyleSheet.create({
+function createsStyles(colors: AppColors) {
+  return StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   resetBtn: { width: 34, height: 34, borderRadius: 10, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, alignItems: "center", justifyContent: "center" },
   creditBanner: {
@@ -1106,10 +1376,10 @@ const s = StyleSheet.create({
   analyzingOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.bg, opacity: 0.55 },
 
   // Results
-  resultsContent: { paddingBottom: 40 },
+  resultsContent: { paddingBottom: 120 },
 
-  // Celebrity photo — contain, full image shown
-  celebPhotoWrap: { width, height: CELEB_H, backgroundColor: "#0a0a0a", position: "relative" },
+  // Celebrity photo — height comes from aspectRatio of the real image
+  celebPhotoWrap: { width, backgroundColor: colors.imagePlaceholder, position: "relative", overflow: "hidden" },
   celebPhoto: { width: "100%", height: "100%" },
   photoOverlay: { position: "absolute", bottom: 14, left: 14, right: 14, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" },
   lookBadge: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.primary, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 22, maxWidth: "68%" },
@@ -1121,6 +1391,17 @@ const s = StyleSheet.create({
 
   // Shared
   card: { marginHorizontal: 16, marginTop: 14, backgroundColor: colors.card, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.cardBorder, gap: 10 },
+  notesCard: {
+    marginHorizontal: 16,
+    marginTop: 14,
+    backgroundColor: colors.card,
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    gap: 8,
+  },
+  notesTxt: { fontSize: 13, color: colors.textSecondary, lineHeight: 19 },
   section: { marginTop: 20 },
   rowLabel: { flexDirection: "row", alignItems: "center", gap: 8 },
   labelTxt: { fontSize: 11, fontWeight: "800" as const, color: colors.textMuted, letterSpacing: 2 },
@@ -1131,8 +1412,21 @@ const s = StyleSheet.create({
   tryOnCard: { marginHorizontal: 16, marginTop: 12, backgroundColor: colors.card, borderRadius: 18, borderWidth: 1.5, borderColor: colors.primary + "44", overflow: "hidden" },
 
   // Comparison row
-  compRow: { flexDirection: "row", height: COMP_H, position: "relative" },
-  compSlot: { flex: 1, overflow: "hidden", backgroundColor: "#111", alignItems: "center", justifyContent: "center" },
+  compRow: {
+    flexDirection: "row",
+    height: COMP_H,
+    width: COMP_W,
+    alignSelf: "center",
+    position: "relative",
+    overflow: "hidden",
+  },
+  compSlot: {
+    height: COMP_H,
+    overflow: "hidden",
+    backgroundColor: "#111",
+    position: "relative",
+  },
+  compSlotPress: { ...StyleSheet.absoluteFillObject },
   compImg: { width: "100%", height: "100%" },
   compLabel: { position: "absolute", bottom: 0, left: 0, right: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, backgroundColor: "rgba(0,0,0,0.72)", paddingVertical: 7 },
   compLabelAfter: { backgroundColor: colors.primary + "CC" },
@@ -1143,11 +1437,50 @@ const s = StyleSheet.create({
   compEmptyHint: { fontSize: 11, color: colors.textMuted, opacity: 0.6 },
   changeBtn: { position: "absolute", top: 8, right: 8, backgroundColor: "rgba(0,0,0,0.78)", paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8, borderWidth: 1, borderColor: colors.cardBorder },
   changeBtnTxt: { fontSize: 10, fontWeight: "700" as const, color: colors.textSecondary },
-  compDivider: { width: 28, alignItems: "center", justifyContent: "center", backgroundColor: colors.bg, gap: 6, zIndex: 2 },
-  compDividerActive: { backgroundColor: "#0d0a02" },
-  compDividerLine: { flex: 1, width: 1, backgroundColor: colors.separator },
-  compArrowCircle: { width: 26, height: 26, borderRadius: 13, backgroundColor: colors.primary + "22", borderWidth: 1, borderColor: colors.primary + "55", alignItems: "center", justifyContent: "center" },
-  compArrowTxt: { fontSize: 13, color: colors.primary, fontWeight: "700" as const },
+  compDivider: {
+    width: COMP_DIVIDER_W,
+    height: COMP_H,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.tabBar,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: colors.primary + "55",
+    zIndex: 3,
+  },
+  compDividerActive: {
+    backgroundColor: "#14100a",
+    borderColor: colors.primary,
+  },
+  compDividerLine: {
+    flex: 1,
+    width: 2,
+    backgroundColor: colors.primary + "CC",
+  },
+  compDividerLineActive: {
+    backgroundColor: colors.primary,
+  },
+  compSeamBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    marginVertical: 8,
+    backgroundColor: colors.card,
+    borderWidth: 2,
+    borderColor: colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: colors.primary,
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 5,
+  },
+  compSeamBadgeActive: {
+    backgroundColor: colors.primary + "28",
+    borderColor: colors.primary,
+  },
+  compArrowTxt: { fontSize: 16, color: colors.primary, fontWeight: "800" as const, marginTop: -1 },
   tapHint: { position: "absolute", top: 8, left: 0, right: 0, alignItems: "center" },
   tapHintTxt: { fontSize: 9, fontWeight: "600" as const, color: "rgba(255,255,255,0.55)", letterSpacing: 0.3 },
   dlBtn: { position: "absolute", top: 6, right: 6, width: 30, height: 30, borderRadius: 10, backgroundColor: "rgba(0,0,0,0.72)", borderWidth: 1, borderColor: "rgba(255,255,255,0.15)", alignItems: "center", justifyContent: "center" },
@@ -1170,22 +1503,6 @@ const s = StyleSheet.create({
   faceBadgeTxt: { fontSize: 10, fontWeight: "700" as const, color: colors.primary },
 
   // Items
-  itemCard: { marginHorizontal: 16, marginBottom: 12, backgroundColor: colors.card, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.cardBorder, gap: 10 },
-  itemHeader: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
-  itemNum: { width: 26, height: 26, borderRadius: 8, backgroundColor: colors.primary + "20", borderWidth: 1, borderColor: colors.primary + "44", alignItems: "center", justifyContent: "center" },
-  itemNumTxt: { fontSize: 12, fontWeight: "800" as const, color: colors.primary },
-  itemName: { fontSize: 15, fontWeight: "700" as const, color: colors.textPrimary, flex: 1 },
-  itemMeta: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 },
-  colorDot: { width: 11, height: 11, borderRadius: 6, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)" },
-  itemColor: { fontSize: 12, color: colors.textMuted },
-  priceTag: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 12, borderWidth: 1, marginLeft: "auto" as any },
-  priceTxt: { fontSize: 11, fontWeight: "700" as const },
-  itemDesc: { fontSize: 13, color: colors.textSecondary, lineHeight: 20 },
-  dupeTip: { flexDirection: "row", alignItems: "flex-start", gap: 7, backgroundColor: colors.primary + "0D", borderRadius: 10, padding: 10, borderWidth: 1, borderColor: colors.primary + "22" },
-  dupeTipTxt: { fontSize: 12, color: colors.primary, lineHeight: 18, flex: 1, fontStyle: "italic" as const },
-  pill2: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.surface, marginRight: 6 },
-  pill2Txt: { fontSize: 12, fontWeight: "700" as const, color: colors.textSecondary },
-
   bottomRow: { flexDirection: "row", gap: 10, marginHorizontal: 16, marginTop: 20, marginBottom: 8 },
   bottomBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: colors.primary, borderRadius: 14, paddingVertical: 15 },
   bottomBtnTxt: { fontSize: 14, fontWeight: "800" as const, color: colors.bg },
@@ -1198,3 +1515,4 @@ const s = StyleSheet.create({
   retryBtn: { marginTop: 8, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.cardBorder, borderRadius: 14, paddingHorizontal: 28, paddingVertical: 13 },
   retryTxt: { fontSize: 14, fontWeight: "700" as const, color: colors.textPrimary },
 });
+}

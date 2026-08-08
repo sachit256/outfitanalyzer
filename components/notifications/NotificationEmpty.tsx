@@ -1,9 +1,13 @@
 import React from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { Bell } from "lucide-react-native";
-import colors from "@/constants/colors";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 export default function NotificationEmpty() {
+  const s = useThemedStyles(createsStyles);
+  const { colors } = useTheme();
   return (
     <View style={s.center}>
       <View style={s.iconWrap}>
@@ -18,7 +22,8 @@ export default function NotificationEmpty() {
   );
 }
 
-const s = StyleSheet.create({
+function createsStyles(colors: AppColors) {
+  return StyleSheet.create({
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 40, gap: 14 },
   iconWrap: {
     width: 90, height: 90, borderRadius: 28,
@@ -29,3 +34,4 @@ const s = StyleSheet.create({
   title: { fontSize: 20, fontWeight: "800", color: colors.textPrimary, letterSpacing: -0.3 },
   sub: { fontSize: 14, color: colors.textMuted, textAlign: "center", lineHeight: 22 },
 });
+}

@@ -1,14 +1,15 @@
 import React from "react";
 import { Linking, Text, TouchableOpacity, View } from "react-native";
+import { useTheme } from "@/context/ThemeContext";
 import StackDocsScreen, { DocBullet, DocSection } from "@/components/StackDocsScreen";
 import {
   LegalInlineLink,
   PRIVACY_URL,
   TERMS_URL,
 } from "@/components/LegalWebLinks";
-import colors from "@/constants/colors";
 
 export default function TermsOfUseScreen() {
+  const { colors } = useTheme();
   return (
     <StackDocsScreen title="Terms of Use" subtitle="Licence · acceptable use · limitations" bannerPlacement="terms_of_use">
       <Text style={{ fontSize: 12, color: colors.textMuted, marginBottom: 8, lineHeight: 18 }}>

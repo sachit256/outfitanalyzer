@@ -3,9 +3,11 @@ import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from "react-nati
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ArrowLeft } from "lucide-react-native";
 import { router } from "expo-router";
-import colors from "@/constants/colors";
 import BannerAdSlot from "@/components/ads/BannerAdSlot";
 import type { BannerPlacement } from "@/lib/ads/config";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 type Props = {
   title: string;
@@ -19,6 +21,8 @@ type Props = {
  * Shared chrome for stack-mounted info screens (legal, FAQ) — matches notifications header pattern.
  */
 export default function StackDocsScreen({ title, subtitle, children, bannerPlacement }: Props) {
+  const s = useThemedStyles(createsStyles);
+  const { colors } = useTheme();
   return (
     <SafeAreaView style={s.container} edges={["top", "bottom"]}>
       <View style={s.header}>
@@ -54,6 +58,7 @@ export function DocSection({
   heading: string;
   children: string;
 }) {
+  const s = useThemedStyles(createsStyles);
   return (
     <View style={s.section}>
       <Text style={s.sectionHeading}>{heading}</Text>
@@ -63,6 +68,7 @@ export function DocSection({
 }
 
 export function DocBullet({ items }: { items: string[] }) {
+  const s = useThemedStyles(createsStyles);
   return (
     <View style={s.bulletBlock}>
       {items.map((line, i) => (
@@ -76,6 +82,7 @@ export function DocBullet({ items }: { items: string[] }) {
 }
 
 export function FAQItem({ question, answer }: { question: string; answer: string }) {
+  const s = useThemedStyles(createsStyles);
   return (
     <View style={s.faq}>
       <Text style={s.faqQ}>{question}</Text>
@@ -84,7 +91,8 @@ export function FAQItem({ question, answer }: { question: string; answer: string
   );
 }
 
-const s = StyleSheet.create({
+function createsStyles(colors: AppColors) {
+  return StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
 
   header: { backgroundColor: colors.bg, borderBottomWidth: 1, borderBottomColor: colors.separator, paddingBottom: 10 },
@@ -117,3 +125,4 @@ const s = StyleSheet.create({
   faqQ: { fontSize: 14, fontWeight: "700" as const, color: colors.textPrimary, marginBottom: 8, lineHeight: 20 },
   faqA: { fontSize: 13, color: colors.textMuted, lineHeight: 21 },
 });
+}

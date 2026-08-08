@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useCallback } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity,
-  Animated, StatusBar, Platform,
+  Animated, Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
@@ -9,13 +9,11 @@ import { useFocusEffect } from "@react-navigation/native";
 import * as ImagePicker from "expo-image-picker";
 import { Camera, Image as ImageIcon, Clock, Star, TrendingUp } from "lucide-react-native";
 import { useMutation } from "@tanstack/react-query";
-import { generateObject } from "@rork-ai/toolkit-sdk";
 import { z } from "zod";
 import OutfitAnalysisLoader from "@/components/OutfitAnalysisLoader";
 import ActionBar from "@/components/ActionBar";
 import ProfileAvatar from "@/components/ProfileAvatar";
 import AppIcon from "@/components/AppIcon";
-import colors from "@/constants/colors";
 import { loadStylePreferences, buildPrefsPromptSnippet, StylePreferences, DEFAULT_PREFS } from "@/lib/stylePreferences";
 import { useProfile } from "@/context/ProfileContext";
 import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/mediaPermissions";
@@ -23,6 +21,12 @@ import { saveAnalysisToCloud } from "@/supabase";
 import { appendStyleDnaEntry } from "@/lib/styleDna";
 import { useMaybeShowInterstitial } from "@/lib/ads/useMaybeShowInterstitial";
 import { interstitialAdService } from "@/lib/ads/InterstitialAdService";
+import { uriToDataUrl } from "@/lib/imageBase64";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
+
+const TOOLKIT_OBJECT_URL = "https://toolkit.rork.com/llm/object";
 
 const ND = Platform.OS !== "web";
 
@@ -56,13 +60,15 @@ const ICON_RING = 64;
 const ICON_SIZE = 52;
 
 export default function AnalyzeTab() {
+  const styles = useThemedStyles(createstylesStyles);
+  const { colors } = useTheme();
   const router = useRouter();
   const { action } = useLocalSearchParams<{ action?: string }>();
   const actionHandled = useRef(false);
   const maybeShowInterstitial = useMaybeShowInterstitial();
 
-  const { avatarPhoto, referencePhoto, initials: profileInitials } = useProfile();
-  const headerAvatarUri = avatarPhoto ?? referencePhoto;
+  const { avatarPhoto, initials: profileInitials } = useProfile();
+  const headerAvatarUri = avatarPhoto;
   const prefsRef = React.useRef<StylePreferences>({ ...DEFAULT_PREFS });
 
   useFocusEffect(useCallback(() => {
@@ -144,59 +150,47 @@ export default function AnalyzeTab() {
     ])).start();
   }, []);
 
-  const toBase64 = (uri: string): Promise<string> => {
-    if (uri.startsWith("data:")) return Promise.resolve(uri);
-    if (Platform.OS === "web") {
-      return new Promise((resolve, reject) => {
-        const img = new (window as any).Image();
-        img.crossOrigin = "anonymous";
-        img.onload = () => {
-          const canvas = document.createElement("canvas");
-          canvas.width = img.naturalWidth;
-          canvas.height = img.naturalHeight;
-          (canvas.getContext("2d") as CanvasRenderingContext2D).drawImage(img, 0, 0);
-          resolve(canvas.toDataURL("image/jpeg", 0.85));
-        };
-        img.onerror = reject;
-        img.src = uri;
-      });
-    }
-    return new Promise((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      xhr.responseType = "blob";
-      xhr.onload = () => {
-        const reader = new FileReader();
-        reader.onloadend = () => resolve(reader.result as string);
-        reader.onerror = reject;
-        reader.readAsDataURL(xhr.response);
-      };
-      xhr.onerror = () => reject(new Error("XHR failed"));
-      xhr.open("GET", uri);
-      xhr.send();
-    });
-  };
-
   const analysisMutation = useMutation({
     mutationFn: async ({ uri, base64Raw }: { uri: string; base64Raw?: string | null }) => {
       interstitialAdService.beginGeneration();
       const base64 = base64Raw
         ? `data:image/jpeg;base64,${base64Raw}`
-        : await toBase64(uri);
+        : await uriToDataUrl(uri);
       const prefsSnippet = buildPrefsPromptSnippet(prefsRef.current);
-      const analysis = await generateObject({
-        messages: [{ role: "user", content: [
-          { type: "image", image: base64 },
-          { type: "text", text:
-            `Analyse the OUTFIT IN THIS PHOTO (do not generalise — base every item on what you can actually see).\n\n` +
-            `Return JSON with: 1) overall_rating 1-10, 2) style_category, 3) 3-4 strengths, 4) 3-4 improvements, 5) color_analysis, 6) fit_analysis, 7) hairstyle assessment + 3-4 suggestions, 8) 3 alternative_looks, 9) 3 style_enhancements. Each enhancement needs: title, description, items (string[]), and 2-3 shopping_items.\n\n` +
-            `Each shopping_item must have:\n` +
-            ` - name: concise piece name (e.g. 'Black Cropped Faux-Leather Jacket').\n` +
-            ` - type: garment category (e.g. 'Outerwear', 'Footwear', 'Bag').\n` +
-            ` - search_query: 4-7 lowercase words, NO punctuation, NO brand names, NO words like 'buy/shop/cheap/india/online/for women'. Order: [color] [key detail] [fabric/style] [garment type] [optional fit/length]. Example: 'black faux leather biker jacket cropped'. The query must be specific enough that Indian retailers (Myntra, Ajio, Amazon.in, Flipkart) return visually similar pieces in the first row.\n\n` +
-            `Use Indian fashion trends as context. Be specific and constructive.${prefsSnippet}` },
-        ]}],
-        schema: analysisSchema,
+      const messages = [{ role: "user" as const, content: [
+        { type: "image" as const, image: base64 },
+        { type: "text" as const, text:
+          `Analyse the OUTFIT IN THIS PHOTO (do not generalise — base every item on what you can actually see).\n\n` +
+          `Return JSON with: 1) overall_rating 1-10, 2) style_category, 3) 3-4 strengths, 4) 3-4 improvements, 5) color_analysis, 6) fit_analysis, 7) hairstyle assessment + 3-4 suggestions, 8) 3 alternative_looks, 9) 3 style_enhancements. Each enhancement needs: title, description, items (string[]), and 2-3 shopping_items.\n\n` +
+          `Each shopping_item must have:\n` +
+          ` - name: concise piece name (e.g. 'Black Cropped Faux-Leather Jacket').\n` +
+          ` - type: garment category (e.g. 'Outerwear', 'Footwear', 'Bag').\n` +
+          ` - search_query: 4-7 lowercase words, NO punctuation, NO brand names, NO words like 'buy/shop/cheap/india/online/for women'. Order: [color] [key detail] [fabric/style] [garment type] [optional fit/length]. Example: 'black faux leather biker jacket cropped'. The query must be specific enough that Indian retailers (Myntra, Ajio, Amazon.in, Flipkart) return visually similar pieces in the first row.\n\n` +
+          `Use Indian fashion trends as context. Be specific and constructive.${prefsSnippet}` },
+      ]}];
+
+      // Call toolkit directly so we surface the real API error instead of
+      // Zod "expected object, received undefined" when vision returns 500.
+      const res = await fetch(TOOLKIT_OBJECT_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messages,
+          schema: z.toJSONSchema(analysisSchema),
+        }),
       });
+      const data = await res.json().catch(() => ({} as { object?: unknown; error?: string }));
+      if (!data?.object) {
+        const apiErr = typeof data?.error === "string" ? data.error : "";
+        if (__DEV__) {
+          console.warn("[Analyze] toolkit /llm/object failed:", res.status, apiErr || data);
+        }
+        if (res.status >= 500 || /internal server error/i.test(apiErr)) {
+          throw new Error("AI vision is temporarily unavailable. Please try again in a few minutes.");
+        }
+        throw new Error(apiErr || `Analysis failed (${res.status || "network"}). Please try again.`);
+      }
+      const analysis = analysisSchema.parse(data.object);
       return { analysis, imageUri: uri, base64 };
     },
     onSuccess: async (data) => {
@@ -261,7 +255,6 @@ export default function AnalyzeTab() {
 
   return (
     <SafeAreaView style={styles.container} edges={Platform.OS === "ios" ? ["top"] : []}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
       <Animated.View style={[styles.orb1, { transform: [{ translateX: orb1X }, { translateY: orb1Y }] }]} />
       <Animated.View style={[styles.orb2, { transform: [{ translateX: orb2X }, { translateY: orb2Y }] }]} />
       <Animated.View style={[styles.orb3, { transform: [{ translateX: orb1X }] }]} />
@@ -274,7 +267,7 @@ export default function AnalyzeTab() {
             uri={headerAvatarUri}
             initials={profileInitials}
             size={40}
-            onPress={() => router.navigate("/(tabs)/profile" as any)}
+            onPress={() => router.push("/account" as any)}
           />
         }
       />
@@ -354,7 +347,11 @@ export default function AnalyzeTab() {
           </View>
           {analysisMutation.isError && (
             <View style={styles.errorBox}>
-              <Text style={styles.errorText}>Analysis failed. Please try again.</Text>
+              <Text style={styles.errorText}>
+                {analysisMutation.error instanceof Error
+                  ? analysisMutation.error.message
+                  : "Analysis failed. Please try again."}
+              </Text>
             </View>
           )}
           <Text style={styles.privacyNote}>✦ Your photos are never stored</Text>
@@ -369,7 +366,8 @@ export default function AnalyzeTab() {
   );
 }
 
-const styles = StyleSheet.create({
+function createstylesStyles(colors: AppColors) {
+  return StyleSheet.create({
   container:       { flex: 1, backgroundColor: colors.bg },
   orb1:            { position: "absolute", width: 380, height: 380, borderRadius: 190, backgroundColor: colors.primary, opacity: 0.05, top: -120, left: -100 },
   orb2:            { position: "absolute", width: 300, height: 300, borderRadius: 150, backgroundColor: colors.accent,  opacity: 0.04, bottom: 80,  right: -80 },
@@ -439,3 +437,4 @@ const styles = StyleSheet.create({
   errorBox:        { backgroundColor: "#2A0A0A", borderRadius: 12, padding: 14, borderWidth: 1, borderColor: "#5C1A1A" },
   errorText:       { fontSize: 14, color: colors.accent, textAlign: "center" },
 });
+}

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, SafeAreaView,
-  Animated, StatusBar, Platform,
+  Animated, Platform,
 } from "react-native";
 import { useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
@@ -13,12 +13,15 @@ import OutfitAnalysisLoader from "@/components/OutfitAnalysisLoader";
 import BottomNav from "@/components/BottomNav";
 import AppIcon from "@/components/AppIcon";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import colors from "@/constants/colors";
 import { ensureCameraPermission, ensureMediaLibraryPermission } from "@/lib/mediaPermissions";
 import { saveAnalysisToCloud } from "@/supabase";
 import { appendStyleDnaEntry } from "@/lib/styleDna";
 import { useMaybeShowInterstitial } from "@/lib/ads/useMaybeShowInterstitial";
 import { interstitialAdService } from "@/lib/ads/InterstitialAdService";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import { ThemedStatusBarOverride } from "@/components/ThemedStatusBar";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 const ND = Platform.OS !== "web";
 
@@ -47,6 +50,8 @@ const STATS = [
 ];
 
 export default function LandingScreen() {
+  const styles = useThemedStyles(createstylesStyles);
+  const { colors } = useTheme();
   const router = useRouter();
   const maybeShowInterstitial = useMaybeShowInterstitial();
 
@@ -208,7 +213,7 @@ export default function LandingScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
+      <ThemedStatusBarOverride />
       <Animated.View style={[styles.orb1, { transform: [{ translateX: orb1X }, { translateY: orb1Y }] }]} />
       <Animated.View style={[styles.orb2, { transform: [{ translateX: orb2X }, { translateY: orb2Y }] }]} />
       <Animated.View style={[styles.orb3, { transform: [{ translateX: orb1X }] }]} />
@@ -310,7 +315,8 @@ export default function LandingScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+function createstylesStyles(colors: AppColors) {
+  return StyleSheet.create({
   container:       { flex: 1, backgroundColor: colors.bg },
   orb1:            { position: "absolute", width: 380, height: 380, borderRadius: 190, backgroundColor: colors.primary, opacity: 0.05, top: -120, left: -100 },
   orb2:            { position: "absolute", width: 300, height: 300, borderRadius: 150, backgroundColor: colors.accent,  opacity: 0.04, bottom: 80,  right: -80 },
@@ -355,3 +361,4 @@ const styles = StyleSheet.create({
   errorBox:        { backgroundColor: "#2A0A0A", borderRadius: 12, padding: 14, borderWidth: 1, borderColor: "#5C1A1A" },
   errorText:       { fontSize: 14, color: colors.accent, textAlign: "center" },
 });
+}

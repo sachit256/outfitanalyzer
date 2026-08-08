@@ -4,16 +4,18 @@ import {
 } from "react-native";
 import { router } from "expo-router";
 import {
-  Scissors, Crown, Shirt, ScanFace, Droplets, Palette, ImagePlus, ChevronRight,
+  Scissors, Crown, Shirt, ScanFace, Droplets, Palette, ImagePlus, ChevronRight, ScanSearch,
 } from "lucide-react-native";
 import ActionBar from "@/components/ActionBar";
 import NativeAdCard from "@/components/ads/NativeAdCard";
 import ReferencePhotoGuide from "@/components/ReferencePhotoGuide";
-import colors from "@/constants/colors";
 import { useProfile } from "@/context/ProfileContext";
 import { usePremium } from "@/context/PremiumContext";
 import { chunkWithNativeAds } from "@/lib/ads/nativeAds";
 import { useNativeAdsEnabled } from "@/lib/ads/useNativeAdsEnabled";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 type Tool = {
   id: string;
@@ -29,6 +31,7 @@ type Tool = {
 const TOOLS: Tool[] = [
   { id: "hair", title: "Hair Try-On", sub: "New cuts & styles on you", Icon: Scissors, route: "/studio/hair", freeTrial: true },
   { id: "outfit", title: "Outfit on You", sub: "Paste a link, see it on you", Icon: Shirt, route: "/studio/outfit", freeTrial: true },
+  { id: "scan-look", title: "Scan a Look", sub: "Import a look, try it on", Icon: ScanSearch, route: "/studio/scan-look", freeTrial: true },
   { id: "celeb", title: "Celebrity Look", sub: "Red carpet dupes", Icon: Crown, route: "/celebrity", freeTrial: true },
   { id: "facial", title: "Facial Report", sub: "Aesthetics breakdown", Icon: ScanFace, route: "/facial-report" },
   { id: "skin", title: "Skin Analysis", sub: "Texture & routine tips", Icon: Droplets, route: "/skin-analysis" },
@@ -36,6 +39,8 @@ const TOOLS: Tool[] = [
 ];
 
 export default function StudioScreen() {
+  const s = useThemedStyles(createsStyles);
+  const { colors } = useTheme();
   const { referencePhoto } = useProfile();
   const { isPremium } = usePremium();
   const showNativeAds = useNativeAdsEnabled();
@@ -48,7 +53,7 @@ export default function StudioScreen() {
     if (tool.locked) return;
     if (!tool.route) return;
     // Facial + Skin stay Premium; credit-gated tools are open to free users.
-    const creditsTools = new Set(["hair", "color", "outfit", "celeb"]);
+    const creditsTools = new Set(["hair", "color", "outfit", "celeb", "scan-look"]);
     if (!isPremium && !creditsTools.has(tool.id)) {
       router.push("/premium" as never);
       return;
@@ -98,7 +103,7 @@ export default function StudioScreen() {
       <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
         <TouchableOpacity
           style={s.refCard}
-          onPress={() => router.push("/(tabs)/profile" as never)}
+          onPress={() => router.push("/account" as never)}
           activeOpacity={0.85}
         >
           <View style={s.refThumb}>
@@ -109,9 +114,9 @@ export default function StudioScreen() {
             )}
           </View>
           <View style={s.refBody}>
-            <Text style={s.refKicker}>AI REFERENCE PHOTO</Text>
+            <Text style={s.refKicker}>PROFILE PHOTO</Text>
             <Text style={s.refTitle}>{referencePhoto ? "Photo ready" : "Add in Profile"}</Text>
-            <Text style={s.refSub}>Used for all Studio tools separate from your avatar</Text>
+            <Text style={s.refSub}>Used for identity and all Studio AI try-ons</Text>
           </View>
           <ChevronRight size={16} color={colors.textMuted} />
         </TouchableOpacity>
@@ -136,7 +141,8 @@ export default function StudioScreen() {
   );
 }
 
-const s = StyleSheet.create({
+function createsStyles(colors: AppColors) {
+  return StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   scroll: { padding: 16, paddingBottom: 32, gap: 14 },
   refCard: {
@@ -223,3 +229,4 @@ const s = StyleSheet.create({
   },
   trialTxt: { fontSize: 9, fontWeight: "800" as const, color: colors.success, letterSpacing: 0.6 },
 });
+}

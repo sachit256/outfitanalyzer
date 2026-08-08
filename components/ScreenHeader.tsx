@@ -5,7 +5,10 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArrowLeft } from "lucide-react-native";
 import { router } from "expo-router";
-import colors from "@/constants/colors";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
+import { ThemedStatusBarOverride } from "@/components/ThemedStatusBar";
 
 interface ScreenHeaderProps {
   /** Main title shown large under the app label. */
@@ -38,6 +41,8 @@ export default function ScreenHeader({
   onBack,
   dense,
 }: ScreenHeaderProps) {
+  const s = useThemedStyles(createsStyles);
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   // Own the status-bar inset so stack screens can use SafeAreaView edges={["bottom"]} only.
   const topPad = Math.max(insets.top, Platform.OS === "android" ? 8 : 0);
@@ -46,6 +51,7 @@ export default function ScreenHeader({
 
   return (
     <View style={[s.container, dense && s.containerDense, { paddingTop: topPad }]}>
+      <ThemedStatusBarOverride />
       <View style={[s.accent, dense && s.accentDense]} />
       <View style={s.row}>
         {!hideBack ? (
@@ -71,7 +77,8 @@ export default function ScreenHeader({
   );
 }
 
-const s = StyleSheet.create({
+function createsStyles(colors: AppColors) {
+  return StyleSheet.create({
   container: {
     backgroundColor: colors.bg,
     borderBottomWidth: 1,
@@ -130,3 +137,4 @@ const s = StyleSheet.create({
     marginLeft: 4,
   },
 });
+}

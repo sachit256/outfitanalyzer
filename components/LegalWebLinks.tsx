@@ -7,8 +7,10 @@ import {
   View,
 } from "react-native";
 import { ExternalLink } from "lucide-react-native";
-import colors from "@/constants/colors";
 import { PRODUCTION_SITE_URL } from "@/shared/site";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 export const PRIVACY_URL = `${PRODUCTION_SITE_URL}/privacy`;
 export const TERMS_URL = `${PRODUCTION_SITE_URL}/terms`;
@@ -19,6 +21,8 @@ type Props = {
 
 /** Opens the published Privacy / Terms pages on the marketing site. */
 export default function LegalWebLinks({ current }: Props) {
+  const s = useThemedStyles(createsStyles);
+  const { colors } = useTheme();
   return (
     <View style={s.row}>
       <TouchableOpacity
@@ -59,6 +63,7 @@ export function LegalInlineLink({
   href: string;
   children: string;
 }) {
+  const s = useThemedStyles(createsStyles);
   return (
     <Text style={s.inlineLink} onPress={() => Linking.openURL(href)}>
       {children}
@@ -66,7 +71,8 @@ export function LegalInlineLink({
   );
 }
 
-const s = StyleSheet.create({
+function createsStyles(colors: AppColors) {
+  return StyleSheet.create({
   row: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -104,3 +110,4 @@ const s = StyleSheet.create({
     textDecorationLine: "underline",
   },
 });
+}

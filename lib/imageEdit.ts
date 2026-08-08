@@ -29,6 +29,8 @@ export async function requestImageEdit(
   images: EditImageInput[],
   aspectRatio = "3:4",
 ): Promise<string> {
+  // Send originals to the toolkit — stripping inputs to file:// broke native
+  // edits (API expects data URLs) and could return a blank “after” image.
   const res = await fetch(IMAGE_EDIT_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -41,5 +43,10 @@ export async function requestImageEdit(
   const data = await res.json();
   if (!data?.image?.base64Data) throw new Error("Invalid image edit response");
   const rawUri = `data:${data.image.mimeType ?? "image/jpeg"};base64,${data.image.base64Data}`;
-  return stripRorkWatermark(rawUri);
+  // Strip the watermark Rork adds on the output — keep full frame as data URI.
+  try {
+    return await stripRorkWatermark(rawUri);
+  } catch {
+    return rawUri;
+  }
 }

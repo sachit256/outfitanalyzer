@@ -1,21 +1,25 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { Clock, AlertTriangle, Scale, Sparkles, CheckCircle2 } from "lucide-react-native";
-import colors from "@/constants/colors";
 import { FadeSlideIn, HeroSwap, PressScale } from "@/components/StudioMotion";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 import {
   computeWardrobeInsights,
   type WardrobeInsightItem,
   type WardrobeInsightType,
 } from "@/lib/wardrobeInsights";
 
-const INSIGHT_META: Record<WardrobeInsightType, { Icon: typeof Clock; accent: string; kicker: string }> = {
-  staleness: { Icon: Clock, accent: colors.primary, kicker: "OVERLOOKED PIECE" },
-  gap: { Icon: AlertTriangle, accent: colors.warning, kicker: "CLOSET GAP" },
-  balance: { Icon: Scale, accent: colors.purple, kicker: "CATEGORY BALANCE" },
-  growing: { Icon: Sparkles, accent: colors.primary, kicker: "GETTING STARTED" },
-  balanced: { Icon: CheckCircle2, accent: colors.success, kicker: "SOLID BALANCE" },
-};
+function insightMeta(colors: AppColors): Record<WardrobeInsightType, { Icon: typeof Clock; accent: string; kicker: string }> {
+  return {
+    staleness: { Icon: Clock, accent: colors.primary, kicker: "OVERLOOKED PIECE" },
+    gap: { Icon: AlertTriangle, accent: colors.warning, kicker: "CLOSET GAP" },
+    balance: { Icon: Scale, accent: colors.purple, kicker: "CATEGORY BALANCE" },
+    growing: { Icon: Sparkles, accent: colors.primary, kicker: "GETTING STARTED" },
+    balanced: { Icon: CheckCircle2, accent: colors.success, kicker: "SOLID BALANCE" },
+  };
+}
 
 type WardrobeIntelligenceCardProps = {
   items: WardrobeInsightItem[];
@@ -24,6 +28,9 @@ type WardrobeIntelligenceCardProps = {
 
 /** Compact rotating card surfacing one engaging, closet-specific observation at a time. */
 export function WardrobeIntelligenceCard({ items, autoAdvanceMs = 6000 }: WardrobeIntelligenceCardProps) {
+  const st = useThemedStyles(createstStyles);
+  const { colors } = useTheme();
+  const INSIGHT_META = useMemo(() => insightMeta(colors), [colors]);
   const insights = useMemo(() => computeWardrobeInsights(items), [items]);
   const [index, setIndex] = useState(0);
   const [restartTick, setRestartTick] = useState(0);
@@ -74,7 +81,8 @@ export function WardrobeIntelligenceCard({ items, autoAdvanceMs = 6000 }: Wardro
   );
 }
 
-const st = StyleSheet.create({
+function createstStyles(colors: AppColors) {
+  return StyleSheet.create({
   card: {
     flexDirection: "row",
     alignItems: "center",
@@ -100,3 +108,4 @@ const st = StyleSheet.create({
   dotsCol: { gap: 4, alignItems: "center" },
   dot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: colors.cardBorder },
 });
+}

@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Modal, StatusBar,
+  Modal, StatusBar, Platform,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { X, Check, SlidersHorizontal } from "lucide-react-native";
-import colors from "@/constants/colors";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import { ThemedStatusBarOverride } from "@/components/ThemedStatusBar";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 import {
   StylePreferences, DEFAULT_PREFS,
   STYLE_VIBES, COLOUR_OPTIONS, OCCASION_OPTIONS, BUDGET_OPTIONS, FIT_OPTIONS,
@@ -22,8 +25,15 @@ function toggle(arr: string[], val: string): string[] {
 }
 
 export default function StylePreferencesModal({ visible, onClose }: Props) {
+  const st = useThemedStyles(createstStyles);
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const [prefs, setPrefs] = useState<StylePreferences>({ ...DEFAULT_PREFS });
   const [saving, setSaving] = useState(false);
+
+  // Modal + statusBarTranslucent often reports 0 via SafeAreaView alone — pad explicitly.
+  const topPad = Math.max(insets.top, Platform.OS === "android" ? (StatusBar.currentHeight ?? 24) : 12);
+  const bottomPad = Math.max(insets.bottom, 12);
 
   useEffect(() => {
     if (visible) {
@@ -53,8 +63,8 @@ export default function StylePreferencesModal({ visible, onClose }: Props) {
 
   return (
     <Modal visible={visible} animationType="slide" statusBarTranslucent onRequestClose={onClose}>
-      <SafeAreaView style={st.root} edges={["top", "bottom"]}>
-        <StatusBar barStyle="light-content" />
+      <View style={[st.root, { paddingTop: topPad, paddingBottom: bottomPad }]}>
+        <ThemedStatusBarOverride />
 
         {/* ── Header ── */}
         <View style={st.header}>
@@ -196,12 +206,13 @@ export default function StylePreferencesModal({ visible, onClose }: Props) {
 
           <View style={{ height: 32 }} />
         </ScrollView>
-      </SafeAreaView>
+      </View>
     </Modal>
   );
 }
 
-const st = StyleSheet.create({
+function createstStyles(colors: AppColors) {
+  return StyleSheet.create({
   root:   { flex: 1, backgroundColor: colors.bg },
   scroll: { paddingHorizontal: 18, paddingTop: 8, gap: 6 },
 
@@ -242,3 +253,4 @@ const st = StyleSheet.create({
   bottomSave:    { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: colors.primary, borderRadius: 16, paddingVertical: 16, marginTop: 24 },
   bottomSaveTxt: { fontSize: 15, fontWeight: "800" as const, color: colors.bg, letterSpacing: 0.2 },
 });
+}

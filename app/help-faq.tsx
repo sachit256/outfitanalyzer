@@ -1,9 +1,10 @@
 import React from "react";
 import { Text } from "react-native";
+import { useTheme } from "@/context/ThemeContext";
 import StackDocsScreen, { FAQItem } from "@/components/StackDocsScreen";
-import colors from "@/constants/colors";
 
 export default function HelpFAQScreen() {
+  const { colors } = useTheme();
   return (
     <StackDocsScreen title="Help & FAQ" subtitle="Quick answers about StyleSense AI" bannerPlacement="help_faq">
       <Text style={{ fontSize: 12, color: colors.textMuted, marginBottom: 20, lineHeight: 18 }}>

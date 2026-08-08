@@ -1,13 +1,14 @@
 import React from "react";
 import { Linking, Text, TouchableOpacity } from "react-native";
+import { useTheme } from "@/context/ThemeContext";
 import StackDocsScreen, { DocBullet, DocSection } from "@/components/StackDocsScreen";
 import LegalWebLinks, {
   LegalInlineLink,
   TERMS_URL,
 } from "@/components/LegalWebLinks";
-import colors from "@/constants/colors";
 
 export default function PrivacyPolicyScreen() {
+  const { colors } = useTheme();
   return (
     <StackDocsScreen title="Privacy Policy" subtitle="How we handle your information" bannerPlacement="privacy_policy">
       {/* <LegalWebLinks current="privacy" /> */}

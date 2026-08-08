@@ -11,7 +11,6 @@ import { z } from "zod";
 import {
   Link2, Shirt, ImageOff, RotateCcw, Sparkles, Wand2, Crown,
 } from "lucide-react-native";
-import colors from "@/constants/colors";
 import { useProfile } from "@/context/ProfileContext";
 import { useAiCredits } from "@/context/CreditsContext";
 import ScreenHeader from "@/components/ScreenHeader";
@@ -26,6 +25,9 @@ import { loadStylePreferences, buildPrefsPromptSnippet, type StylePreferences } 
 import { loadStyleDnaHistory, type StyleDnaEntry } from "@/lib/styleDna";
 import { useMaybeShowInterstitial } from "@/lib/ads/useMaybeShowInterstitial";
 import { interstitialAdService } from "@/lib/ads/InterstitialAdService";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 const FACE_LOCK =
   `ABSOLUTE PRIORITY: The person's face must remain 100% IDENTICAL. ` +
@@ -122,6 +124,8 @@ async function describeStyleFit(
 }
 
 export default function OutfitFromUrlScreen() {
+  const s = useThemedStyles(createsStyles);
+  const { colors } = useTheme();
   const { referencePhoto } = useProfile();
   const {
     balance,
@@ -165,10 +169,22 @@ export default function OutfitFromUrlScreen() {
       setMyBase64(myB64);
 
       const [prefs, dna] = await Promise.all([loadStylePreferences(), loadStyleDnaHistory()]);
-      const [resultImg, fit] = await Promise.all([
-        generateOutfitOnYouFromBase64(outB64, myB64),
-        describeStyleFit(outB64, prefs, dna),
-      ]);
+      const resultImg = await generateOutfitOnYouFromBase64(outB64, myB64);
+      let fit: StyleFit;
+      try {
+        fit = await describeStyleFit(outB64, prefs, dna);
+      } catch (fitErr) {
+        console.warn("[OutfitURL] style fit failed:", fitErr);
+        fit = {
+          headline: "A look worth trying",
+          description:
+            "Your try-on is ready above. We couldn't generate a personalized write-up this time — regenerate for another take.",
+          why_it_works: [
+            "The try-on image shows how this outfit sits on you",
+            "Compare colors and silhouette with looks you already love",
+          ],
+        };
+      }
       return { resultImg, fit };
     },
     onSuccess: onLookSuccess,
@@ -184,10 +200,22 @@ export default function OutfitFromUrlScreen() {
     mutationFn: async () => {
       interstitialAdService.beginGeneration();
       const [prefs, dna] = await Promise.all([loadStylePreferences(), loadStyleDnaHistory()]);
-      const [resultImg, fit] = await Promise.all([
-        generateOutfitOnYouFromBase64(outfitBase64!, myBase64!),
-        describeStyleFit(outfitBase64!, prefs, dna),
-      ]);
+      const resultImg = await generateOutfitOnYouFromBase64(outfitBase64!, myBase64!);
+      let fit: StyleFit;
+      try {
+        fit = await describeStyleFit(outfitBase64!, prefs, dna);
+      } catch (fitErr) {
+        console.warn("[OutfitURL] style fit failed:", fitErr);
+        fit = {
+          headline: "A look worth trying",
+          description:
+            "Your try-on is ready above. We couldn't generate a personalized write-up this time — regenerate for another take.",
+          why_it_works: [
+            "The try-on image shows how this outfit sits on you",
+            "Compare colors and silhouette with looks you already love",
+          ],
+        };
+      }
       return { resultImg, fit };
     },
     onSuccess: onLookSuccess,
@@ -311,7 +339,7 @@ export default function OutfitFromUrlScreen() {
                   {[
                     { n: "1", t: "Paste any outfit link", d: "From Pinterest, Instagram, a blog, or a store page" },
                     { n: "2", t: "AI reads the photo", d: "Finds the outfit picture, even on regular web pages" },
-                    { n: "3", t: "See it on you", d: "Generated using your Profile reference photo, face untouched" },
+                    { n: "3", t: "See it on you", d: "Generated using your Profile photo, face untouched" },
                   ].map((step) => (
                     <View key={step.n} style={s.howRow}>
                       <View style={s.howNum}><Text style={s.howNumTxt}>{step.n}</Text></View>
@@ -389,7 +417,8 @@ export default function OutfitFromUrlScreen() {
   );
 }
 
-const s = StyleSheet.create({
+function createsStyles(colors: AppColors) {
+  return StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   resetBtn: {
     width: 34, height: 34, borderRadius: 10,
@@ -480,3 +509,4 @@ const s = StyleSheet.create({
   },
   tryAnotherTxt: { fontSize: 13, fontWeight: "700" as const, color: colors.textSecondary },
 });
+}

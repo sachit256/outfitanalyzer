@@ -11,7 +11,6 @@ import {
   StyleSheet,
   ScrollView,
   SafeAreaView,
-  StatusBar,
   TouchableOpacity,
   Animated,
   Platform,
@@ -50,13 +49,12 @@ import {
   ChevronRight,
 } from "lucide-react-native";
 import * as ImagePicker from "expo-image-picker";
-import { generateObject } from "@rork-ai/toolkit-sdk";
+import { generateObject, generateText } from "@rork-ai/toolkit-sdk";
 import { z } from "zod";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import ActionBar from "@/components/ActionBar";
 import { WardrobeIntelligenceCard } from "@/components/WardrobeIntelligence";
 import { useProfile } from "@/context/ProfileContext";
-import colors from "@/constants/colors";
 import PremiumPaywallModal from "@/components/PremiumPaywallModal";
 import ReferencePhotoGuide from "@/components/ReferencePhotoGuide";
 import NativeAdCard from "@/components/ads/NativeAdCard";
@@ -89,6 +87,9 @@ import {
 } from "@/lib/stylePreferences";
 import { uriToDataUrl } from "@/lib/imageBase64";
 import { requestImageEdit } from "@/lib/imageEdit";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 const ND = Platform.OS !== "web";
 const { width } = Dimensions.get("window");
@@ -133,15 +134,140 @@ type DetectedItem = {
 
 // ── Schemas ───────────────────────────────────────────────────────────────────
 
+const WARDROBE_SCAN_CATEGORIES = [
+  "Tops", "Bottoms", "Dresses", "Outerwear", "Shoes", "Accessories",
+] as const;
+
+type WardrobeScanCategory = (typeof WARDROBE_SCAN_CATEGORIES)[number];
+
+/** Loose schema — models often return "Shirt" / "Top" instead of "Tops"; we normalize after. */
 const scanSchema = z.object({
   items: z.array(z.object({
     name:        z.string(),
-    category:    z.enum(["Tops", "Bottoms", "Dresses", "Outerwear", "Shoes", "Accessories"]),
+    category:    z.string(),
     color:       z.string(),
     style:       z.string(),
     description: z.string(),
-  })).min(1).max(8),
+  })).min(1).max(12),
 });
+
+function normalizeScanCategory(raw: string): WardrobeScanCategory {
+  const s = raw.trim().toLowerCase();
+  for (const cat of WARDROBE_SCAN_CATEGORIES) {
+    if (s === cat.toLowerCase()) return cat;
+  }
+  if (/\b(shirt|blouse|tee|t-shirt|top|sweater|hoodie|knit|polo|tank|camisole|turtleneck|jumper|cardigan|henley|linen)\b/.test(s)) {
+    return "Tops";
+  }
+  if (/\b(pant|trouser|jean|short|skirt|bottom|chino|legging|jogger|cargo)\b/.test(s)) {
+    return "Bottoms";
+  }
+  if (/\b(dress|gown|romper|jumpsuit)\b/.test(s)) return "Dresses";
+  if (/\b(jacket|coat|blazer|parka|vest|outerwear|windbreaker|bomber)\b/.test(s)) {
+    return "Outerwear";
+  }
+  if (/\b(shoe|sneaker|boot|sandal|loafer|heel|footwear)\b/.test(s)) return "Shoes";
+  if (/\b(bag|belt|hat|scarf|watch|jewelry|jewellery|accessory|cap|sock)\b/.test(s)) {
+    return "Accessories";
+  }
+  return "Tops";
+}
+
+function normalizeDetectedItems(
+  items: z.infer<typeof scanSchema>["items"],
+): DetectedItem[] {
+  const out: DetectedItem[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    const name = item.name.trim();
+    const color = item.color.trim();
+    if (!name) continue;
+    const category = normalizeScanCategory(item.category || name);
+    const key = `${name.toLowerCase()}|${color.toLowerCase()}|${category}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      name,
+      category,
+      color: color || "Unknown",
+      style: (item.style || "Casual").trim() || "Casual",
+      description: (item.description || "").trim() || `${color} ${name}`.trim(),
+    });
+  }
+  return out;
+}
+
+const SCAN_PROMPT_PRIMARY =
+  `You are inventorying a wardrobe photo for a clothing app.\n\n` +
+  `Handle these common cases well:\n` +
+  `1) A neat STACK of folded shirts/sweaters — each visible color layer is a SEPARATE item, even if only a cuff, placket, button strip, or edge is showing.\n` +
+  `2) A pile / heap of mixed clothes.\n` +
+  `3) A single flat-lay or hanging garment.\n\n` +
+  `Rules:\n` +
+  `- Prefer listing every distinct color layer over returning nothing.\n` +
+  `- Never return an empty list if any fabric or garment is visible.\n` +
+  `- For folded stacks: name by color + type (e.g. "Maroon Linen Shirt", "White Linen Shirt", "Sage Green Shirt").\n` +
+  `- category MUST be exactly one of: Tops, Bottoms, Dresses, Outerwear, Shoes, Accessories.\n` +
+  `- Folded button-up / linen / oxford / casual shirts are almost always Tops.\n` +
+  `- style: Casual, Formal, Sporty, Smart Casual, or Evening.\n` +
+  `- description: one short sentence with a distinguishing detail (weave, button, stripe, etc.).\n` +
+  `- Return up to 12 items.`;
+
+const SCAN_PROMPT_RETRY =
+  `Look again carefully. This image likely shows folded clothing stacked by color.\n` +
+  `Count each differently colored layer from top to bottom as its own Tops item.\n` +
+  `Example names: "Burgundy Linen Shirt", "White Linen Shirt", "Beige Linen Shirt".\n` +
+  `You MUST return at least one item if any clothing fabric is visible.\n` +
+  `category must be one of: Tops, Bottoms, Dresses, Outerwear, Shoes, Accessories.`;
+
+/**
+ * Ultra-simple fallback for stacked garments when richer JSON responses fail.
+ * Keep fields tiny so the model is less likely to wrap output in prose.
+ */
+const simpleStackScanSchema = z.object({
+  items: z.array(z.object({
+    color: z.string(),
+    type: z.string(),
+  })).min(1).max(12),
+});
+
+function normalizeSimpleStackItems(
+  items: z.infer<typeof simpleStackScanSchema>["items"],
+): DetectedItem[] {
+  return normalizeDetectedItems(
+    items.map((item) => {
+      const color = item.color.trim() || "Unknown";
+      const type = item.type.trim() || "Shirt";
+      const normalizedType = /\b(sweater|hoodie|knit|cardigan|jumper)\b/i.test(type)
+        ? type
+        : "Shirt";
+      return {
+        name: `${color} ${normalizedType}`.trim(),
+        category: "Tops",
+        color,
+        style: "Casual",
+        description: `Folded ${normalizedType.toLowerCase()} in ${color.toLowerCase()}.`,
+      };
+    }),
+  );
+}
+
+function extractFirstJsonObject(text: string): unknown {
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start < 0 || end <= start) {
+    throw new SyntaxError("No JSON object found in model response");
+  }
+  return JSON.parse(text.slice(start, end + 1));
+}
+
+const SCAN_PROMPT_SIMPLE_STACK =
+  `Return ONLY JSON.\n` +
+  `This is a wardrobe inventory photo of folded clothes, likely stacked shirts or sweaters.\n` +
+  `List each visible color layer as one item from top to bottom.\n` +
+  `Use this exact JSON shape: {"items":[{"color":"Burgundy","type":"Shirt"}]}.\n` +
+  `Rules: no markdown, no explanation, no extra text, no trailing commas.\n` +
+  `If unsure, prefer type="Shirt". Return at least one item if fabric is visible.`;
 
 const wardrobeInsightSchema = z.object({
   personalized_summary: z.string(),
@@ -239,10 +365,12 @@ async function fetchWardrobeLookOnYou(
 
 const CATEGORIES = ["All", "Tops", "Bottoms", "Dresses", "Outerwear", "Shoes", "Accessories"];
 
-const CAT_COLORS: Record<string, string> = {
-  Tops: colors.primary, Bottoms: "#5B9BD5", Dresses: colors.accent,
-  Outerwear: "#7B8C5E", Shoes: "#B07D4A", Accessories: "#9B6BB5",
-};
+function catColors(colors: AppColors): Record<string, string> {
+  return {
+    Tops: colors.primary, Bottoms: "#5B9BD5", Dresses: colors.accent,
+    Outerwear: "#7B8C5E", Shoes: "#B07D4A", Accessories: "#9B6BB5",
+  };
+}
 
 function wardrobeGroupKey(item: WardrobeItem): string {
   if (item.scanGroupId) return item.scanGroupId;
@@ -290,6 +418,9 @@ function tabScreenSheetBottomPad(insets: { bottom: number }) {
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export default function WardrobeScreen() {
+  const styles = useThemedStyles(createstylesStyles);
+  const { colors } = useTheme();
+  const CAT_COLORS = React.useMemo(() => catColors(colors), [colors]);
   const router = useRouter();
   const { lookOnYou } = useLocalSearchParams<{ lookOnYou?: string }>();
   const insets = useSafeAreaInsets();
@@ -698,35 +829,102 @@ export default function WardrobeScreen() {
 
   // ── Core scan logic ─────────────────────────────────────────────────────────
 
+  const runWardrobeVisionScan = async (
+    base64: string,
+    prompt: string,
+  ): Promise<DetectedItem[]> => {
+    const result = await generateObject({
+      messages: [{
+        role: "user",
+        content: [
+          { type: "image", image: base64 },
+          { type: "text", text: prompt },
+        ],
+      }],
+      schema: scanSchema,
+    });
+    return normalizeDetectedItems(result.items);
+  };
+
+  const runSimpleStackScan = async (base64: string): Promise<DetectedItem[]> => {
+    const result = await generateObject({
+      messages: [{
+        role: "user",
+        content: [
+          { type: "image", image: base64 },
+          { type: "text", text: SCAN_PROMPT_SIMPLE_STACK },
+        ],
+      }],
+      schema: simpleStackScanSchema,
+    });
+    return normalizeSimpleStackItems(result.items);
+  };
+
+  const runSimpleStackScanFromText = async (base64: string): Promise<DetectedItem[]> => {
+    const result = await generateText({
+      messages: [{
+        role: "user",
+        content: [
+          { type: "image", image: base64 },
+          { type: "text", text: SCAN_PROMPT_SIMPLE_STACK },
+        ],
+      }] as any,
+    });
+    const raw = typeof result === "string" ? result : (result as any)?.text ?? "";
+    const parsed = simpleStackScanSchema.parse(extractFirstJsonObject(raw));
+    return normalizeSimpleStackItems(parsed.items);
+  };
+
   const doScan = async (uri: string) => {
     startScanAnimation(uri);
     try {
       const base64 = await uriToDataUrl(uri);
 
-      const result = await generateObject({
-        messages: [{ role: "user", content: [
-          { type: "image", image: base64 },
-          { type: "text", text: "This photo may show ONE item or MULTIPLE clothing/accessory items stacked, piled, folded, or layered. Identify ALL distinct visible items. For each item provide: a specific name (e.g. 'White Oxford Shirt'), category, primary color, style (Casual/Formal/Sporty/Smart Casual/Evening), and a one-sentence description that helps the user identify this specific piece (mention a distinguishing visual detail). List every individual item you can identify, even if partially visible." },
-        ]}],
-        schema: scanSchema,
-      });
+      let detectedItems: DetectedItem[] = [];
+      try {
+        detectedItems = await runWardrobeVisionScan(base64, SCAN_PROMPT_PRIMARY);
+      } catch (firstErr) {
+        if (__DEV__) {
+          console.warn("[wardrobe] primary scan failed, retrying:", firstErr);
+        }
+        try {
+          detectedItems = await runWardrobeVisionScan(base64, SCAN_PROMPT_RETRY);
+        } catch (retryErr) {
+          if (__DEV__) {
+            console.warn("[wardrobe] retry scan failed, using simple stack fallback:", retryErr);
+          }
+          try {
+            detectedItems = await runSimpleStackScan(base64);
+          } catch (simpleErr) {
+            if (__DEV__) {
+              console.warn("[wardrobe] simple object scan failed, using text fallback:", simpleErr);
+            }
+            detectedItems = await runSimpleStackScanFromText(base64);
+          }
+        }
+      }
+
+      if (detectedItems.length === 0) {
+        throw new Error("No clothing items detected");
+      }
 
       setScanPhase("found");
       await new Promise(r => setTimeout(r, 600));
       stopScanAnimation();
 
-      if (result.items.length === 1) {
-        await addItemsToWardrobe([result.items[0] as DetectedItem], base64);
+      if (detectedItems.length === 1) {
+        await addItemsToWardrobe(detectedItems, base64);
       } else {
         setPendingBase64(base64);
-        setDetected(result.items as DetectedItem[]);
-        setSelectedIdxs(new Set(result.items.map((_, i) => i)));
+        setDetected(detectedItems);
+        setSelectedIdxs(new Set(detectedItems.map((_, i) => i)));
       }
-    } catch {
+    } catch (e) {
+      if (__DEV__) console.warn("[wardrobe] scan failed:", e);
       stopScanAnimation();
       Alert.alert(
         "Scan Failed",
-        "Could not identify the item. Make sure the clothing is clearly visible and try again.",
+        "Could not identify clothing in this photo. Try a brighter shot, or scan a smaller stack (a few pieces at a time).",
         [{ text: "OK" }]
       );
     }
@@ -828,7 +1026,7 @@ export default function WardrobeScreen() {
       interstitialAdService.setBlocked("camera", true);
       try {
         const result = await ImagePicker.launchCameraAsync({
-          quality: 0.7,
+          quality: 0.85,
           mediaTypes: ["images"],
         });
         if (!result.canceled) doScan(result.assets[0].uri);
@@ -842,7 +1040,7 @@ export default function WardrobeScreen() {
     schedulePickerAfterSheetClose(async () => {
       if (!(await ensureMediaLibraryPermission())) return;
       const result = await ImagePicker.launchImageLibraryAsync({
-        quality: 0.7,
+        quality: 0.85,
         mediaTypes: ["images"],
       });
       if (!result.canceled) doScan(result.assets[0].uri);
@@ -1268,7 +1466,6 @@ export default function WardrobeScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" />
       <View style={styles.bgOrb} />
 
       {/* ── Scan overlay ── */}
@@ -1307,20 +1504,26 @@ export default function WardrobeScreen() {
       {detected && detected.length > 1 && (
         <View style={styles.multiOverlay}>
           <TouchableOpacity style={styles.multiBackdrop} onPress={() => { setDetected(null); setPendingBase64(null); }} />
-          <View style={[styles.multiSheet, { paddingBottom: 20 + tabSheetPad }]}>
-            <View style={styles.multiHandle} />
-            <View style={styles.multiHeader}>
-              <View style={styles.multiHeaderLeft}>
-                <ScanSearch size={16} color={colors.primary} strokeWidth={2} />
-                <Text style={styles.multiTitle}>{detected.length} Items Detected</Text>
+          <View style={styles.multiSheet}>
+            <View style={styles.multiSheetTop}>
+              <View style={styles.multiHandle} />
+              <View style={styles.multiHeader}>
+                <View style={styles.multiHeaderLeft}>
+                  <ScanSearch size={16} color={colors.primary} strokeWidth={2} />
+                  <Text style={styles.multiTitle}>{detected.length} Items Detected</Text>
+                </View>
+                <TouchableOpacity onPress={() => { setDetected(null); setPendingBase64(null); }} style={styles.multiClose}>
+                  <X size={16} color={colors.textMuted} strokeWidth={2} />
+                </TouchableOpacity>
               </View>
-              <TouchableOpacity onPress={() => { setDetected(null); setPendingBase64(null); }} style={styles.multiClose}>
-                <X size={16} color={colors.textMuted} strokeWidth={2} />
-              </TouchableOpacity>
+              <Text style={styles.multiSub}>Select the items you want to add to your wardrobe</Text>
             </View>
-            <Text style={styles.multiSub}>Select the items you want to add to your wardrobe</Text>
 
-            <ScrollView showsVerticalScrollIndicator={false} style={styles.multiList}>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              style={styles.multiList}
+              contentContainerStyle={styles.multiListContent}
+            >
               {detected.map((d, i) => {
                 const selected  = selectedIdxs.has(i);
                 const catColor  = CAT_COLORS[d.category] || colors.primary;
@@ -1350,10 +1553,9 @@ export default function WardrobeScreen() {
                   </TouchableOpacity>
                 );
               })}
-              <View style={{ height: 8 }} />
             </ScrollView>
 
-            <View style={styles.multiActions}>
+            <View style={[styles.multiActions, { paddingBottom: 16 + tabSheetPad }]}>
               <TouchableOpacity
                 style={styles.multiSelectAll}
                 onPress={() => setSelectedIdxs(
@@ -1979,7 +2181,8 @@ export default function WardrobeScreen() {
 
 // ── Styles ────────────────────────────────────────────────────────────────────
 
-const styles = StyleSheet.create({
+function createstylesStyles(colors: AppColors) {
+  return StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   mainColumn: { flex: 1 },
   bgOrb:     { position: "absolute", width: 300, height: 300, borderRadius: 150, backgroundColor: colors.primary, opacity: 0.04, top: -60, right: -80 },
@@ -1990,7 +2193,7 @@ const styles = StyleSheet.create({
   // Scan overlay
   scanOverlay:   { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.93)", zIndex: 100, alignItems: "center", justifyContent: "center", gap: 20 },
   scanBox:       { width: width - 48, height: 300, borderRadius: 16, overflow: "hidden", position: "relative", backgroundColor: "#111" },
-  scanImage:     { width: "100%", height: "100%", backgroundColor: "#0a0a0a" },
+  scanImage:     { width: "100%", height: "100%", backgroundColor: colors.imagePlaceholder },
   corner:        { position: "absolute", width: 22, height: 22, borderColor: colors.primary, borderTopWidth: 3, borderLeftWidth: 3, borderRadius: 3 },
   cornerTR:      { borderTopWidth: 3, borderRightWidth: 3, borderLeftWidth: 0 },
   cornerBL:      { borderBottomWidth: 3, borderLeftWidth: 3, borderTopWidth: 0 },
@@ -2284,7 +2487,7 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: "rgba(0,0,0,0.55)",
+    backgroundColor: colors.overlayScrim,
     alignItems: "center",
     justifyContent: "center",
     zIndex: 5,
@@ -2485,14 +2688,28 @@ const styles = StyleSheet.create({
   // Multi-item selection
   multiOverlay:     { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 200 },
   multiBackdrop:    { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.7)" },
-  multiSheet:       { position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 1, borderColor: colors.cardBorder, maxHeight: "80%" },
+  multiSheet:       {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: "85%",
+    maxHeight: "85%",
+    backgroundColor: colors.card,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+  },
+  multiSheetTop:    { paddingBottom: 4 },
   multiHandle:      { width: 36, height: 4, borderRadius: 2, backgroundColor: colors.cardBorder, alignSelf: "center", marginTop: 12, marginBottom: 6 },
   multiHeader:      { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 18, paddingVertical: 10 },
   multiHeaderLeft:  { flexDirection: "row", alignItems: "center", gap: 8 },
   multiTitle:       { fontSize: 17, fontWeight: "800" as const, color: colors.textPrimary },
   multiClose:       { width: 30, height: 30, borderRadius: 10, backgroundColor: colors.bg, alignItems: "center", justifyContent: "center" },
   multiSub:         { fontSize: 12, color: colors.textMuted, paddingHorizontal: 18, marginBottom: 10 },
-  multiList:        { paddingHorizontal: 14 },
+  multiList:        { flex: 1 },
+  multiListContent: { paddingHorizontal: 14, paddingBottom: 8 },
   multiItem:        { flexDirection: "row", alignItems: "flex-start", gap: 12, backgroundColor: colors.bg, borderRadius: 14, borderWidth: 1, borderColor: colors.cardBorder, padding: 14, marginBottom: 8 },
   multiItemSelected:{ borderColor: colors.primary + "66", backgroundColor: colors.primary + "08" },
   multiItemLeft:    { flexDirection: "row", alignItems: "flex-start", gap: 12, flex: 1 },
@@ -2503,7 +2720,16 @@ const styles = StyleSheet.create({
   multiCatTxt:      { fontSize: 10, fontWeight: "700" as const },
   multiItemColor:   { fontSize: 12, color: colors.textMuted },
   multiItemDesc:    { fontSize: 12, color: colors.textSecondary, lineHeight: 17, marginTop: 2 },
-  multiActions:     { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingTop: 12 },
+  multiActions:     {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: colors.cardBorder,
+    backgroundColor: colors.card,
+  },
   multiSelectAll:   { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.cardBorder },
   multiSelectAllTxt:{ fontSize: 13, fontWeight: "600" as const, color: colors.textSecondary },
   multiAddBtn:      { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: colors.primary, borderRadius: 14, paddingVertical: 13 },
@@ -2709,7 +2935,7 @@ const styles = StyleSheet.create({
   },
   detailLookOnYouRegenTxt: { fontSize: 12, fontWeight: "600" as const, color: colors.textSecondary },
 
-  detailImg:       { width: "100%", height: 260, backgroundColor: "#0a0a0a" },
+  detailImg:       { width: "100%", height: 260, backgroundColor: colors.imagePlaceholder },
   detailBody:      { padding: 18, gap: 8 },
   detailNameRow:   { flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap" },
   detailName:      { fontSize: 19, fontWeight: "800" as const, color: colors.textPrimary, flex: 1 },
@@ -2725,3 +2951,4 @@ const styles = StyleSheet.create({
   detailRemoveBtn: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6, paddingVertical: 13, borderRadius: 12, backgroundColor: colors.accent + "12", borderWidth: 1, borderColor: colors.accent + "30", justifyContent: "center", marginHorizontal: 56  },
   detailRemoveTxt: { fontSize: 14, fontWeight: "700" as const, color: colors.accent },
 });
+}

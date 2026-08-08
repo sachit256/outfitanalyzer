@@ -92,6 +92,20 @@ const samples = [
     fingerprint: `${userId}:confidence:seed`,
     delivered_at: new Date().toISOString(),
   },
+  {
+    user_id: userId,
+    category: "general",
+    priority: "high",
+    title: "Update StyleSense AI",
+    subtitle: "New version on Play Store",
+    body: "Get the latest Celebrity try-on fixes, Profile photo improvements, and in-app update prompts.",
+    ai_explanation: "General announcement — app update available.",
+    hero_gradient: { colors: ["#94A3B844", "#080808"] },
+    cta_primary: { label: "Update App", route: "store", action: "external" },
+    deep_link: { label: "Update App", route: "store", action: "external" },
+    fingerprint: `${userId}:general:update_app:seed`,
+    delivered_at: new Date().toISOString(),
+  },
 ];
 
 const { data, error } = await admin.from("notifications").insert(samples).select("id, title");

@@ -9,6 +9,7 @@ const CATEGORY_ROUTES: Record<string, { route: string; label: string; action?: s
   milestone: { route: "/(tabs)/dna", label: "View Progress" },
   re_engagement: { route: "/(tabs)/wardrobe", label: "Explore Looks" },
   confidence: { route: "/(tabs)/", label: "Analyze Outfit" },
+  general: { route: "/notifications", label: "Open" },
 };
 
 function cta(category: string, label?: string) {
@@ -201,6 +202,45 @@ export function generateMilestone(ctx: UserContext, threshold: number, type: "an
   };
 }
 
+/**
+ * General / broadcast-style announcement (app update, tip, engagement).
+ * Pass store URL (or "store") + action "external" to open Play Store / App Store.
+ */
+export function generateGeneralAnnouncement(opts: {
+  userId: string;
+  title: string;
+  body: string;
+  subtitle?: string;
+  fingerprintKey: string;
+  ctaLabel?: string;
+  /** App route, absolute URL, or "store" for Play/App Store listing */
+  ctaRoute?: string;
+  external?: boolean;
+  priority?: NotificationPriority;
+}): GeneratedNotification {
+  const route = opts.ctaRoute ?? "/notifications";
+  const external = opts.external === true || route === "store" || /^https?:\/\//i.test(route);
+  const primary = {
+    label: opts.ctaLabel ?? (external ? "Update App" : "Open"),
+    route,
+    action: (external ? "external" : "navigate") as "external" | "navigate",
+  };
+
+  return {
+    category: "general",
+    priority: opts.priority ?? "normal",
+    title: opts.title,
+    subtitle: opts.subtitle ?? "StyleSense",
+    body: opts.body,
+    ai_explanation: "General announcement for all StyleSense users.",
+    cta_primary: primary,
+    deep_link: primary,
+    fingerprint: `${opts.userId}:general:${opts.fingerprintKey}`,
+    hero_gradient: { colors: ["#94A3B844", "#080808"] },
+    metadata: { kind: "general" },
+  };
+}
+
 export const PROMPT_TEMPLATES: Record<string, string> = {
   daily_stylist: "Generate a morning outfit notification using wardrobe counts, favourite colours, and weather context.",
   wardrobe: "Generate a wardrobe intelligence alert about unworn items or category imbalance.",
@@ -209,4 +249,5 @@ export const PROMPT_TEMPLATES: Record<string, string> = {
   re_engagement: "Write a warm, personalised comeback message referencing untapped wardrobe combinations.",
   muse: "Write a proactive Muse message suggesting outfit help or underused items.",
   confidence: "Highlight the user's highest-scoring colours and styles with an encouraging tone.",
+  general: "Write a short app announcement (update available, tip, or engagement nudge).",
 };

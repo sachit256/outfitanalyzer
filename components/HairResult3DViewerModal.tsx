@@ -21,8 +21,10 @@ import {
   type PanGestureHandlerStateChangeEvent,
 } from "react-native-gesture-handler";
 import { FlipHorizontal2, RotateCw, RotateCcw } from "lucide-react-native";
-import colors from "@/constants/colors";
 import ScreenHeader from "@/components/ScreenHeader";
+import { useThemedStyles } from "@/hooks/useThemedStyles";
+import type { AppColors } from "@/shared/themes";
+import { useTheme } from "@/context/ThemeContext";
 
 const { width: SCREEN_W } = Dimensions.get("window");
 const MAX_ROTATE_Y = 58;
@@ -37,6 +39,8 @@ type Props = {
 };
 
 export default function HairResult3DViewerModal({ visible, imageUri, onClose }: Props) {
+  const styles = useThemedStyles(createstylesStyles);
+  const { colors } = useTheme();
   const rotateY = useRef(new Animated.Value(0)).current;
   const rotateX = useRef(new Animated.Value(0)).current;
   const rotateZ = useRef(new Animated.Value(0)).current;
@@ -246,7 +250,8 @@ export default function HairResult3DViewerModal({ visible, imageUri, onClose }: 
   );
 }
 
-const styles = StyleSheet.create({
+function createstylesStyles(colors: AppColors) {
+  return StyleSheet.create({
   flex: { flex: 1 },
   backdrop: {
     flex: 1,
@@ -287,7 +292,7 @@ const styles = StyleSheet.create({
     aspectRatio: 3 / 4,
     width: "100%",
     overflow: "hidden",
-    backgroundColor: "#0a0a0a",
+    backgroundColor: colors.imagePlaceholder,
   },
   cardImg: { width: "100%", height: "100%" },
   dragCue: {
@@ -318,3 +323,4 @@ const styles = StyleSheet.create({
   toolLabel: { fontSize: 12, fontWeight: "800" as const, color: colors.textPrimary, marginTop: 2 },
   toolHint: { fontSize: 10, color: colors.textMuted, fontWeight: "500" as const },
 });
+}
